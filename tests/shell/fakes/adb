@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A stand-in for `adb`, first on PATH for mts-adb.bats. The "device" is this
+# A stand-in for `adb`, first on PATH for mt-sync-adb.bats. The "device" is this
 # machine's own filesystem: a test's device directory is a local temp folder, so a
 # shell command simply runs here and a push is a copy. Every call is appended to
 # FAKE_ADB_LOG, which is how a test proves that nothing was pushed.
@@ -8,7 +8,7 @@
 # either Unicode spelling of a name and lists the one it was given — like the
 # phone's casefolded shared storage in that — but it has none of the kernel
 # name-cache behaviour that made renaming in place unreliable there. A test that
-# passes against this says nothing about that; mts-device.bats exists for it.
+# passes against this says nothing about that; mt-sync-device.bats exists for it.
 #
 # Knobs, all environment variables:
 #   FAKE_ADB_STATE      the state `adb devices` reports (default: device)
@@ -22,11 +22,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 log="${FAKE_ADB_LOG:-/dev/null}"
 
-# adb READS STDIN, and mts has been broken by that once: a loop that read its plan
-# from stdin handed the rest of the plan to the first adb call inside it, copied
-# one directory and reported success. Drained here so the same regression shows
-# up as directories missing from a test's device. Not from a terminal, where it
-# would sit waiting for typing; run_mts gives every run /dev/null.
+# adb READS STDIN, so a loop that reads its plan from stdin hands the rest of the
+# plan to the first adb call inside it: one directory is copied and the run
+# reports success. Drained here so that mistake shows up as directories missing
+# from a test's device. Not from a terminal, where it would sit waiting for
+# typing; run_sync gives every run /dev/null.
 if [[ ! -t 0 ]]; then
     cat > /dev/null
 fi
@@ -71,7 +71,7 @@ case "$cmd" in
         done
         ;;
     *)
-        printf "fake adb: '%s' is not something mts calls\n" "$cmd" >&2
+        printf "fake adb: '%s' is not something mt sync calls\n" "$cmd" >&2
         exit 1
         ;;
 esac

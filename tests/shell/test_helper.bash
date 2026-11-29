@@ -1,15 +1,21 @@
 # Shared by every .bats file here, through `load test_helper`.
 #
-# mts.sh is SOURCED, not copied or edited: its `main` runs only when the file is
-# executed, so loading it defines every function and changes nothing else —
-# not even the shell options, which `main` sets for itself. A test then either
-# calls a function directly or drives a whole run through run_mts.
+# mt-sync.sh is SOURCED, not copied or edited, exactly as `mt` sources it: its
+# `main` runs only when called, so loading the file defines every function and
+# changes nothing else — not even the shell options, which `main` sets for
+# itself. A test then either calls a function directly or drives a whole run
+# through run_sync. What `mt` adds in front of it — the `sync` branch, and the
+# target flags it must not strip — is driven through MT_SCRIPT itself.
 
-# MTS_SCRIPT may point at another copy — the installed `~/.local/bin/mts`, or a
-# deliberately broken one to see that a test can fail at all.
-MTS_SCRIPT="${MTS_SCRIPT:-$(cd "$BATS_TEST_DIRNAME/../../docs/self-hosting/files" && pwd)/mts.sh}"
+# SYNC_SCRIPT may point at another copy — the installed
+# `~/.local/bin/mt-sync.sh`, or a deliberately broken one to see that a test can
+# fail at all. MT_SCRIPT is the `mt` beside the clone's copy, unedited: its HOST
+# is still the placeholder, which the `sync` branch must never consult.
+FILES_DIR="$(cd "$BATS_TEST_DIRNAME/../../docs/self-hosting/files" && pwd)"
+SYNC_SCRIPT="${SYNC_SCRIPT:-$FILES_DIR/mt-sync.sh}"
+MT_SCRIPT="$FILES_DIR/mt.sh"
 FAKES_DIR="$BATS_TEST_DIRNAME/fakes"
-export MTS_SCRIPT
+export SYNC_SCRIPT MT_SCRIPT
 
 # A path in DECOMPOSED form (NFD) — `ä` as `a` plus a combining diaeresis — which
 # is how macOS's SMB client lists every name on the media share, and so the
@@ -65,11 +71,11 @@ output_lacks() {
     fi
 }
 
-# A whole `mts` run with these arguments, as the command would make it — but in a
-# fresh bash that sources the script and points LOCAL_MEDIA_ROOT at this test's
-# library. A separate process rather than `run main` in the test's own shell,
+# A whole `mt sync` run with these arguments, as the command would make it — but
+# in a fresh bash that sources the script and points LOCAL_MEDIA_ROOT at this
+# test's library. A separate process rather than `run main` in the test's own shell,
 # because main turns on `set -Eeuo pipefail`, and bats' own error trap must not
 # be running under it. stdin is /dev/null for the reason given in fakes/adb.
-run_mts() {
-    run bash -c 'source "$MTS_SCRIPT"; LOCAL_MEDIA_ROOT="$TEST_MEDIA_ROOT"; main "$@"' mts "$@" < /dev/null
+run_sync() {
+    run bash -c 'source "$SYNC_SCRIPT"; LOCAL_MEDIA_ROOT="$TEST_MEDIA_ROOT"; main "$@"' mt-sync "$@" < /dev/null
 }

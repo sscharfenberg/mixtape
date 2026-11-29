@@ -9,7 +9,7 @@ to answer a question the others structurally cannot. A fourth suite covers the w
 | **Server** | PHPUnit | `tests/Unit/`, `tests/Feature/` | Does the request produce the right response, the right database state, and the right Inertia props? |
 | **Frontend unit** | Vitest | beside the source, `*.test.ts` | Does this function / composable / component behave correctly, in isolation? |
 | **End-to-end** | Playwright | `tests/e2e/` | Does the real app, in a real browser, actually work? |
-| **Shell scripts** | bats-core | `tests/shell/` | Does a workstation script (`mts`) plan, refuse and copy the way it says? |
+| **Shell scripts** | bats-core | `tests/shell/` | Does a script — `mt sync` on the workstation, the alert scripts on the server — plan, refuse and report the way it says? |
 
 ```bash
 php artisan test        # server
@@ -71,19 +71,24 @@ inheriting a stored session.
 
 ```
 tests/shell/
-├── run.sh           the runner behind `npm run test:shell` — checks for macOS and bats first
-├── test_helper.bash shared by every .bats file: sources mts.sh, builds decomposed fixtures
-├── mts.bats         layer 1: functions in, text out — no device, no server
-├── mts-adb.bats     layer 2: whole `mts … adb:` runs against fakes/
-├── mts-device.bats  layer 3: a real phone, OPT-IN (MTS_DEVICE_TESTS=1)
-└── fakes/           adb, the device's stat/df, and a no-op sleep
+├── run.sh               the runner behind `npm run test:shell` — checks for macOS and bats first
+├── test_helper.bash     shared by every .bats file: sources mt-sync.sh, builds decomposed fixtures
+├── mt-sync.bats         layer 1: functions in, text out, and `mt`'s `sync` branch — no device, no server
+├── mt-sync-adb.bats     layer 2: whole `mt sync … adb:` runs against fakes/
+├── mt-sync-device.bats  layer 3: a real phone, OPT-IN (MT_SYNC_DEVICE_TESTS=1)
+├── notify.bats          the server's notify, the one path every alert takes
+├── smartd-notify.bats   how a disk warning leaves the box, through notify
+├── waf-report.bats      which WAF refusals reach a person
+└── fakes/               adb, the device's stat/df, and a no-op sleep
 ```
 
-`mts.sh` is **sourced, not copied**: its `main` runs only when the file is executed, so loading it defines
-every function and nothing else — not even its shell options, which `main` sets for itself. A test calls a
-function directly, or drives a whole run with `run_mts`, which sources the script in a fresh bash pointed at
-the test's own library. `MTS_SCRIPT` points the suite at another copy: the installed one, or a deliberately
-broken one to see that a test can fail.
+`mt-sync.sh` is **sourced, not copied**, exactly as `mt` sources it: its `main` runs only when called, so
+loading it defines every function and nothing else — not even its shell options, which `main` sets for
+itself. A test calls a function directly, or drives a whole run with `run_sync`, which sources the script in
+a fresh bash pointed at the test's own library. What `mt` adds in front — branching on `sync` before its
+`HOST` guard and its target-flag loop, refusing `--dev` / `--prod`, finding `mt-sync.sh` beside itself — is
+driven through the clone's `mt.sh` (`MT_SCRIPT`), still unedited. `SYNC_SCRIPT` points the suite at another
+copy of the sync: the installed one, or a deliberately broken one to see that a test can fail.
 
 The three files are the same cheapest-layer rule as the app's. **Layer 2's device is a temp folder on this
 Mac** (`fakes/adb` runs the shell command locally and copies on push), which proves how a run is put
@@ -92,7 +97,7 @@ together — what it refuses, copies, reports, and that it stops — and nothing
 `/storage/emulated/0/Download` and removes it afterwards. Run it after any change to the adb half:
 
 ```bash
-MTS_DEVICE_TESTS=1 npm run test:shell
+MT_SYNC_DEVICE_TESTS=1 npm run test:shell
 ```
 
 The suite is **not in CI**: the scripts are macOS tools (BSD `stat`, the share under `/Volumes`), and the
@@ -595,21 +600,21 @@ the record of *why* that code exists.
 ### Shell scripts
 
 - **A bare `[[ … ]]` cannot fail a bats test on macOS.** bats runs under the system bash 3.2, where a
-  failing `[[ ]]` on any line but a test's last does not stop the test. Every `[[ $output == *…* ]]` in this
-  suite once passed whatever it was given — found when a test written to catch a missing guard stayed green
-  without the guard. Assert with `output_has` / `output_lacks`, `[ … ]`, or `[[ … ]] || false`; `run.sh`
-  refuses a `.bats` file with a bare `[[` line.
+  failing `[[ ]]` on any line but a test's last does not stop the test, so a `[[ $output == *…* ]]` passes
+  whatever it is given — and a test written to catch a missing guard stays green without the guard. Assert
+  with `output_has` / `output_lacks`, `[ … ]`, or `[[ … ]] || false`; `run.sh` refuses a `.bats` file with a
+  bare `[[` line.
 - **APFS finds a file by either Unicode spelling, and so does the phone.** `[ -e "$nfc_path" ]` is true for a
   file stored decomposed, so existence cannot tell which spelling is on disk. Read a **listing**
   (`count_decomposed`, `lists_exactly`) — which is also the only thing a phone player effectively asks.
 - **`/data/local/tmp` is not the phone's media storage.** The shared storage under `/storage/emulated/0` is
   casefolded and its kernel keeps resolving a spelling it has once looked up; adb's scratch folder is
-  neither. A device test there passed on two bugs that then failed on real music. Layer 3 works under
-  `Download/` for that reason.
-- **`fakes/adb` drains stdin, because the real one does.** A loop that read `mts`'s plan from stdin once
-  handed the rest of it to the first `adb` call, copied one folder and reported success; draining is what
-  makes that regression visible here. It is also why `run_mts` gives every run `/dev/null` — a fake reading
-  a terminal would wait for typing.
+  neither, so a device test there passes on exactly the naming bugs that fail on real music. Layer 3 works
+  under `Download/` for that reason.
+- **`fakes/adb` drains stdin, because the real one does.** A loop that reads `mt sync`'s plan from stdin
+  hands the rest of it to the first `adb` call, copies one folder and reports success; draining is what
+  makes that mistake visible here. It is also why `run_sync` gives every run `/dev/null` — a fake reading a
+  terminal would wait for typing.
 - **A whole run goes in a separate bash, not `run main` in the test's shell.** `main` turns on
   `set -Eeuo pipefail`, and bats' own error trap must not run under it.
 - **A buffer bug needs its boundary placed.** The test that keeps `iconv` out of `nfc` puts a letter's accent

@@ -1,12 +1,13 @@
 #!/usr/bin/env bats
-# mts, layer 1: the script's own logic, with no device and no server. Every test
-# hands a function text or a temp directory and reads back text. A whole run
-# against a stand-in device is mts-adb.bats; a real phone, mts-device.bats.
+# mt sync, layer 1: the script's own logic, with no device and no server. Every
+# test hands a function text or a temp directory and reads back text, and the
+# last few hand `mt` itself a command line. A whole run against a stand-in device
+# is mt-sync-adb.bats; a real phone, mt-sync-device.bats.
 
 setup() {
     load test_helper
-    # shellcheck source=../../docs/self-hosting/files/mts.sh
-    source "$MTS_SCRIPT"
+    # shellcheck source=../../docs/self-hosting/files/mt-sync.sh
+    source "$SYNC_SCRIPT"
     ADB_TMP="$BATS_TEST_TMPDIR"
 }
 
@@ -237,9 +238,9 @@ sidecar_disk() {
     chmod 000 "$1/.Spotlight-V100"
 }
 
-# sweep_sidecars under main's own shell options, in a bash of its own (see run_mts).
+# sweep_sidecars under main's own shell options, in a bash of its own (see run_sync).
 run_sweep() {
-    run bash -c 'source "$MTS_SCRIPT"; set -Eeuo pipefail; TARGET="$1/"; DRY="$2"; sweep_sidecars; echo "swept $SWEPT"' _ "$1" "$2"
+    run bash -c 'source "$SYNC_SCRIPT"; set -Eeuo pipefail; TARGET="$1/"; DRY="$2"; sweep_sidecars; echo "swept $SWEPT"' _ "$1" "$2"
     chmod 755 "$1/.Spotlight-V100"
 }
 
@@ -324,7 +325,98 @@ run_sweep() {
 
 @test "a run checks the platform before anything else" {
     # Through main, because a check nothing calls would pass every test above.
-    run bash -c 'source "$MTS_SCRIPT"; uname() { echo MINGW64_NT-10.0-26100; }; main music adb:/sdcard/Music' < /dev/null
+    run bash -c 'source "$SYNC_SCRIPT"; uname() { echo MINGW64_NT-10.0-26100; }; main music adb:/sdcard/Music' < /dev/null
     [ "$status" -eq 1 ]
     output_has "macOS only, and this is Windows"
+}
+
+# --- The entry point: `mt sync` ------------------------------------------------
+# What `mt` puts in front of the sync, driven through mt.sh itself. Every one of
+# these stops before anything is copied, so none needs a device or a server.
+
+# `mt` and its mt-sync.sh side by side in this test's own bin directory, with
+# HOST edited and `mt` executable — what an installed pair looks like. Prints
+# the directory.
+installed_pair() {
+    local dir="$BATS_TEST_TMPDIR/bin"
+    mkdir -p "$dir"
+    sed 's/^HOST=.*/HOST=example-server/' "$MT_SCRIPT" > "$dir/mt"
+    chmod 755 "$dir/mt"
+    cp "$SYNC_SCRIPT" "$dir/mt-sync.sh"
+    printf '%s' "$dir"
+}
+
+@test "mt sync hands its words to the sync, ahead of mt's HOST guard" {
+    # The clone's mt.sh still has the placeholder HOST, which stops every other
+    # command. Reaching the area check proves the branch comes first, and that
+    # the words after `sync` arrive as the sync's own arguments.
+    run bash "$MT_SCRIPT" sync jazz adb: < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "mt sync: unknown area 'jazz'"
+    output_lacks "edit HOST"
+}
+
+@test "mt sync -h prints the sync's own usage" {
+    run bash "$MT_SCRIPT" sync -h < /dev/null
+    [ "$status" -eq 0 ]
+    output_has "mt sync <area> <destination>"
+}
+
+@test "mt sync refuses a target flag wherever it follows sync" {
+    # Every other mt command strips these from anywhere on the line. Here that
+    # would leave a sync running as though --prod had never been typed.
+    for flag in --dev --development --prod --production; do
+        run bash "$MT_SCRIPT" sync music adb: "$flag" < /dev/null
+        [ "$status" -eq 1 ]
+        output_has "$flag means nothing to sync"
+        run bash "$MT_SCRIPT" sync "$flag" music /Volumes/CAR-AUDIO/ < /dev/null
+        [ "$status" -eq 1 ]
+        output_has "$flag means nothing to sync"
+    done
+}
+
+@test "a flag typed in front of sync is refused, not stripped" {
+    # Then `sync` is not the first word, the branch does not take it, and mt's
+    # parse loop removes the flag — the one place it could still go missing. An
+    # edited copy, because the placeholder HOST would stop the run first.
+    mt="$(installed_pair)/mt"
+    for flag in --prod --dev --auth; do
+        run bash "$mt" "$flag" sync music adb: < /dev/null
+        [ "$status" -eq 1 ]
+        output_has "sync takes no --dev, --prod or --auth"
+    done
+}
+
+@test "an installed mt finds the mt-sync.sh beside it, run by name from anywhere" {
+    bin="$(installed_pair)"
+    cd /
+    run env PATH="$bin:$PATH" mt sync jazz adb: < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "mt sync: unknown area 'jazz'"
+}
+
+@test "mt sync names a missing mt-sync.sh" {
+    mkdir -p "$BATS_TEST_TMPDIR/lone"
+    cp "$MT_SCRIPT" "$BATS_TEST_TMPDIR/lone/mt"
+    run bash "$BATS_TEST_TMPDIR/lone/mt" sync music adb: < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "sync needs mt-sync.sh installed beside mt, and there is none at $BATS_TEST_TMPDIR/lone/mt-sync.sh"
+}
+
+@test "mt-sync.sh run on its own says it is part of mt" {
+    run bash "$SYNC_SCRIPT" music adb: < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "is part of mt and is not run on its own"
+}
+
+@test "a disk sync needs mt's HOST edited, through mt or sourced alone" {
+    # The disk transport is the only half that talks to the server, so it checks
+    # HOST itself — the placeholder through mt, and nothing at all when the file
+    # is sourced on its own.
+    run bash "$MT_SCRIPT" sync music "$BATS_TEST_TMPDIR" < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "edit HOST at the top of mt before syncing to a disk"
+    run bash -c 'source "$SYNC_SCRIPT"; main music "$1"' _ "$BATS_TEST_TMPDIR" < /dev/null
+    [ "$status" -eq 1 ]
+    output_has "edit HOST at the top of mt before syncing to a disk"
 }

@@ -73,10 +73,11 @@ the cheapest layer that can actually answer the question. Three layers, none int
 
 The scripts in `docs/self-hosting/files/` have a suite of their own: **bats-core**
 (`npm run test:shell`, macOS only, `brew install bats-core`) in `tests/shell/` — the workstation's
-`mts` and the server's `notify` and `waf-report`. `mts-device.bats` writes to a real phone and is
-opt-in — **run `MTS_DEVICE_TESTS=1 npm run test:shell` after
-any change to `mts`'s adb half**, because the fake device is APFS, and the phone's casefolded storage
-and kernel name cache are what two real runs failed on.
+`mt sync` (`mt-sync.sh`, plus `mt`'s branch into it) and the server's `notify` and `waf-report`.
+`mt-sync-device.bats` writes to a real phone and is opt-in — **run
+`MT_SYNC_DEVICE_TESTS=1 npm run test:shell` after any change to `mt sync`'s adb half**, because the
+fake device is APFS, and the phone's casefolded storage and kernel name cache are what two real runs
+failed on.
 
 Two rules worth stating outright, because both cost real effort when got wrong: **don't
 component-test Inertia pages in Vitest merely to re-check their props** — `assertInertia` already
@@ -334,14 +335,15 @@ instance, written for someone else's server.
 - `04-going-public.md` — domain + DNS (Cloudflare, ddclient), port-forward, firewall widen, certbot
   DNS-01, changing the canonical host, mail + SPF/DKIM/DMARC + inbound routing, fail2ban, backups
   (restic to the backup drive and B2) and their alerting. **Auth must be in force before any exposure.**
-- `commands.md` — **not a step, a reference**: the four scripts you run once the box exists. Two on
-  the server (`mixtape-prod-deploy`, `mixtape-dev-deploy`, plus artisan-as-www-data), two on the
-  workstation and **macOS-specific** (`mt`, `mts`). Anything about running a command rather than
-  building the box belongs here, not in `03`.
+- `commands.md` — **not a step, a reference**: the commands you run once the box exists. Two scripts
+  on the server (`mixtape-prod-deploy`, `mixtape-dev-deploy`, plus artisan-as-www-data), and on the
+  workstation one **macOS-specific** command, `mt`, whose `mt sync` copies the collection onto a disk
+  or a phone. Anything about running a command rather than building the box belongs here, not in `03`.
 - `files/` — installable configs (nginx vhost, fpm pool, rate-limit zones, sudoers, deploy scripts,
-  `.env` template), all with placeholders. Also the four **workstation**-side files: `mt.sh` (ssh
-  wrapper — `mt artisan down --dev`, `mt artisan migrate --prod`, `mt deploy --prod`), `mts.sh` (media sync — `mts music
-  /Volumes/<label>/`) and their zsh completions `_mt` and `_mts`.
+  `.env` template), all with placeholders. Also the three **workstation**-side files: `mt.sh` (ssh
+  wrapper — `mt artisan down --dev`, `mt artisan migrate --prod`, `mt deploy --prod`), `mt-sync.sh`
+  (media sync — `mt sync music /Volumes/<label>/`; sourced by `mt`, installed beside it, refuses
+  `--dev` / `--prod`) and the zsh completion `_mt`, which covers both.
 
 **This box (private — `sscharfenberg/debbie`, checked out at `../debbie`):**
 

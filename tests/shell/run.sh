@@ -11,7 +11,7 @@
 # - bats-core, which is not part of macOS. Without it `npm run test:shell` dies
 #   with "bats: command not found" and no hint of where bats comes from.
 #
-# The real-phone tests in mts-device.bats are opt-in: MTS_DEVICE_TESTS=1, with
+# The real-phone tests in mt-sync-device.bats are opt-in: MT_SYNC_DEVICE_TESTS=1, with
 # one device attached. Without it they are reported as skipped.
 
 set -euo pipefail

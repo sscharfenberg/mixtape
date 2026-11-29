@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# mt — run commands against the MixTape sites on the server, from your
-#      workstation.   Install as ~/.local/bin/mt (chmod +x), not on the server.
+# mt — run commands against the MixTape sites on the server, and copy the
+#      library onto a disk or a phone, from your workstation. Install on the
+#      workstation, not the server, with mt-sync.sh beside it:
+#
+#        install -m 755 mt.sh      ~/.local/bin/mt
+#        install -m 644 mt-sync.sh ~/.local/bin/mt-sync.sh
 #
 #   mt artisan down --dev            # dev site into maintenance
 #   mt artisan migrate --prod        # migrate production
@@ -9,10 +13,13 @@
 #   mt logs -f --dev
 #   mt deploy                        # rebuild the dev site
 #   mt deploy --prod                 # deploy origin/main to production
+#   mt sync music /Volumes/CAR-AUDIO/  # copy the music onto a USB stick
+#   mt sync audiobooks adb:          # …or onto a phone over USB
 #
 # The target flag may appear ANYWHERE in the line — `mt artisan down --dev` and
 # `mt --dev artisan down` are the same command. It is stripped before the rest
-# is forwarded, so artisan never sees it.
+# is forwarded, so artisan never sees it. `sync` is the exception: it runs
+# nothing on the server, so it takes no target and refuses one.
 #
 # DEFAULT IS DEV, ON PURPOSE. Production is only ever touched when you type
 # --prod. A forgotten flag can then only hit the throwaway site.
@@ -42,7 +49,12 @@
 # origin/main, so `mt deploy --prod` refuses while HEAD has commits origin/main
 # lacks — such a deploy would report success with older code.
 #
-# Tab completion for the subcommands is in `_mt` alongside this file.
+# `sync` is the one command that never reaches the server's shell: it copies a
+# library area onto a disk or a phone attached to THIS machine. Its code is
+# mt-sync.sh, which this script sources; that file's header has the design.
+#
+# Tab completion for the subcommands, `sync` included, is in `_mt` alongside
+# this file.
 
 set -Eeuo pipefail
 
@@ -66,8 +78,38 @@ REPO="<path-to-your-clone>"   # <-- set this
 # Shown in `mt help` only; nothing depends on it being reachable.
 DEV_URL="https://<your-dev-host>/"
 
+# `mt sync`'s code, installed beside this script. Found through this script's own
+# path, so the copy in a clone and the installed one each find their own
+# neighbour — the test suite drives the clone's pair without installing either.
+SYNC_LIB="$(dirname "${BASH_SOURCE[0]}")/mt-sync.sh"
+
 warn() { printf '\033[1;33m%s\033[0m\n' "$*" >&2; }
 fail() { printf '\033[1;31mmt: %s\033[0m\n' "$*" >&2; exit 1; }
+
+# --- `mt sync`: branched off before anything below --------------------------
+# A sync's destination is a disk or a phone on THIS machine, so none of what
+# follows applies to it. Not the HOST guard: a phone sync never opens an ssh
+# connection, and the disk transport checks HOST itself when it needs one. And
+# above all not the parse loop, which strips --dev, --prod and --auth from
+# anywhere on the line — a target flag would vanish and the sync run as though
+# it had never been typed, while --auth would never reach rsync. Branching on
+# the FIRST word, before that loop, hands the sync its words untouched; its own
+# parser refuses a target flag.
+#
+# Sourced rather than pasted in: the sync is several times the size of this
+# script, and the test suite sources mt-sync.sh to call its functions one at a
+# time, which a script that parses its arguments at top level, as this one
+# does, cannot offer.
+if [[ ${1:-} == sync ]]; then
+    if [[ ! -f $SYNC_LIB ]]; then
+        fail "sync needs mt-sync.sh installed beside mt, and there is none at $SYNC_LIB"
+    fi
+    shift
+    # shellcheck source=mt-sync.sh
+    source "$SYNC_LIB"
+    main "$@"
+    exit
+fi
 
 # `if`, not `[[ … ]] && fail`: under `set -e` that idiom exits the script when
 # the condition is FALSE, i.e. it would abort on every correctly-edited copy.
@@ -90,6 +132,9 @@ COMMANDS
   deploy [--fresh]    rebuild the dev site (--fresh: migrate:fresh --seed)
   deploy [<sha>] --prod
                       deploy origin/main (or a SHA: the rollback) to production
+  sync <area> <destination> [options]
+                      copy music or audiobooks onto a disk or a phone over adb;
+                      takes no target (mt sync -h for its options)
   help
 
 TARGET
@@ -103,6 +148,8 @@ EXAMPLES
   mt artisan route:list --dev | grep song
   mt logs -f --prod
   mt deploy --prod
+  mt sync music /Volumes/CAR-AUDIO/
+  mt sync audiobooks adb: -n
 EOF
 }
 
@@ -338,6 +385,12 @@ exec tail ${tail_args} \"\$f\""
             exec ssh -tt "$HOST" "$(remote_cmd "$DEV_DEPLOY" ${ARGS[@]+"${ARGS[@]}"})"
         fi
         ;;
+
+    sync)
+        # Reached only when something came BEFORE `sync`, since the branch near
+        # the top takes it as the first word — and all the parse loop removes is
+        # the target flags and --auth, so one of those was typed in front of it.
+        fail "sync takes no --dev, --prod or --auth: the library belongs to neither site (mt sync -h)" ;;
 
     help|-h|--help)
         usage ;;

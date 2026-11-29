@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# mts, layer 3: a real phone, through the real adb. OPT-IN — it writes to the
-# phone — so it runs only with MTS_DEVICE_TESTS=1 and exactly one device
+# mt sync, layer 3: a real phone, through the real adb. OPT-IN — it writes to the
+# phone — so it runs only with MT_SYNC_DEVICE_TESTS=1 and exactly one device
 # attached; otherwise every test is reported as skipped.
 #
 # EVERYTHING HAPPENS UNDER /storage/emulated/0/Download, and that is the point of
@@ -11,16 +11,16 @@
 # its own scratch folder and removes it afterwards.
 
 setup() {
-    if [[ ${MTS_DEVICE_TESTS:-} != 1 ]]; then
-        skip "writes to an attached phone — set MTS_DEVICE_TESTS=1 to run it"
+    if [[ ${MT_SYNC_DEVICE_TESTS:-} != 1 ]]; then
+        skip "writes to an attached phone — set MT_SYNC_DEVICE_TESTS=1 to run it"
     fi
     load test_helper
     if [[ "$(adb devices | awk 'NR > 1 && $2 == "device"' | wc -l | tr -d ' ')" != 1 ]]; then
-        echo "MTS_DEVICE_TESTS=1, but there is not exactly one authorised device attached" >&2
+        echo "MT_SYNC_DEVICE_TESTS=1, but there is not exactly one authorised device attached" >&2
         return 1
     fi
     export TEST_MEDIA_ROOT="$BATS_TEST_TMPDIR/media"
-    export DEVICE="/storage/emulated/0/Download/mts-test-$$-$BATS_TEST_NUMBER"
+    export DEVICE="/storage/emulated/0/Download/mt-sync-test-$$-$BATS_TEST_NUMBER"
     mkdir -p "$TEST_MEDIA_ROOT/music"
     adb shell "mkdir -p '$DEVICE'" < /dev/null
 }
@@ -39,7 +39,7 @@ device_listing() {
 @test "a library listed decomposed lands on the phone precomposed" {
     make_nfd_file "$TEST_MEDIA_ROOT/music/Blue Öyster Cult/[1976] Agents/03 - Reaper.mp3" 500
     make_nfd_file "$TEST_MEDIA_ROOT/music/Equilibrium/[2008] Sagas/07 - Heimwärts.mp3" 400
-    run_mts music "adb:$DEVICE"
+    run_sync music "adb:$DEVICE"
     [ "$status" -eq 0 ]
     device_listing > "$BATS_TEST_TMPDIR/listing"
     [ "$(count_decomposed_lines < "$BATS_TEST_TMPDIR/listing")" -eq 0 ]
@@ -53,11 +53,11 @@ device_listing() {
     # decomposed, and its precomposed spelling looked up since.
     adb shell "mkdir -p '$DEVICE/$(nfd 'Blue Öyster Cult')/[1976] Agents'" < /dev/null
     adb shell "stat '$DEVICE/Blue Öyster Cult' > /dev/null" < /dev/null
-    run_mts music "adb:$DEVICE"
+    run_sync music "adb:$DEVICE"
     [ "$status" -eq 1 ]
     output_has "spelled decomposed"
     adb shell "rm -rf '$DEVICE/$(nfd 'Blue Öyster Cult')'" < /dev/null
-    run_mts music "adb:$DEVICE"
+    run_sync music "adb:$DEVICE"
     [ "$status" -eq 0 ]
     [ "$(device_listing | count_decomposed_lines)" -eq 0 ]
 }

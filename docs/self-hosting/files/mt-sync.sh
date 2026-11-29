@@ -1,33 +1,39 @@
 #!/usr/bin/env bash
-# mts — copy a library area from the server onto a local disk, from your
-#       workstation. Built for the case it is named after: filling a USB stick
-#       that gets plugged into a car.
+# mt-sync.sh — `mt sync`: copy a library area from the server onto a local disk,
+#              or onto an Android phone, from your workstation. Built for the
+#              case that started it: filling a USB stick that gets plugged into
+#              a car.
 #
-#   mts music /Volumes/CAR-AUDIO/               # add what is missing, update what changed
-#   mts music /Volumes/CAR-AUDIO/ --mirror      # …and delete what the library no longer has
-#   mts music /Volumes/CAR-AUDIO/ -n            # show the plan, write nothing
-#   mts audiobooks /Volumes/CAR-AUDIO/Books/
-#   mts music adb:                              # …or onto the phone, over USB
-#   mts audiobooks adb:/storage/emulated/0/Audiobooks
+#   mt sync music /Volumes/CAR-AUDIO/               # add what is missing, update what changed
+#   mt sync music /Volumes/CAR-AUDIO/ --mirror      # …and delete what the library no longer has
+#   mt sync music /Volumes/CAR-AUDIO/ -n            # show the plan, write nothing
+#   mt sync audiobooks /Volumes/CAR-AUDIO/Books/
+#   mt sync music adb:                              # …or onto the phone, over USB
+#   mt sync audiobooks adb:/storage/emulated/0/Audiobooks
 #
-# Install on the WORKSTATION, not the server — it is the machine the disk is
-# plugged into:
+# PART OF `mt`, NOT A COMMAND OF ITS OWN. `mt` sources this file and calls
+# `main`; executed directly it refuses. Install it on the WORKSTATION — the
+# machine the disk is plugged into — BESIDE `mt`, which is where `mt` looks for
+# it (a missing file is an error `mt sync` names):
 #
-#   install -m 755 mts.sh ~/.local/bin/mts
+#   install -m 755 mt.sh      ~/.local/bin/mt
+#   install -m 644 mt-sync.sh ~/.local/bin/mt-sync.sh
 #
-# then edit HOST at the top. It refuses to run until you do. Tab completion for
-# the areas and flags is in `_mts` alongside this file.
+# The server it copies from is `mt`'s HOST; this file has no setting of its own
+# for it, and only the disk transport reads it. Tab completion for the areas,
+# destinations and flags is in `_mt` alongside this file.
 #
-# WHY THIS IS NOT `mt transfer`. Every `mt` command ends in `exec ssh HOST
-# <remote-command>`, and everything below its parser — the `printf %q` quoting
-# for the remote shell, the TTY policy, the `sudo -u www-data` hop, resolving
-# --dev/--prod to a site directory — exists to run something ON the server. A
-# transfer's destination is a path on THIS machine and shares none of it.
-# Worse, `mt`'s organising idea does not apply: the media library belongs to
-# neither site (both read the same collection), so `mt transfer --prod` would
-# parse cleanly, be stripped from the line like any target flag, and mean
-# nothing. A command whose central flag is silently inert is worse than a
-# separate command. `mt` draws the same line for deploys, for the same reason.
+# WHY A SUBCOMMAND THAT SHARES ALMOST NOTHING WITH `mt`. Every other `mt`
+# command ends in `exec ssh HOST <remote-command>`, and everything below its
+# parser — the `printf %q` quoting for the remote shell, the TTY policy, the
+# `sudo -u www-data` hop, resolving --dev/--prod to a site directory — exists to
+# run something ON the server. A sync's destination is a path on THIS machine
+# and needs none of it, so `mt` branches here BEFORE any of that and the two
+# share only the entry point, HOST and `mt help`. The one thing that must not
+# carry over is the target flag: the media library belongs to neither site (both
+# read the same collection), so `mt sync … --prod` would otherwise parse cleanly
+# and mean nothing. parse_args refuses it instead — a refused flag is not an
+# inert one.
 #
 # TWO TRANSPORTS, ONE COMMAND, because everything above the wire is the same
 # question. A destination that is a path is filled by rsync over ssh, straight
@@ -59,12 +65,6 @@
 # moves bytes.
 
 # --- Configuration ---------------------------------------------------------
-
-# The ssh host to reach the server: an alias from ~/.ssh/config, or user@host.
-# NOTE the quotes — unquoted, the angle brackets in the placeholder are parsed
-# as shell redirections and an unedited copy dies with a baffling "No such file
-# or directory" instead of saying what is wrong. The guard below says it.
-HOST="<your-server>"          # <-- set this
 
 # The parent of the library areas on the server, matching the paths in the
 # app's .env (MIXTAPE_MUSIC_PATH, MIXTAPE_AUDIOBOOKS_PATH). Area names below
@@ -107,7 +107,7 @@ JUNK_GLOBS=(
 # than rsync's default in-place partial for one reason that matters here: a
 # truncated .mp3 sitting in an album folder is a file the head unit will happily
 # try to play. Kept out of the visible tree, and excluded from transfer.
-PARTIAL_DIR=.mts-partial
+PARTIAL_DIR=.mt-sync-partial
 
 # How far apart two modification times may be and still count as the same, in
 # seconds: FAT stores them at two-second granularity. rsync's --modify-window and
@@ -147,7 +147,7 @@ ADB_CHUNK=200
 
 note() { printf '\033[1;36m%s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m%s\033[0m\n' "$*" >&2; }
-fail() { printf '\033[1;31mmts: %s\033[0m\n' "$*" >&2; exit 1; }
+fail() { printf '\033[1;31mmt sync: %s\033[0m\n' "$*" >&2; exit 1; }
 
 # 1234567 -> 1,234,567. Done with sed rather than printf "%'d": that flag needs
 # a thousands-grouping locale, and this script forces LC_ALL=C elsewhere.
@@ -183,10 +183,10 @@ human_bytes() {
 
 usage() {
     cat <<EOF
-mts — copy a library area from the server to a local disk, or to an Android phone
+mt sync — copy a library area from the server to a local disk, or to an Android phone
 
 USAGE
-  mts <area> <destination> [options] [rsync args...]
+  mt sync <area> <destination> [options] [rsync args...]
 
 AREAS
   music                     $MEDIA_ROOT/music
@@ -207,21 +207,23 @@ OPTIONS
   -h, --help
 
 Anything else is passed through to rsync (--bwlimit=, --stats, …), which the adb
-transport has no use for and refuses rather than ignoring.
+transport has no use for and refuses rather than ignoring. --dev and --prod are
+refused too: the library belongs to neither site.
 
 EXAMPLES
-  mts music /Volumes/CAR-AUDIO/
-  mts music /Volumes/CAR-AUDIO/ --mirror
-  mts audiobooks /Volumes/CAR-AUDIO/Books/ --bwlimit=20m
-  mts music adb:
-  mts audiobooks adb: -n
+  mt sync music /Volumes/CAR-AUDIO/
+  mt sync music /Volumes/CAR-AUDIO/ --mirror
+  mt sync audiobooks /Volumes/CAR-AUDIO/Books/ --bwlimit=20m
+  mt sync music adb:
+  mt sync audiobooks adb: -n
 EOF
 }
 
 # --- Parse -----------------------------------------------------------------
 # Two positionals in order (area, destination); flags may sit anywhere around
 # them, and anything unrecognised is forwarded to rsync verbatim. --attempts is
-# consumed here so it never reaches rsync, which has no such option.
+# consumed here so it never reaches rsync, which has no such option, and `mt`'s
+# --dev / --prod are refused rather than forwarded.
 #
 # Everything it decides is a GLOBAL that both transports read — AREA, DEST,
 # MIRROR, ALL, DRY, PASSTHROUGH, SRC, DEVICE_DEFAULT, TRANSPORT, DEVICE_DIR. A
@@ -250,6 +252,12 @@ parse_args() {
             -n|--dry-run)    DRY=1 ;;
             --attempts)      expect_attempts=1 ;;
             -h|--help)       usage; exit 0 ;;
+            # `mt`'s target flags, which it strips from anywhere on the line for
+            # every other command. Here they would fall through to rsync as an
+            # unknown option, or — over adb — be refused as an rsync flag, and
+            # neither says what is wrong: the library belongs to neither site.
+            --dev|--development|--prod|--production)
+                fail "$arg means nothing to sync: the library belongs to neither site" ;;
             -*)              PASSTHROUGH+=("$arg") ;;
             *)
                 if [[ -z $AREA ]]; then
@@ -823,7 +831,7 @@ run_adb() {
     fi
 
     # An rsync flag would be accepted by the parser above and then do nothing,
-    # which is precisely the failure this script refuses for `mt transfer --prod`.
+    # which is precisely the failure parse_args refuses for `mt sync … --prod`.
     if [[ ${#PASSTHROUGH[@]} -gt 0 ]]; then
         fail "'${PASSTHROUGH[*]}' is for rsync and means nothing over adb"
     fi
@@ -832,8 +840,8 @@ run_adb() {
     if [[ ! -d $ADB_SRC ]]; then
         fail "$(printf '%s\n' \
             "the library is not readable at '$ADB_SRC'." \
-            "     adb copies from a LOCAL path, so this half needs the server's media" \
-            "     share mounted — or LOCAL_MEDIA_ROOT at the top pointed at where it is.")"
+            "     adb copies from a LOCAL path, so this half needs the server's media share" \
+            "     mounted — or LOCAL_MEDIA_ROOT, at the top of mt-sync.sh, set to where it is.")"
     fi
 
     if ! command -v adb >/dev/null 2>&1; then
@@ -874,7 +882,7 @@ run_adb() {
             "       adb shell mkdir -p $(shq "$DEVICE_DIR")")"
     fi
 
-    ADB_TMP="$(mktemp -d -t mts-adb)"
+    ADB_TMP="$(mktemp -d -t mt-sync-adb)"
     trap 'rm -rf -- "${ADB_TMP:-}"' EXIT
     trap 'printf "\n"; exit 130' INT TERM HUP
 
@@ -1184,12 +1192,16 @@ sidecar_count() {
 # adb half it is a function so that sourcing this file defines it without
 # running it.
 run_disk() {
-    # Only this transport needs a server to talk to.
+    # Only this transport needs a server to talk to, and the server is `mt`'s
+    # HOST — checked here rather than by `mt` before it dispatches, so a phone
+    # sync, which never opens an ssh connection, works on a copy whose HOST is
+    # still the placeholder. Empty as well as unedited: sourced on its own (the
+    # test suite) the variable is simply not set.
     #
     # `if`, not `[[ … ]] && fail`: under `set -e` that idiom exits the script when
     # the condition is FALSE, i.e. it would abort on every correctly-edited copy.
-    if [[ $HOST == *"<your-server>"* ]]; then
-        fail "edit HOST at the top of this script before using it"
+    if [[ -z ${HOST:-} || $HOST == *"<your-server>"* ]]; then
+        fail "edit HOST at the top of mt before syncing to a disk"
     fi
 
     # --- Destination guards ----------------------------------------------------
@@ -1217,7 +1229,7 @@ run_disk() {
 
     # --mirror DELETES, so it is allowed onto a local disk only. The library's own
     # Samba share is very likely mounted on this same machine — that is what the
-    # app's .m3u path prefix points at — and `mts audiobooks /Volumes/<share>/music/
+    # app's .m3u path prefix points at — and `mt sync audiobooks /Volumes/<share>/music/
     # --mirror` would faithfully delete the entire music collection off the server.
     # A local block device is the one kind of destination where everything present
     # is a copy of something the server still has, which is the assumption --delete
@@ -1270,10 +1282,10 @@ run_disk() {
     preserves_name_form() {
         local nfc probe found
         nfc="$(printf 'caf\303\251')"
-        probe="$TARGET.mts-probe-$nfc"
+        probe="$TARGET.mt-sync-probe-$nfc"
 
         : > "$probe" 2>/dev/null || return 0   # cannot probe: do not block on it
-        found="$(find "$TARGET" -maxdepth 1 -name '.mts-probe-*' -print 2>/dev/null | head -1)"
+        found="$(find "$TARGET" -maxdepth 1 -name '.mt-sync-probe-*' -print 2>/dev/null | head -1)"
         rm -f "$probe" 2>/dev/null || true
 
         [[ $found == *"$nfc"* ]]
@@ -1371,7 +1383,7 @@ run_disk() {
     # progress display possible (openrsync has no --info=progress2), the deletion
     # count, and a rehearsal that costs one file-list walk and no writes.
 
-    PLAN="$(mktemp -t mts-plan)"
+    PLAN="$(mktemp -t mt-sync-plan)"
 
     # THE SWEEP HANGS OFF `EXIT`, NOT OFF THE SUCCESS PATH. A call after the transfer
     # loop looks equivalent and is not: `fail` exits, so a run that gives up after
@@ -1476,7 +1488,7 @@ run_disk() {
     # missing, so its own counter starts at zero and the display would otherwise
     # jump backwards after a dropped connection.
 
-    COUNT_FILE="$(mktemp -t mts-count)"
+    COUNT_FILE="$(mktemp -t mt-sync-count)"
 
     printf '0 0 0 0\n' > "$COUNT_FILE"
 
@@ -1712,10 +1724,11 @@ require_macos() {
 
 # The whole run: platform, arguments, then one transport or the other.
 #
-# CALLED ONLY WHEN THE FILE IS EXECUTED, so the test suite (tests/shell/) can
-# source it for its definitions and drive a run with arguments of its own. The
-# shell options are set here for the same reason: set at load time, they would
-# be imposed on the test runner that sourced the file.
+# CALLED BY `mt sync`, NEVER ON LOAD, so sourcing the file only defines things:
+# `mt` sources it and then hands main the words after `sync`, and the test suite
+# (tests/shell/) sources it for its definitions and drives a run with arguments
+# of its own. The shell options are set here for the same reason: set at load
+# time, they would be imposed on the test runner that sourced the file.
 main() {
     set -Eeuo pipefail
     require_macos
@@ -1727,6 +1740,9 @@ main() {
     run_disk
 }
 
+# Executed rather than sourced, this is somebody reaching for the file as a
+# command. Say what the command is, rather than either running without `mt`'s
+# HOST or doing nothing silently.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-    main "$@"
+    fail "this file is part of mt and is not run on its own — use: mt sync <area> <destination>"
 fi

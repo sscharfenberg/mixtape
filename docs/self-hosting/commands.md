@@ -1,26 +1,26 @@
 # Commands
 
-The scripts you actually run once the box exists — two on the server, two on the workstation. Building
+The commands you actually run once the box exists — two on the server, one on the workstation. Building
 the box is [`03-production-deploy.md`](03-production-deploy.md); this page is the day after.
 
-| Script | Runs on | For |
+| Command | Runs on | For |
 | --- | --- | --- |
 | [`mixtape-prod-deploy`](files/mixtape-prod-deploy.sh) | the server | deploying `main` to production, or rolling back to a SHA |
 | [`mixtape-dev-deploy`](files/mixtape-deploy-dev.sh) | the server | rebuilding the dev site from whatever is on disk |
 | [`mt`](files/mt.sh) | the workstation | one-off artisan, logs, tinker, a shell and deploys, on either site |
-| [`mts`](files/mts.sh) | the workstation | copying a library area onto a local disk, or onto an Android phone |
+| [`mt sync`](files/mt-sync.sh) | the workstation | copying a library area onto a local disk, or onto an Android phone |
 
-> **The two workstation scripts are written for macOS.** Not incidentally — they depend on it. Both
-> guard against **bash 3.2**, which is what `/bin/bash` still is on a Mac and where expanding an empty
-> array under `set -u` is an error rather than an empty expansion. `mts` additionally builds its whole
-> rsync invocation around **openrsync**, the macOS `rsync` that is not rsync 3.x; reads volumes under
-> **`/Volumes`**; compares filesystems and reads file sizes with BSD **`stat -f`**; and sweeps the
-> AppleDouble sidecars that only a Mac writing to FAT creates. On Linux, `mt` would need little more
-> than a shebang change, while `mts` would need most of its flag choices revisited — the things it
-> works around are not there.
+> **`mt` is written for macOS.** Not incidentally — it depends on it. It guards against **bash 3.2**,
+> which is what `/bin/bash` still is on a Mac and where expanding an empty array under `set -u` is an
+> error rather than an empty expansion. `mt sync` additionally builds its whole rsync invocation around
+> **openrsync**, the macOS `rsync` that is not rsync 3.x; reads volumes under **`/Volumes`**; compares
+> filesystems and reads file sizes with BSD **`stat -f`**; and sweeps the AppleDouble sidecars that only
+> a Mac writing to FAT creates. On Linux, the commands that drive the sites would need little more than
+> a shebang change, while `mt sync` would need most of its flag choices revisited — the things it works
+> around are not there.
 >
-> Both install on the machine you sit at, never on the server, and both refuse to run until `HOST` at
-> the top names your server.
+> It installs on the machine you sit at, never on the server, and everything that talks to the server
+> refuses to run until `HOST` at the top names it.
 
 ## On the server
 
@@ -104,14 +104,16 @@ one-offs — put dev into maintenance, check `about` on prod, tail a log — and
 remembering which site runs as which user, then typing a different `ssh` line for each.
 
 [`files/mt.sh`](files/mt.sh) is a thin wrapper for exactly that. Install it on the **workstation**,
-not the server:
+not the server, with [`files/mt-sync.sh`](files/mt-sync.sh) — the code behind `mt sync`, below —
+beside it in the same directory, which is where `mt` looks for it:
 
 ```bash
-install -m 755 mt.sh ~/.local/bin/mt     # ensure ~/.local/bin is on $PATH
+install -m 755 mt.sh      ~/.local/bin/mt           # ensure ~/.local/bin is on $PATH
+install -m 644 mt-sync.sh ~/.local/bin/mt-sync.sh   # sourced by mt, never run on its own
 ```
 
-Then edit `HOST` at the top to your ssh alias. It refuses to run until you do. `REPO`, your local
-clone, is needed only by `mt deploy --prod`, which refuses until it is set.
+Then edit `HOST` at the top of `mt` to your ssh alias. It refuses to run until you do. `REPO`, your
+local clone, is needed only by `mt deploy --prod`, which refuses until it is set.
 
 ```bash
 mt artisan down --dev         # dev into maintenance
@@ -129,7 +131,7 @@ mt deploy <sha> --prod        # roll back to a known-good commit
 
 The `--dev` / `--prod` flag may appear **anywhere** in the line and is stripped before the rest is
 forwarded, so `mt artisan down --dev` and `mt --dev artisan down` are the same command and artisan
-never sees the flag.
+never sees the flag. `mt sync` is the exception: it takes no target, and refuses one.
 
 #### How mt decides things
 
@@ -200,7 +202,8 @@ rollback) there is nothing to compare, and the check is skipped.
 
 #### Tab completion (zsh)
 
-[`files/_mt`](files/_mt) completes the subcommands, the artisan commands, and the target flags.
+[`files/_mt`](files/_mt) completes the subcommands, the artisan commands, the target flags, and
+`mt sync`'s areas, destinations and flags — the mounted volumes under `/Volumes` first, then `adb:`.
 Install it into any directory on `$fpath` — under oh-my-zsh, `$ZSH_CUSTOM/completions` is already
 there:
 
@@ -230,28 +233,30 @@ Three things that made this harder than it looks, all of which fail *silently*:
   commonest position of all, completes silently to nothing. Use `_wanted options expl … compadd`,
   which requests the tag explicitly.
 
-### Copying the collection onto a disk or a phone — `mts`
+### Copying the collection onto a disk or a phone — `mt sync`
 
 The other thing a workstation wants from the server is the media itself — filling a USB stick for a
-car, or a phone. [`files/mts.sh`](files/mts.sh) does that one job, and it is deliberately a **separate
-script rather than an `mt` subcommand.** Every `mt` command ends in `exec ssh HOST <remote-command>`,
-and everything below its parser — the `printf %q` quoting for the remote shell, the TTY policy, the
-`sudo` hop, resolving a target to a site directory — exists to run something *on the server*. A
-transfer's destination is a path on the workstation and shares none of it. `mt`'s organising idea does
-not survive the move either: the media library belongs to neither site, because both read the same
-collection, so `mt transfer --prod` would parse cleanly, be stripped from the line like any other
-target flag, and mean nothing. A command whose central flag is silently inert is worse than a second
-command.
+car, or a phone. `mt sync` does that one job, and shares almost nothing with the rest of `mt`. Every
+other `mt` command ends in `exec ssh HOST <remote-command>`, and everything below its parser — the
+`printf %q` quoting for the remote shell, the TTY policy, the `sudo` hop, resolving a target to a site
+directory — exists to run something *on the server*. A sync's destination is a path on the
+workstation and needs none of it, so `mt` branches to [`files/mt-sync.sh`](files/mt-sync.sh) on the
+first word, **before** any of that runs; the two share the entry point, `HOST` and `mt help`, and
+nothing else.
 
-```bash
-install -m 755 mts.sh ~/.local/bin/mts             # ensure ~/.local/bin is on $PATH
-cp _mts ~/.oh-my-zsh/custom/completions/_mts
-rm -f ~/.zcompdump* && exec zsh                    # the cache note above applies here too
-```
+**It refuses `--dev` and `--prod`.** The media library belongs to neither site, because both read the
+same collection, and `mt` strips a target flag from anywhere on the line for every other command — so
+`mt sync … --prod` would otherwise parse cleanly and mean nothing. A flag that parses and then does
+nothing is worse than one that is rejected; typed in front of `sync`, where the branch never sees it,
+it is refused too.
 
-Then edit `HOST` at the top, exactly as for `mt`. It refuses to run until you do.
+There is nothing to install beyond `mt` itself and the `mt-sync.sh` beside it (above), and the
+completion comes with `_mt`. **`HOST` is `mt`'s:** a disk sync refuses until it is edited, while a
+phone sync never reads it (see *The adb transport*). Keeping the sync in a file of its own rather
+than inside `mt.sh` is what lets the test suite source it and call its functions one at a time,
+which a script that parses its arguments at top level cannot offer.
 
-**macOS only, and it says so.** It leans on macOS throughout rather than in one place — BSD `stat -f`,
+**macOS only, and it says so.** The sync leans on macOS throughout rather than in one place — BSD `stat -f`,
 the media share mounted under `/Volumes` by macOS's SMB client, openrsync's flag set, the way macOS
 writes names to FAT — so anywhere else it would not fail cleanly but with a `stat` usage error halfway
 through a plan. It checks first and names what it found instead: Windows by name, whether through Git
@@ -259,14 +264,14 @@ Bash, MSYS2, Cygwin or WSL (which reports itself to `uname` as plain Linux). Its
 `tests/shell/` and run with `npm run test:shell`; see [`docs/testing.md`](../testing.md).
 
 ```bash
-mts music /Volumes/<usb-label>/              # add what is missing, update what changed
-mts music /Volumes/<usb-label>/ --mirror     # …and delete what the library no longer has
-mts music /Volumes/<usb-label>/ -n           # print the plan, write nothing
-mts audiobooks /Volumes/<usb-label>/Books/
+mt sync music /Volumes/<usb-label>/              # add what is missing, update what changed
+mt sync music /Volumes/<usb-label>/ --mirror     # …and delete what the library no longer has
+mt sync music /Volumes/<usb-label>/ -n           # print the plan, write nothing
+mt sync audiobooks /Volumes/<usb-label>/Books/
 
-mts music adb:                               # …or onto an Android phone over USB
-mts audiobooks adb: -n
-mts music adb:/storage/emulated/0/Music      # the same thing, spelled out
+mt sync music adb:                               # …or onto an Android phone over USB
+mt sync audiobooks adb: -n
+mt sync music adb:/storage/emulated/0/Music      # the same thing, spelled out
 ```
 
 **One command, two transports, and the destination's shape picks which.** A destination that is a path
@@ -294,7 +299,7 @@ exactly the area-relative path the database stores, so a playlist exported from 
 says a prefix describes "the machine doing the listening". Put the `.m3u` files at the root, beside
 the artist folders.
 
-#### How mts decides things
+#### How mt sync decides things
 
 **It carries audio and cover images, not the tree.** A library accumulates spreadsheets, helper
 scripts and OS droppings that have no business on a car stick, so the filter is an allowlist —
@@ -325,7 +330,7 @@ area to change nothing but timestamps. Measured on this collection: every file o
 late, and a plan of 11,104 files to copy for an 87 GB area that had not changed. It flips back in
 spring, so a disk filled in one season is re-sent in the other. `--modify-window=3601` would hide the
 shift, and with it any same-size re-tag made within an hour or two of the copy already on the disk —
-and a tag edit very often keeps the size, because ID3v2 pads. So before the plan, `mts` lists the
+and a tag edit very often keeps the size, because ID3v2 pads. So before the plan, `mt sync` lists the
 server's files (one ssh call, through the same filter rsync is given) and writes the server's time onto
 every file whose size matches and whose time is off by *exactly* the zone's shift, to within the
 window. A real edit is off by whatever it is off by. Correcting 11,061 files took about a minute, where
@@ -358,7 +363,7 @@ mistyped volume name does not exist, so the run fails instead of quietly filling
 its device number must differ from `/`'s. Device numbers rather than parsing `df`'s mount-point
 column, which cannot be split safely when a volume name contains a space. `--mirror` adds a third:
 it requires a destination on a local `/dev/…` disk, because the library's own Samba share is very
-likely mounted on the same workstation, and `mts audiobooks /Volumes/<share>/music/ --mirror` would
+likely mounted on the same workstation, and `mt sync audiobooks /Volumes/<share>/music/ --mirror` would
 otherwise faithfully delete the music collection off the server.
 
 **Deleting from the disk is confirmed, but not with a typed word.** `mt` demands one for a production
@@ -437,8 +442,8 @@ library unless `--size-only` is passed.
 this workstation already mounts (`LOCAL_MEDIA_ROOT`, `/Volumes/media` by default — the same answer
 `config/mixtape.php` gives as the default `.m3u` path prefix, to the same question). Staging through a
 local copy first, server → disk → device, would need 86 GB of somewhere to put it for a byte-identical
-result. `HOST` is therefore never consulted, and a `mts music adb:` run works on a copy of the script
-whose `HOST` has not been edited.
+result. `HOST` is therefore never consulted, and `mt sync music adb:` works with `mt`'s `HOST` still
+unedited.
 
 **Every name is pushed precomposed, the way the server spells it.** macOS's SMB client lists every
 name *decomposed* — `ä` as `a` plus a combining diaeresis — whatever the server stores, and `adb push`
@@ -494,7 +499,7 @@ a copy of something the server still has, which is the assumption `--delete` res
 folder is shared user space, so the same flag would mean "delete anything I did not send" — and the
 phone is carrying only as much of the library as fits, which makes "extraneous" a question the source
 cannot answer. An rsync option (`--bwlimit=`, `--stats`) is refused rather than ignored for the same
-reason the script is not an `mt` subcommand: a flag that parses and then does nothing is worse than
+reason `mt sync` refuses `--dev` and `--prod`: a flag that parses and then does nothing is worse than
 one that is rejected.
 
 **Nothing on Android indexes a file that arrived over adb**, which is the one thing a first run always
