@@ -751,7 +751,10 @@ Laravel's `daily` channel *creates* `storage/logs/laravel-YYYY-MM-DD.log`, and a
 at 02:30 is often the first thing to log on a new day — as root that would leave a
 root-owned log file php-fpm cannot write, and the app would silently stop logging.
 Sending this unit's output to stderr opens no file at all and puts everything in the
-journal.
+journal. The variable works only beside `Environment=APP_CONFIG_CACHE=` naming a file that
+does not exist: the deploy's `config:cache` pins the channel `.env` names and never reads
+the environment again, so without it `LOG_CHANNEL` changes nothing. With it, this one run
+loads `config/*.php` and `.env`, and a variable already in the environment beats `.env`'s.
 
 **It is a full dead-man's switch** if you set `HC_MIXTAPE_DB_BACKUP` in
 `/etc/notify/secrets.env`: `OnFailure=` reports a run that ran and failed, while the

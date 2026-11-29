@@ -37,6 +37,13 @@
 # unit's log to stderr means no file is opened at all, and everything lands in
 # `journalctl -u mixtape-db-backup` where an operator is already looking.
 #
+# APP_CONFIG_CACHE IS WHAT LETS LOG_CHANNEL WORK. A prod deploy runs config:cache,
+# and a cached config never reads the environment: it pins the channel .env named
+# at deploy time, and LOG_CHANNEL=stderr alone changes nothing. Pointing
+# APP_CONFIG_CACHE at a file that does not exist makes this one run load
+# config/*.php and .env instead, where a variable already in the environment beats
+# .env's. Every other value comes from the same files the cache was built from.
+#
 # IT HAS AN OnFailure= REPORTER, unlike the library scan and the share prune. A
 # failed scan leaves stale rows and the next run fixes it; a failed backup leaves
 # nothing, and you find out when you need it. Same argument as for the restic
@@ -67,6 +74,7 @@ OnFailure=notify-failure@%n.service
 Type=oneshot
 WorkingDirectory=/var/www/mixtape.prod
 Environment=LOG_CHANNEL=stderr
+Environment=APP_CONFIG_CACHE=/nonexistent/config.php
 ExecStart=/usr/bin/php /var/www/mixtape.prod/artisan app:db-backup
 ExecStartPost=-/usr/local/sbin/notify --ok %n
 
