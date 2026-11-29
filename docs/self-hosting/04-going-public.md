@@ -495,8 +495,8 @@ What the design decides:
 - **A missing drive does not cost the off-site copy.** The unit has no `RequiresMountsFor=`. The script
   checks the mountpoint itself, backs up media and config to B2 anyway, and then fails, so the alert
   fires.
-- **Both repositories are encrypted**, which on an exFAT drive is the only protection there is: exFAT
-  has no permissions.
+- **Both repositories are encrypted**, which is what protects them once the drive leaves the box: exFAT
+  stores no permissions, and the mount's `umask=077` keeps out only the box's other accounts.
 - **On Sundays it reads a tenth of each repository back** (`check --read-data-subset=10%`), which
   catches a drive or a bucket that has started returning damaged data. B2 charges nothing for egress
   up to three times what you store.

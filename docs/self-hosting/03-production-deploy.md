@@ -744,8 +744,9 @@ database and marks that job's own dead-man's switch rather than the restic run's
 
 **It runs as root**, unlike the library scan and the share prune — forced by the
 drive, not chosen. The backup disk is exFAT, which carries no Unix permissions and is
-therefore mounted with fixed ownership (`uid=1000,gid=1000,umask=022`), so `www-data`
-cannot write to it at all. `Environment=LOG_CHANNEL=stderr` is what makes that safe:
+therefore mounted with fixed ownership (`uid=1000,gid=1000,umask=077`; with `022`, every
+account on the box, the web server's included, reads every dump), so `www-data` can
+neither write to it nor read it. `Environment=LOG_CHANNEL=stderr` is what makes that safe:
 Laravel's `daily` channel *creates* `storage/logs/laravel-YYYY-MM-DD.log`, and a job
 at 02:30 is often the first thing to log on a new day — as root that would leave a
 root-owned log file php-fpm cannot write, and the app would silently stop logging.
@@ -761,8 +762,14 @@ period red and sends you to the wrong job. Both are optional; unset, they skip.
 ### Restoring
 
 ```bash
-sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:db-restore
+d=$(sudo mktemp -d) && sudo cp -r /mnt/usb/db-backups/. "$d" && sudo chown -R www-data: "$d"
+sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:db-restore --path="$d"
+sudo rm -r "$d"
 ```
+
+`www-data` cannot read the backup drive, so it restores from a private copy, and `--path`
+points the command at it. `MIXTAPE_DB_BACKUP_PATH` would not: a cached config ignores the
+environment.
 
 Interactive: it lists the dumps newest-first, verifies the one chosen **before**
 anything is dropped, and then asks you to **type the database name** — not to answer

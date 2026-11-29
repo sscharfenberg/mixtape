@@ -23,10 +23,11 @@
 #
 # IT RUNS AS ROOT, unlike the library scan and the share prune, and that is forced
 # by the drive rather than chosen. The backup disk is exFAT, mounted with fixed
-# ownership (uid=1000,gid=1000,umask=022) because exFAT carries no Unix permissions
-# — so www-data cannot write to it at all, and root is the only user that can
-# without remounting a disk that also holds the owner's own data. The restic
-# backup that takes these dumps off-site runs as root as well.
+# ownership (uid=1000,gid=1000,umask=077) because exFAT carries no Unix permissions
+# — so www-data can neither write to it nor read the dumps, and root is the only
+# service user that can. Keep the 077: with 022 every account on the box, the web
+# server's included, reads every dump, and a dump is the whole database. The
+# restic backup that takes these dumps off-site runs as root as well.
 #
 # LOG_CHANNEL=stderr IS WHAT MAKES THAT SAFE, and it is not a tidiness preference.
 # The `daily` channel writes storage/logs/laravel-YYYY-MM-DD.log and CREATES that
