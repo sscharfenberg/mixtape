@@ -407,9 +407,9 @@ still counting would be invisible state with an interval behind it.
 
 ## The listening history
 
-`GET /history` (route `history`, behind auth): the events in `plays`, which the app has been
-writing since the player was built and until now only ever read as an aggregate — the most-played
-widgets count these rows without ever saying what any of them were.
+`GET /history` (route `history`, behind auth): the events in `plays` themselves. Every other
+reader of that table sums it — the most-played widgets count these rows without ever saying what
+any of them were — and this is the one page that lists them.
 
 **It pages over DAYS, not over plays**, and that is the whole shape of it. Read as a flat feed a
 history answers "what did I play recently" and nothing else; read as days it answers "what did I
@@ -449,6 +449,45 @@ serves both and the row's glyphs follow it.
 **The way in is gated**, like the share links': a `hasPlays` shared boolean decides whether the user
 menu draws the entry at all, so an account that has never finished a track never meets a page that
 could only tell it so. The page itself still answers, with an empty state, for a typed URL.
+
+### The year in listening
+
+`GET /history/year/{year?}` (route `history.year`, linked from the history page's intro): the same
+rows **summed by calendar year** rather than listed — listening time, listens, different songs and
+artists, days, the longest run of consecutive days, the busiest day, a column per month, and five
+top-five lists. `App\Services\History\ListeningYear` computes all of it; the controller only
+picks the year. Without one in the URL it opens on the current year if that has listening, else
+the latest year that does — in early January last year is the interesting one.
+
+**The same grain as every other play count.** A listen is a row counted against the track played
+(see *What counts as a play* below), an artist is credited as the performer-plus-album-artist union
+(`ArtistCredits`), and a chapter is listening time but never a song or a genre. So an artist's
+figure here is this year's share of the "von dir" tile on their own page, never a second
+definition of it. **Audiobooks rank by TIME**, not listens: a chapter is a slice of arbitrary
+length, and "11 hours" says more about a book than "40 chapters".
+
+**Listening time is the tracks' lengths summed per listen** — what the reader set out to hear, the
+honest reading of a log that stores events rather than seconds, and the same total the music stats
+card calls "Hörzeit".
+
+**The year is a half-open range** on `played_at`, `[1 Jan, 1 Jan next year)`, in the application's
+timezone for the reason the day boundary above gives. Every query rides `plays (user_id,
+played_at)`. The months, the busiest day and the streak come from **one** grouped read of the
+year's days (at most 366 rows) walked in PHP, so the three cannot disagree about which day a listen
+fell on, and "consecutive" is calendar arithmetic neither engine spells the same way.
+
+**Rankings are total orders** — listens, then name, then id — so a tie shows the same five on every
+load. **The years offered are the years with listening** (a gap year is not a link), drawn as links
+rather than a select so each year is a URL. A year with none is a page with one sentence on it, not
+a wall of zeros.
+
+**The month chart measures time, not listens** — a month of long chapters would otherwise be dwarfed
+by a month of short songs — in one hue (the retro blue, validated against both widget surfaces),
+with one direct label on the peak month and every other figure in a column's tooltip. Each column
+is a tab stop whose accessible name is its whole sentence, which is the table view a screen reader
+gets; the axis drops to one-letter months below a container width, because German's "Sept." does
+not fit a phone's twelfth of a card. **The peak's figure is pinned inwards in the two months at
+either end**, because centred over December it sticks out past the chart's edge.
 
 ## Keyboard shortcuts
 

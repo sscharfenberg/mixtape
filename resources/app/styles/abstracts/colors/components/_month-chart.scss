@@ -1,0 +1,35 @@
+/******************************************************************************
+ * contextual color tokens — component:MonthChart
+ * @type {Sass}
+ * The year page's twelve-month column chart: one series, so ONE hue.
+ *
+ * The columns take the retro BLUE (`c2`), the app's own accent — a single series needs no
+ * categorical palette, and a lone hue the rest of the app already wears reads as part of the
+ * page rather than as a chart pasted onto it. Validated against both widget surfaces (white,
+ * black): inside the lightness band, above the chroma floor, and over 3:1, the bar a non-text
+ * graphic is held to.
+ *
+ * TEXT NEVER WEARS THE SERIES COLOUR: the axis and the peak label are the widget's muted grey,
+ * the same ink the history rows' facts use, so the hue means "a month's listening" and nothing
+ * else. The baseline is a hairline in that grey too, recessive by design.
+ *
+ * Rule 2-compliant: every entry picks a palette colour per theme, with only opacity adjusted.
+ * Consumed as c.$c-month-chart via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "sass:color"; // https://sass-lang.com/documentation/modules/color
+@use "../global-color-tokens" as c;
+
+$month-chart: (
+    "bar": light-dark(map.get(c.$retro, "c2", "light"), map.get(c.$retro, "c2", "dark")),
+    // the axis words and the peak's figure — text, so a text ink, never the series hue
+    "label": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    "baseline": light-dark(map.get(c.$grey, "infra"), map.get(c.$grey, "abbey")),
+    // the band behind the column under the pointer or holding focus — where the tooltip is from
+    "hover-band": light-dark(
+            color.adjust(map.get(c.$grey, "iron"), $alpha: -0.75),
+            color.adjust(map.get(c.$grey, "abbey"), $alpha: -0.5)
+        ),
+    // the ring on a column holding focus — the app's control neon, as everywhere else
+    "focus": light-dark(map.get(c.$retro, "c3", "light"), map.get(c.$retro, "c3", "dark"))
+) !default;

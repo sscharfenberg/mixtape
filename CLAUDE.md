@@ -383,6 +383,14 @@ instance, written for someone else's server.
   enum off a model**; `QueuePayload`'s `(string) $track->type` is for a raw query row and throws
   here.
 
+  **The YEAR IN LISTENING lives here too** (`/history/year/{year?}`, `App\Services\History\ListeningYear`):
+  the same `plays` rows summed by calendar year. **Same grain as every other count** — a listen per
+  track played, an artist via `ArtistCredits`, a chapter is time but never a song — and
+  **audiobooks rank by seconds**, not listens. Months, busiest day and streak come from ONE grouped
+  read of the year's days, so they cannot disagree; rankings break ties on name then id. The month
+  chart measures TIME and pins its peak label inwards at either end of the year (centred over
+  December it overflowed a phone's card).
+
   **The SLEEP TIMER lives here too** (built 2026-08-16): a fourth row in the settings popover rather
   than a modal, three surfaces over its life (a moon on the gear while it is a *setting*, the row's
   readout on demand, a cancel-pill over the bar once the fade makes it an *event*), and the two rules

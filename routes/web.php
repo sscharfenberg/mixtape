@@ -18,6 +18,7 @@ use App\Http\Controllers\Dashboard\SharesController;
 use App\Http\Controllers\Dev\AudioProbeController;
 use App\Http\Controllers\Dev\IconsController;
 use App\Http\Controllers\History\HistoryController;
+use App\Http\Controllers\History\ListeningYearController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Invites\InviteController;
 use App\Http\Controllers\LocaleController;
@@ -169,6 +170,15 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
         // there is gated on the `hasPlays` shared prop, so an account that has never finished a
         // track never meets a page that would only tell it so.
         Route::get('/history', HistoryController::class)->name('history');
+
+        // The same listening summed over a calendar year — totals, the months, the top fives
+        // (ListeningYearController). The year is optional: without one the page opens on the
+        // year a reader means, which is what the history page's link relies on.
+        Route::get('/history/year/{year?}', ListeningYearController::class)
+            // A listening year of this century or the last: also keeps the range's bounds to dates
+            // every engine parses — Postgres has no year 0, so `/history/year/0000` would be a 500.
+            ->where('year', '(19|20)[0-9]{2}')
+            ->name('history.year');
 
         // The cross-kind search (docs/search.md) — one engine behind the header overlay and
         // the Music page's field. JSON rather than an Inertia visit, which the controller

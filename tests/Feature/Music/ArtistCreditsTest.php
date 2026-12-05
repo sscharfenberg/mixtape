@@ -19,10 +19,11 @@ use Tests\TestCase;
 /**
  * WHAT "THIS ARTIST'S SONGS" MEANS, asked of every reader of the question at once.
  *
- * ITS OWN FILE BECAUSE THE INVARIANT IS THE AGREEMENT, not any one of the answers. Eight
+ * ITS OWN FILE BECAUSE THE INVARIANT IS THE AGREEMENT, not any one of the answers. Nine
  * features narrow to an artist — the detail page's hero and its songs tab, the hero's Play,
  * the artists listing, the Music page's widget, "add this artist to a playlist", a listing's
- * ticked rows, a share link, and the play counts printed beside all of them — and each one
+ * ticked rows, a share link, the play counts printed beside all of them, and the reader's year
+ * in listening, which ranks artists by those same listens — and each one
  * has its own feature test that would stay green while the definition drifted underneath it.
  * The way that shows up to a reader is a number contradicting the table beneath it, or a share
  * link whose player stops silently on one song out of ninety.
@@ -247,6 +248,16 @@ class ArtistCreditsTest extends TestCase
         $entry = collect($this->inertiaProp($response, 'artists.latest'))->firstWhere('id', $this->artist->id);
 
         $this->assertSame(2, $entry['plays']);
+
+        // …and the year in listening, which ranks the year's share of the same listens. The
+        // featured performer is a separate artist of its own, so three artists were heard.
+        $year = (int) now()->year;
+        $this->actingAs($reader)
+            ->get("/history/year/{$year}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('listening.topArtists', fn ($top) => collect($top)->firstWhere('id', $this->artist->id)['plays'] === 2)
+                ->where('listening.totals.artists', 3)
+            );
     }
 
     public function test_a_track_credited_both_ways_is_never_counted_twice(): void
@@ -257,9 +268,19 @@ class ArtistCreditsTest extends TestCase
         $solo = Artist::factory()->create(['name' => 'Entirely Their Own']);
         $album = Collection::factory()->create(['album_artist_id' => $solo->id]);
 
-        Track::factory()->count(3)->create([
+        $tracks = Track::factory()->count(3)->create([
             'artist_id' => $solo->id, 'collection_id' => $album->id, 'duration' => 60.5,
         ]);
+
+        // One listen of a track both arms reach is one listen of theirs in the year, not two.
+        $listener = User::factory()->create();
+        Play::factory()->create(['track_id' => $tracks->first()->id, 'user_id' => $listener->id]);
+        $this->actingAs($listener)
+            ->get('/history/year/'.now()->year)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('listening.topArtists.0.id', $solo->id)
+                ->where('listening.topArtists.0.plays', 1)
+            );
 
         $this->actingAs(User::factory()->create())
             ->get("/music/artists/{$solo->id}")

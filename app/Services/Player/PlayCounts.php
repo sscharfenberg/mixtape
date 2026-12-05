@@ -35,14 +35,11 @@ use Illuminate\Support\Facades\DB;
  * counts its twin elsewhere and the tracks sum to more than the record they sit on. It also
  * cannot answer a SUBJECT count at all: "plays of this artist" joins `plays → tracks` and
  * narrows to that artist's credits, where matching by hash double-counts any artist holding
- * two copies of one recording — the normal case in a real collection. And the hash grain was never
- * implemented anywhere. It also removed the arithmetic a reader could not reproduce — an
- * album whose track figures summed to more than the album's own, because each track was
- * quietly counting its twin elsewhere.
+ * two copies of one recording — the normal case in a real collection.
  *
- * What the change costs is real and worth stating: play a song from the best-of and its
- * entry on the album shows nothing. That is now the honest reading — these are two files,
- * and the page is about the file.
+ * What the track grain costs is real and worth stating: play a song from the best-of and its
+ * entry on the album shows nothing. That is the honest reading — these are two files, and the
+ * page is about the file.
  *
  * SUBJECT COUNTS CARRY THE SCOPE OF THE NUMBERS BESIDE THEM. An artist's or a genre's songs
  * are counted `type = music` everywhere in App\Http\Controllers\Music, so their plays are
@@ -60,8 +57,8 @@ final class PlayCounts
     /**
      * Play counts for one track, split into the reader's own and everybody else's.
      *
-     * Listens to THIS ROW, and no other — see the class docblock for why that changed and
-     * what it costs. No join: `plays.track_id` is the answer on its own, which is also the
+     * Listens to THIS ROW, and no other — the class docblock says why the track is the grain
+     * and what that costs. No join: `plays.track_id` is the answer on its own, which is also the
      * index the two counts ride.
      *
      * "Others" is derived by subtraction rather than asked for separately — one fewer query,

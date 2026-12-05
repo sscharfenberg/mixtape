@@ -948,6 +948,68 @@
         "kind": {
             "music": "Song",
             "audiobook": "Audiobook"
+        },
+        "yearLink": "Your year in listening",
+        "year": {
+            "title": "Your {year} in listening",
+            "intro": "What you listened to in {year}, added up: how much, what most, and when.",
+            "switcher": "Choose a year",
+            "empty": "You didn't listen to anything in {year}.",
+            "overview": "Overview",
+            "tiles": {
+                "plays": {
+                    "label": "Plays",
+                    "hint": "How many times you finished a track or a chapter in {year}."
+                },
+                "songs": {
+                    "label": "Songs",
+                    "hint": "How many different songs you heard in {year} — audiobook chapters don't count."
+                },
+                "artists": {
+                    "label": "Artists",
+                    "hint": "How many different artists you heard in {year} — as performer or as album artist."
+                },
+                "days": {
+                    "label": "Listening days",
+                    "hint": "On how many days of {year} you listened to anything at all."
+                },
+                "streak": {
+                    "label": "Longest streak",
+                    "hint": "{days} in a row, from {from} to {to}."
+                },
+                "busiest": {
+                    "label": "Busiest day",
+                    "hint": "The day with the most listening time: {time}, {plays}."
+                },
+                "listening": {
+                    "label": "Listening time",
+                    "hint": "The lengths of every track and chapter you listened to in {year}, added up."
+                },
+                "music": {
+                    "label": "Of which music",
+                    "hint": "The part of your listening time that was music."
+                },
+                "audiobooks": {
+                    "label": "Of which audiobooks",
+                    "hint": "The part of your listening time that was audiobook chapters."
+                }
+            },
+            "months": {
+                "title": "Listening time by month",
+                "label": "Listening time by month, January to December",
+                "column": "{month}: {time}, {plays}"
+            },
+            "top": {
+                "songs": "Your top songs",
+                "artists": "Your top artists",
+                "albums": "Your top albums",
+                "genres": "Your top genres",
+                "audiobooks": "Your top audiobooks"
+            },
+            "pips": {
+                "time": "Listening time",
+                "chapters": "Chapters played"
+            }
         }
     },
     "nowPlaying": {

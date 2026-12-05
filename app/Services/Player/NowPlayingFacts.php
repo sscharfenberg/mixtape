@@ -49,10 +49,11 @@ final class NowPlayingFacts
      * The facts, keyed by track id, for the ids that exist.
      *
      * ONE QUERY FOR THE TRACKS, plus two counts per track for the plays. The page asks for all
-     * three ids at once precisely so the first part is a single round trip; the plays cannot join
-     * that, because "mine" and "everybody else's" are counted over the `plays` table against a
-     * content hash rather than a track id (PlayCounts explains why a re-rip keeps its history).
-     * Three tracks is a fixed, small bound on that, which is what {@see MAX_TRACKS} is protecting.
+     * three ids at once precisely so the first part is a single round trip; the plays stay
+     * PlayCounts::forTrack's — "mine" and "everybody else's", the same pair the song page shows —
+     * rather than a third grouped query of this class's own that would have to keep in step with
+     * it. Three tracks is a fixed, small bound on that, which is what {@see MAX_TRACKS} is
+     * protecting.
      * The star ratings, by contrast, key on the track id and come in two queries for all three.
      *
      * @param  list<string>  $trackIds
@@ -67,7 +68,7 @@ final class NowPlayingFacts
         $tracks = Track::query()
             ->whereIn('id', $trackIds)
             ->with(['genre:id,name', 'collection:id,year'])
-            ->get(['id', 'type', 'content_hash', 'genre_id', 'artist_id', 'collection_id']);
+            ->get(['id', 'type', 'genre_id', 'artist_id', 'collection_id']);
 
         // Songs only: a chapter is a slice of a book, and the book is what carries the stars
         // (App\Enums\RatingSubject). One batched read for all of them.

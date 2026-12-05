@@ -1,0 +1,34 @@
+/******************************************************************************
+ * contextual size tokens — component:MonthChart
+ * @type {Sass}
+ * The year page's twelve-month column chart.
+ *
+ * THIN COLUMNS: at most 24px wide however wide the card, with a 4px rounded data end and a
+ * square foot on the baseline — a column is a measurement, and a fat block reads as a weight.
+ * The plot is tall enough for a quiet month to stay visible beside a busy one, and the room
+ * above it is the peak's label, which sits over the tallest column and must not be clipped.
+ *
+ * Consumed as s.$c-month-chart via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$month-chart: (
+    "plot-height": 10rem,
+    // reserved above the tallest column for the peak month's figure
+    "label-room": 1.5rem,
+    "bar-max-width": 24px,
+    "bar-radius": 4px,
+    // the smallest column a month with ANY listening is drawn at, so it never reads as none
+    "bar-min-height": 2px,
+    // the surface gap between two adjacent fills — split as padding either side of a column
+    "gap": 2px,
+    "baseline": 1px,
+    // between the baseline and the month names under it
+    "axis-gap": 0.35rem,
+    "band-radius": map.get(s.$radius, "base"),
+    // the axis words and the peak's figure — quieter than the stat tiles above the chart
+    "label-font-size": 0.75rem,
+    // below this card width the axis drops to one-letter month names
+    "narrow-below": 30rem
+) !default;

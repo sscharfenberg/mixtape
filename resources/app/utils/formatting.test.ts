@@ -5,11 +5,14 @@ import {
     formatClock,
     formatDateTime,
     formatDay,
+    formatDayOfYear,
     formatDecimals,
     formatDuration,
     formatDurationParts,
     formatDurationPieces,
     formatFileSize,
+    formatHoursOrMinutes,
+    formatMonth,
     formatPosition,
     formatTimeOfDay,
     formatTimesPlayed,
@@ -372,5 +375,56 @@ describe("formatYearRange", () => {
         expect(formatYearRange(null, null)).toBeNull();
         expect(formatYearRange(1965, null)).toBeNull();
         expect(formatYearRange(null, 2024)).toBeNull();
+    });
+});
+
+describe("formatDayOfYear", () => {
+    it("renders a day without its weekday or year, as a DAY rather than an instant", () => {
+        // The year page names its year in the heading; the tile only has to say which day.
+        expect(formatDayOfYear("2025-03-10", "de")).toBe("10. März");
+        expect(formatDayOfYear("2025-03-10", "en")).toBe("March 10");
+        // New Year's Day stays New Year's Day — the local-midnight parse formatDay relies on.
+        expect(formatDayOfYear("2026-01-01", "de")).toBe("1. Januar");
+    });
+
+    it("returns null for a missing or malformed day", () => {
+        expect(formatDayOfYear(null, "de")).toBeNull();
+        expect(formatDayOfYear("2025-03", "de")).toBeNull();
+    });
+});
+
+describe("formatMonth", () => {
+    it("names a 1-based month in the reader's locale, long by default", () => {
+        expect(formatMonth(1, "de")).toBe("Januar");
+        expect(formatMonth(3, "en")).toBe("March");
+        expect(formatMonth(12, "de")).toBe("Dezember");
+    });
+
+    it("shortens for a chart axis", () => {
+        expect(formatMonth(3, "en", "short")).toBe("Mar");
+        expect(formatMonth(3, "de", "narrow")).toBe("M");
+    });
+});
+
+describe("formatHoursOrMinutes", () => {
+    it("rounds to whole hours from an hour up", () => {
+        expect(formatHoursOrMinutes(42 * 3600 + 1700, "de")).toBe("42 Std.");
+        expect(formatHoursOrMinutes(42 * 3600 + 1900, "de")).toBe("43 Std.");
+        expect(formatHoursOrMinutes(3600, "de")).toBe("1 Std.");
+        expect(formatHoursOrMinutes(1234 * 3600, "de")).toBe("1.234 Std.");
+    });
+
+    it("falls back to whole minutes under an hour, so a quiet month is not '0 hours'", () => {
+        expect(formatHoursOrMinutes(35 * 60, "de")).toBe("35 Min.");
+        expect(formatHoursOrMinutes(3569, "de")).toBe("59 Min.");
+        // Rounding up into the next hour reads as that hour, never as "60 Min.".
+        expect(formatHoursOrMinutes(3599, "de")).toBe("1 Std.");
+        expect(formatHoursOrMinutes(0, "de")).toBe("0 Min.");
+        // Any listening reads as at least a minute: a column drawn beside "0 Min." contradicts itself.
+        expect(formatHoursOrMinutes(20, "de")).toBe("1 Min.");
+    });
+
+    it("spells the unit the reader's way", () => {
+        expect(formatHoursOrMinutes(7200, "en")).toBe("2 hr");
     });
 });

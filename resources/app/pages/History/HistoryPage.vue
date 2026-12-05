@@ -4,10 +4,9 @@
  * What this reader has listened to, by day — at /history (route `history`, behind auth,
  * rendered by History\HistoryController).
  *
- * THE OTHER HALF OF `plays`. The app has been writing that table since the player was built
- * and until now only ever read it as an aggregate: the most-played widgets count these rows
- * without ever saying what any of them were. This is the one page that shows the events, which
- * is also what makes a half-finished evening easy to pick up again.
+ * THE OTHER HALF OF `plays`. Every other reader of that table sums it — the most-played widgets
+ * count these rows without ever saying what any of them were. This is the one page that shows
+ * the events, which is also what makes a half-finished evening easy to pick up again.
  *
  * DAYS, NOT A FEED. The unit of the page is a day that had listening in it — the accordion's
  * sections, and what the pager counts. A flat reverse-chronological list answers "what did I
@@ -24,11 +23,13 @@
  * request per page reasonable rather than one per day — see the controller, which argues the
  * same trade from the other end.
  *
- * TWENTY-FIVE DAYS, FIXED. The pager has no size control (owner's call, and the shape agrees
- * with it): a history is read in days, twenty-five is about a month for a daily listener, and a
- * page-size Select on a list with one column is a setting nobody came here to make. The pager
+ * TWENTY-FIVE DAYS, FIXED. The pager has no size control: a history is read in days,
+ * twenty-five is about a month for a daily listener, and a page-size Select on a list with one column is a setting nobody came here to make. The pager
  * itself is drawn only when there is a second page — the common case for a new account is one
  * day, and a "1–1 / 1" under it says only that a pager exists.
+ *
+ * ITS YEARS ARE A PAGE OF THEIR OWN (History/Year/YearPage), linked from the intro: the same
+ * listening summed rather than listed.
  *
  * IT IS A READING PAGE. Nothing here starts audio: a row is a link to the thing that was
  * played — see HistoryRow, which argues why a history that could add to itself would be the
@@ -51,6 +52,7 @@ import Card from "Components/UI/Card/Card.vue";
 import Container from "Components/UI/Container.vue";
 import Headline from "Components/UI/Headline.vue";
 import Icon from "Components/UI/Icon.vue";
+import LabelledLink from "Components/UI/LabelledLink.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { formatDay, formatDecimals } from "Utils/formatting";
 import type { HistoryPlay } from "./HistoryRow.vue";
@@ -134,7 +136,15 @@ const goToPage = (page: number): void => {
         {{ t("history.title") }}
     </headline>
     <container>
-        <p class="history__intro">{{ t("history.intro") }}</p>
+        <p class="history__intro">
+            {{ t("history.intro") }}
+            <!-- The way into the same listening summed by year. Not for a reader with none: the
+                 year page would only say so again. Prefetched, because it is a page a reader only
+                 reads — no form at the other end. -->
+            <labelled-link v-if="!isEmpty" href="/history/year" icon="calendar" prefetch>
+                {{ t("history.yearLink") }}
+            </labelled-link>
+        </p>
 
         <!-- THE PANEL THE STACK SITS IN. A stack of accordion sections needs a surface under it
              or it floats on the page background with nothing holding it — the sections read as

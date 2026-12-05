@@ -124,6 +124,34 @@ export const formatDateTime = (iso: string | null, locale: string): string | nul
  * @param locale BCP-47 locale tag (the app's active locale)
  */
 export const formatDay = (date: string | null, locale: string): string | null => {
+    const day = parseDay(date);
+
+    return day === null ? null : new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(day);
+};
+
+/**
+ * A calendar day without its weekday or year — "10. März" / "March 10" — for a place that
+ * already names the year (the year page's busiest-day tile), where {@link formatDay}'s full
+ * "Montag, 10. März 2025" is too long to sit as a big number. Read as a DAY, not an instant, for
+ * the reason formatDay gives.
+ *
+ * @param date   a calendar day as `YYYY-MM-DD`, or null
+ * @param locale BCP-47 locale tag (the app's active locale)
+ */
+export const formatDayOfYear = (date: string | null, locale: string): string | null => {
+    const day = parseDay(date);
+
+    return day === null ? null : new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(day);
+};
+
+/**
+ * A `YYYY-MM-DD` day as a LOCAL-midnight Date, or null when it is missing or malformed.
+ *
+ * Split by hand rather than handed to `new Date(string)`, which parses a bare date as UTC
+ * midnight — west of Greenwich that renders as the day before. Shared by every day formatter so
+ * none of them can be the one that forgets.
+ */
+const parseDay = (date: string | null): Date | null => {
     if (!date) return null;
 
     const parts = date.split("-").map(Number);
@@ -131,7 +159,45 @@ export const formatDay = (date: string | null, locale: string): string | null =>
 
     const [year, month, day] = parts;
 
-    return new Intl.DateTimeFormat(locale, { dateStyle: "full" }).format(new Date(year, month - 1, day));
+    return new Date(year, month - 1, day);
+};
+
+/**
+ * A month's name in the reader's locale — `long` "März" for prose and tooltips, `short` "März" /
+ * "Mar" for a chart axis with the room, `narrow` "M" for one without.
+ *
+ * Built off a fixed year and the FIRST of the month, so no month length and no timezone can push
+ * the name onto its neighbour.
+ *
+ * @param month  1–12, January first
+ * @param locale BCP-47 locale tag (the app's active locale)
+ * @param style  how much of the name to spell out
+ */
+export const formatMonth = (month: number, locale: string, style: "long" | "short" | "narrow" = "long"): string =>
+    new Intl.DateTimeFormat(locale, { month: style }).format(new Date(2000, month - 1, 1));
+
+/**
+ * A stretch of listening as ONE rounded figure — whole hours ("42 Std." / "42 hr") from an hour
+ * up, whole minutes ("35 Min." / "35 min") below it, at least one for any listening at all.
+ *
+ * For a place where the exact breakdown would be noise: a chart column's label or tooltip, where
+ * "1 Monat, 4 Tage, 7 Stunden, 12 Minuten, 30 Sekunden" ({@link formatDurationParts}) cannot fit
+ * and a reader comparing months wants one number each. The unit name comes from `Intl`, not the
+ * catalogues — it is a unit abbreviation, which every locale already spells.
+ *
+ * @param seconds total seconds, unrounded
+ * @param locale  BCP-47 locale tag (the app's active locale)
+ */
+export const formatHoursOrMinutes = (seconds: number, locale: string): string => {
+    // Decided on the ROUNDED minutes, so 59:59 reads "1 Std." rather than "60 Min." — and never
+    // below one for any listening at all, so a twenty-second interlude is not "0 Min." beside a
+    // column the chart still draws.
+    const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
+    const [unit, value] = minutes < 60 ? ["minute", minutes] : ["hour", Math.round(seconds / 3600)];
+
+    return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 0 }).format(
+        value
+    );
 };
 
 /**

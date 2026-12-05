@@ -948,6 +948,68 @@
         "kind": {
             "music": "Song",
             "audiobook": "Hörbuch"
+        },
+        "yearLink": "Dein Hörjahr",
+        "year": {
+            "title": "Dein Hörjahr {year}",
+            "intro": "Was du {year} gehört hast, zusammengezählt: wie viel, was am meisten und wann.",
+            "switcher": "Jahr wählen",
+            "empty": "{year} hast du nichts gehört.",
+            "overview": "Überblick",
+            "tiles": {
+                "plays": {
+                    "label": "Wiedergaben",
+                    "hint": "Wie oft du {year} einen Titel oder ein Kapitel zu Ende gehört hast."
+                },
+                "songs": {
+                    "label": "Songs",
+                    "hint": "Wie viele verschiedene Songs du {year} gehört hast — Hörbuch-Kapitel zählen nicht mit."
+                },
+                "artists": {
+                    "label": "Künstler",
+                    "hint": "Wie viele verschiedene Künstler du {year} gehört hast — als Interpret oder als Album-Künstler."
+                },
+                "days": {
+                    "label": "Hörtage",
+                    "hint": "An wie vielen Tagen du {year} überhaupt etwas gehört hast."
+                },
+                "streak": {
+                    "label": "Längste Serie",
+                    "hint": "{days} in Folge, vom {from} bis zum {to}."
+                },
+                "busiest": {
+                    "label": "Meistgehörter Tag",
+                    "hint": "Der Tag mit der meisten Hörzeit: {time}, {plays}."
+                },
+                "listening": {
+                    "label": "Hörzeit",
+                    "hint": "Die Längen aller Titel und Kapitel, die du {year} gehört hast, zusammengezählt."
+                },
+                "music": {
+                    "label": "Davon Musik",
+                    "hint": "Der Teil der Hörzeit, der Musik war."
+                },
+                "audiobooks": {
+                    "label": "Davon Hörbücher",
+                    "hint": "Der Teil der Hörzeit, der Hörbuch-Kapitel waren."
+                }
+            },
+            "months": {
+                "title": "Hörzeit pro Monat",
+                "label": "Hörzeit pro Monat, Januar bis Dezember",
+                "column": "{month}: {time}, {plays}"
+            },
+            "top": {
+                "songs": "Deine Top-Songs",
+                "artists": "Deine Top-Künstler",
+                "albums": "Deine Top-Alben",
+                "genres": "Deine Top-Genres",
+                "audiobooks": "Deine Top-Hörbücher"
+            },
+            "pips": {
+                "time": "Hörzeit",
+                "chapters": "Kapitel gehört"
+            }
         }
     },
     "nowPlaying": {

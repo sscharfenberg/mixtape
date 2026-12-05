@@ -36,8 +36,8 @@ setBreadcrumbs([{ labelKey: "dashboard.page.title", icon: "user-settings" }]);
  */
 const hasShares = computed<boolean>(() => usePage().props.hasShares === true);
 
-// Only the prop THIS file reads is declared; the 2FA ones are read by TwoFactor through
-// `usePage()`, as they always have been.
+// Only the prop THIS file reads is declared; the 2FA ones are read by TwoFactor itself, through
+// `useTwoFactorAuth()` over `usePage()`, so the page does not relay props it never uses.
 const props = defineProps<{
     /** Whether this account owns any invites, live or lapsed — DashboardController. */
     hasInvites: boolean;

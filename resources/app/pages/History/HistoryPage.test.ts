@@ -24,6 +24,7 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  *   - THE PAGER BEING CONDITIONAL, and having no page-size control when it is drawn. A reader
  *     with one day of listening should not meet "1–1 / 1" and a Select.
  *   - THE EMPTY STATE, which is reachable by typing the URL — the menu hides the way in.
+ *   - THE WAY INTO THE YEAR PAGE, drawn only when there is listening for it to sum.
  */
 
 /** One listen; tests override only what they are about. */
@@ -137,5 +138,11 @@ describe("HistoryPage", () => {
 
         expect(wrapper.text()).toContain(translate("history.empty"));
         expect(wrapper.find(".accordion").exists()).toBe(false);
+    });
+
+    it("leads to the year in listening, but not for a reader with nothing to sum", () => {
+        expect(page().find('a[href="/history/year"]').text()).toBe(translate("history.yearLink"));
+        // The year page would only repeat the empty state, so there is no way in to it from one.
+        expect(page({ days: [], totalDays: 0 }).find('a[href="/history/year"]').exists()).toBe(false);
     });
 });
