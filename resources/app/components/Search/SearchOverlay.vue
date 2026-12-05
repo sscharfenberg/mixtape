@@ -83,6 +83,18 @@ onMounted(() => announce(Boolean(user.value)));
 // …and again whenever the reader signs in or out under a layout that stays mounted.
 watch(user, signedIn => announce(Boolean(signedIn)));
 
+// A different reader — signed out, or somebody else signed in on the same browser — must not find
+// the last one's question and answers waiting in the box. The layout survives both visits, and so
+// does this component's search; the panel unmounting with the session fires no `toggle`, so the
+// clear in `handleToggle` never runs. Keyed on the id, because `auth.user` may be a new object on
+// any visit that re-sends it.
+watch(
+    () => user.value?.id ?? null,
+    (next, previous) => {
+        if (next !== previous) clear();
+    }
+);
+
 onUnmounted(() => announce(false));
 
 /** The popover element itself, so its state can be driven and read. */

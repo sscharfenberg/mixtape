@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { resetSearchOverlayForTests, useSearchOverlay } from "Composables/useSearchOverlay";
 import { resetInertia, setPage } from "Testing/inertia";
@@ -65,6 +65,52 @@ describe("SearchOverlay", () => {
 
         expect(wrapper.find(".search-layer").exists()).toBe(true);
         expect(useSearchOverlay().exists.value).toBe(true);
+    });
+
+    /**
+     * The search instance belongs to the layout, which outlives the session — so the question one
+     * reader typed, and the rows from their library, would otherwise greet the next reader to sign
+     * in on the same browser.
+     */
+    describe("between two readers", () => {
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        });
+
+        it("forgets the last reader's question and answers", async () => {
+            vi.useFakeTimers();
+            vi.stubGlobal(
+                "fetch",
+                vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 200,
+                    json: () =>
+                        Promise.resolve({
+                            groups: [
+                                {
+                                    kind: "song",
+                                    total: 1,
+                                    rows: [{ id: "s-1", name: "Black Dog", href: "/music/songs/s-1", facts: {} }],
+                                    seeAll: null
+                                }
+                            ]
+                        })
+                })
+            );
+            const wrapper = mountOverlay(reader);
+            await wrapper.find("input").setValue("black");
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(wrapper.text()).toContain("Black Dog");
+
+            setPage({ props: { auth: { user: null } } });
+            await nextTick();
+            setPage({ props: { auth: { user: { id: "u-2", name: "Brin", email: "b@mixtape.test" } } } });
+            await nextTick();
+
+            expect((wrapper.find("input").element as HTMLInputElement).value).toBe("");
+            expect(wrapper.text()).not.toContain("Black Dog");
+        });
     });
 
     /** …and goes away again on the way out, taking any open panel with it. */

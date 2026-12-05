@@ -36,6 +36,14 @@ switches what the player holds while looking perfectly correct in the panel. The
 transport's two skip buttons read instead of comparing the index themselves (under shuffle the answer is
 a fact about the walk, not about the index).
 
+**Every entry is the queue's own object.** Each insert — `playNow`, `enqueue`, `playNext`, and a server
+queue adopted on load — stores a shallow copy (`ownEntries`). A page hands over the same cached payload
+every time it is pressed, so "play" then "add to queue" on one song would otherwise store ONE object twice,
+and a row is told apart by its object, never by its `id` (the same song may be queued twice). With one
+object in two rows, the pointer moving onto the second copy leaves `current` unchanged, the player's
+watcher sees nothing to load, and the song ends in silence while the bar still says playing; `reorder`,
+which finds the loaded row again with `indexOf`, snaps the pointer to the first copy.
+
 **Repeat and shuffle are queue state, not player state**, because what order the list plays in and what
 happens after its last track are facts about the *list*. Both survive `clear()`, since "I listen on
 repeat" is a habit rather than a property of whatever is queued right now. Their **control** lives in the
@@ -327,6 +335,11 @@ everything else in the app sees a full `QueueTrack`. Three details are load-bear
   default) while `streamUrl` arrives relative (`absolute: false`). Anything with a foreign origin or a
   query string — which is exactly what a **share link** is — fails the check and survives intact.
   Trimming blindly would hand a guest a URL that 403s on play.
+- **A chapter stores its book (`audiobookId`) in place of its `href`**, because the book is what implies
+  a chapter's link (`/audiobooks/{book}`) and the bookmark writer reads it anyway
+  ([`audiobooks.md`](audiobooks.md) → *Resume*). Like `isChapter`, it is written only where it applies.
+  A queue stored without it learns each chapter's book from the server's copy on the next full load, the
+  same way it learns a ReplayGain measurement (`refreshFileFacts`, [`player.md`](player.md)).
 - **Field names stay readable.** Single letters would save another ~30 characters a track and are not
   worth a stored payload nobody can read in devtools when a queue comes back wrong.
 

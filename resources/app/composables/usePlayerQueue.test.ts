@@ -262,6 +262,34 @@ describe("usePlayerQueue", () => {
             expect(queue.currentIndex.value).toBe(2);
         });
 
+        it("keeps the pointer on the copy that is playing when one object was queued twice", () => {
+            // A reorder finds the loaded row again by identity, so two rows sharing one object
+            // would snap the pointer to whichever copy came first.
+            const queue = usePlayerQueue();
+            const song = track("a");
+
+            queue.enqueue([song, track("b")]);
+            queue.enqueue(song);
+            queue.jumpTo(2);
+            queue.reorder(1, 0);
+
+            expect(ids()).toStrictEqual(["b", "a", "a"]);
+            expect(queue.currentIndex.value).toBe(2);
+        });
+
+        it("stores its own copy of every entry, never the caller's object", () => {
+            const queue = usePlayerQueue();
+            const song = track("a");
+
+            queue.playNow([song]);
+            queue.enqueue(song);
+            queue.playNext(song);
+
+            expect(queue.tracks.value).toHaveLength(3);
+            expect(new Set(queue.tracks.value).size).toBe(3);
+            expect(queue.tracks.value).not.toContain(song);
+        });
+
         it("empties back to nothing loaded, which puts the footer back", () => {
             const queue = usePlayerQueue();
 
@@ -932,6 +960,31 @@ describe("usePlayerQueue", () => {
             expect(usePlayerQueue().tracks.value[1].isChapter).toBe(true);
         });
 
+        it("stores a chapter's book in place of its link, which the book implies", () => {
+            // The book is what the bookmark writer moves, and `/audiobooks/{book}` is what the
+            // row links to — so storing both would say the same id twice per chapter.
+            const chapter: QueueTrack = {
+                ...track("c"),
+                href: "/audiobooks/book-1",
+                streamUrl: "/audiobooks/chapters/c/stream",
+                isChapter: true,
+                audiobookId: "book-1"
+            };
+            usePlayerQueue().enqueue([track("a"), chapter]);
+            flushQueueWrites();
+
+            expect(stored().tracks[0]).not.toHaveProperty("audiobookId");
+            expect(stored().tracks[1].audiobookId).toBe("book-1");
+            expect(stored().tracks[1]).not.toHaveProperty("href");
+
+            closeTab();
+            usePlayerQueue().hydrate();
+
+            expect(usePlayerQueue().tracks.value[0]).not.toHaveProperty("audiobookId");
+            expect(usePlayerQueue().tracks.value[1].audiobookId).toBe("book-1");
+            expect(usePlayerQueue().tracks.value[1].href).toBe("/audiobooks/book-1");
+        });
+
         it("keeps a measured track's ReplayGain as a tuple, and says nothing for an unmeasured one", () => {
             // Four key names per row would outweigh the numbers in a queue of thousands.
             const replayGain = { track: -7.52, trackPeak: 0.988525, album: null, albumPeak: null };
@@ -1386,6 +1439,27 @@ describe("usePlayerQueue", () => {
             expect(usePlayerQueue().tracks.value[2]).not.toHaveProperty("replayGain");
             // And remembered, so the next load does not depend on the server saying it again.
             expect(stored().tracks[0].replayGain).toStrictEqual([-7.5, 0.98, -6.8, 1.02]);
+        });
+
+        it("keeps the local queue but learns each chapter's book from the server", () => {
+            // A queue stored before chapters named their book would otherwise keep no bookmark
+            // for any of them until the reader queued the book again.
+            const chapter: QueueTrack = { ...track("c"), href: "/audiobooks/book-1", isChapter: true };
+            usePlayerQueue().enqueue([track("a"), chapter]);
+            closeTab();
+
+            signedInAs("user-1", {
+                tracks: [track("a"), { ...chapter, audiobookId: "book-1" }],
+                currentIndex: 0,
+                repeat: false,
+                shuffle: false,
+                updatedAt: Date.now() - 1_000
+            });
+            usePlayerQueue().hydrate();
+
+            expect(usePlayerQueue().tracks.value[0]).not.toHaveProperty("audiobookId");
+            expect(usePlayerQueue().tracks.value[1].audiobookId).toBe("book-1");
+            expect(stored().tracks[1].audiobookId).toBe("book-1");
         });
 
         it("keeps the local queue when the server has none", () => {

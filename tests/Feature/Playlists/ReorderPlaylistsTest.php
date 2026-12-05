@@ -2,9 +2,13 @@
 
 namespace Tests\Feature\Playlists;
 
+use App\Http\Requests\Playlists\ReorderPlaylistsRequest;
 use App\Models\Playlist;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -23,6 +27,9 @@ use Tests\TestCase;
  *   - IT MUST RENUMBER CONTIGUOUSLY FROM 0, because `position` defaults to 0 for every
  *     playlist, so before the first drag the whole set is ties broken by name. The first
  *     reorder is where real numbers come from.
+ *
+ * And what checking an order costs: one read of the reader's playlists however long the order,
+ * and a body past the bound refused on its length before any id in it is examined.
  */
 class ReorderPlaylistsTest extends TestCase
 {
@@ -141,9 +148,11 @@ class ReorderPlaylistsTest extends TestCase
         // Which would otherwise pass the count check while leaving one playlist unnumbered.
         [$user, $playlists] = $this->withPlaylists(['Ambient', 'Metal']);
 
+        // On the first copy: `distinct` flags every copy, and validation stops at the first
+        // field that fails (the bound's reason — see the request).
         $this->actingAs($user)
             ->put('/playlists/order', ['ids' => [$playlists['Ambient']->id, $playlists['Ambient']->id]])
-            ->assertSessionHasErrors('ids.1');
+            ->assertSessionHasErrors('ids.0');
     }
 
     public function test_it_requires_ids_at_all(): void
@@ -170,5 +179,68 @@ class ReorderPlaylistsTest extends TestCase
         $ambient->refresh();
         $this->assertSame('Ambient', $ambient->name);
         $this->assertSame(1, $ambient->position);
+    }
+
+    public function test_it_refuses_a_playlist_the_reader_only_collaborates_on(): void
+    {
+        // `position` is the OWNER'S listing order, so being able to edit a playlist gives a
+        // collaborator no number of theirs to write on it.
+        [$user, $mine] = $this->withPlaylists(['Mine']);
+        [, $theirs] = $this->withPlaylists(['Shared']);
+        $theirs['Shared']->collaborators()->attach($user->id);
+
+        $this->actingAs($user)
+            ->put('/playlists/order', ['ids' => [$theirs['Shared']->id, $mine['Mine']->id]])
+            ->assertSessionHasErrors('ids.0');
+
+        $this->assertSame(90, $theirs['Shared']->fresh()->position);
+    }
+
+    public function test_an_order_past_the_bound_is_refused_on_its_length_alone(): void
+    {
+        [$user, $playlists] = $this->withPlaylists(['Jazz']);
+        $ids = array_map(fn (): string => (string) Str::uuid7(), range(0, ReorderPlaylistsRequest::MAX_PLAYLISTS));
+
+        $this->actingAs($user)
+            ->put('/playlists/order', ['ids' => $ids])
+            ->assertSessionHasErrors('ids');
+
+        // Refused on `ids` and nothing else: not one of the thousand ids was examined.
+        $this->assertSame(['ids'], array_keys(session('errors')->getBag('default')->messages()));
+        $this->assertSame(90, $playlists['Jazz']->fresh()->position);
+    }
+
+    public function test_checking_the_ids_costs_the_same_reads_however_long_the_order(): void
+    {
+        // A per-id `exists` rule was one query per playlist; one read of the reader's own makes
+        // the number a constant.
+        $short = $this->playlistReadsToReorder(2);
+
+        $this->assertGreaterThan(0, $short, 'the listener saw no reads at all, so it measures nothing');
+        $this->assertSame($short, $this->playlistReadsToReorder(20));
+    }
+
+    /**
+     * How many SELECTs against `playlists` one complete reorder of `$count` playlists costs.
+     *
+     * Only reads are counted: the renumbering's one UPDATE per playlist is the write itself, not
+     * the validation this is measuring.
+     */
+    private function playlistReadsToReorder(int $count): int
+    {
+        [$user, $playlists] = $this->withPlaylists(array_map(fn (int $i): string => 'List '.$i, range(1, $count)));
+        $reads = 0;
+
+        DB::listen(function (QueryExecuted $query) use (&$reads): void {
+            if (str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, '"playlists"')) {
+                $reads++;
+            }
+        });
+
+        $this->actingAs($user)
+            ->put('/playlists/order', ['ids' => array_reverse(collect($playlists)->pluck('id')->all())])
+            ->assertSessionHasNoErrors();
+
+        return $reads;
     }
 }

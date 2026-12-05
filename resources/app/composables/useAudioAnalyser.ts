@@ -326,10 +326,7 @@ export function bindAnalyserElement(audio: HTMLAudioElement | null): void {
 
     if (audio === null) {
         stopReading();
-        routed = null;
-        analyser = null;
-        gain = null;
-        source = null;
+        dropGraph();
 
         return;
     }
@@ -337,15 +334,28 @@ export function bindAnalyserElement(audio: HTMLAudioElement | null): void {
     // The graph belonged to the previous element and cannot be moved; a fresh element needs a
     // fresh source node, so the old analyser goes with it. Open taps notice on their next read
     // (their node no longer hangs off `source`) and rebuild themselves.
-    if (routed !== audio) {
-        routed = null;
-        analyser = null;
-        gain = null;
-        source = null;
-    }
+    if (routed !== audio) dropGraph();
 
     if (consumers > 0 || taps > 0) void route();
     else routeForBoost();
+}
+
+/**
+ * Let go of the graph built for the element being left behind.
+ *
+ * THE GAIN IS UNPLUGGED FROM THE SPEAKERS, not merely forgotten: a node still connected to the
+ * destination keeps the whole chain behind it alive, so the old element's graph would stay
+ * audible for as long as that element could still play, and sit in memory for as long as the
+ * context lives. Only the gain's own outward connection is cut — the source is NOT disconnected
+ * wholesale, because a party-mode tap hangs off it and releases its own edge by name
+ * (`openAudioTap`); it rebuilds on its next read once its node no longer hangs off `source`.
+ */
+function dropGraph(): void {
+    gain?.disconnect();
+    routed = null;
+    analyser = null;
+    gain = null;
+    source = null;
 }
 
 /**

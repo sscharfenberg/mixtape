@@ -124,9 +124,20 @@ and the controller's answer to a lost unique race reads it too.
 Adding tracks reads the playlist's contents and its last position, then writes after them. With two
 editors that read-then-write can interleave, so `PlaylistAdditions::append` takes a row lock on the
 playlist first (`lockForUpdate` on the row, not on the `max(position)` read, which Postgres refuses).
-The second writer waits for the first to commit, then sees its rows. A reorder sends the whole
-running order and is refused (422) if somebody added or removed a track meanwhile: reloading shows
-the playlist as it now is.
+The second writer waits for the first to commit, then sees its rows.
+
+**Every write to the running order takes that same lock**, because `position` stays contiguous only
+if each write works from the numbers as they stand at the moment it writes:
+
+- **A removal** re-reads the entry's position under the lock and closes the gap from there. The copy
+  route binding loaded can be stale, and a decrement from a stale number leaves a gap or two rows on
+  one position. An entry somebody else removed first closes nothing.
+- **A reorder** sends the whole running order, and validation refuses it (422) when it is already
+  stale — an entry named that has gone, or one missing that has arrived: reloading shows the
+  playlist as it now is. Checking the order is one read of the playlist's entries, however long it
+  is. A change that lands between that check and the write is absorbed rather than refused: under
+  the lock the order is laid over the entries that exist now, and anything added meanwhile follows
+  it in the place it already held.
 
 ### Deliberately absent
 

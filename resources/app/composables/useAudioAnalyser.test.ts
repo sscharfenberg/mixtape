@@ -201,6 +201,44 @@ describe("useAudioAnalyser", () => {
 
         await vi.waitFor(() => expect(created.sources).toBe(2));
     });
+
+    /*
+     * Forgetting a graph is not letting go of it: a gain still connected to the speakers keeps the
+     * old element's whole chain alive, and audible for as long as that element can play. The
+     * source itself must keep its edges, because a party-mode tap releases its own by name.
+     */
+    it("unplugs the old element's graph from the speakers when a new element arrives", async () => {
+        bindAnalyserElement(document.createElement("audio"));
+        useAudioAnalyser().activate();
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+
+        bindAnalyserElement(document.createElement("audio"));
+
+        expect(created.gains[0]?.disconnected).toStrictEqual([undefined]);
+        expect(created.sourceNodes[0]?.disconnected).toStrictEqual([]);
+    });
+
+    it("unplugs the graph when the player lets go of the element", async () => {
+        bindAnalyserElement(document.createElement("audio"));
+        useAudioAnalyser().activate();
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+
+        bindAnalyserElement(null);
+
+        expect(created.gains[0]?.disconnected).toStrictEqual([undefined]);
+        expect(created.sourceNodes[0]?.disconnected).toStrictEqual([]);
+    });
+
+    it("keeps the graph of an element bound again, which is still the one playing", async () => {
+        const element = document.createElement("audio");
+        bindAnalyserElement(element);
+        useAudioAnalyser().activate();
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+
+        bindAnalyserElement(element);
+
+        expect(created.gains[0]?.disconnected).toStrictEqual([]);
+    });
 });
 
 describe("openAudioTap", () => {

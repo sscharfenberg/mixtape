@@ -74,6 +74,28 @@ class QueueTracksTest extends TestCase
             ->assertJsonPath('0.id', $chapter->id);
     }
 
+    public function test_a_chapter_names_its_book_and_nothing_else_does(): void
+    {
+        // The bookmark writer follows ANY chapter that plays, wherever the reader is, so the entry
+        // itself has to say which book to write to. Absent on a song, and on a chapter whose file
+        // carried no album tag — neither has a bookmark to move, and the client stores thousands of
+        // these.
+        $booked = Track::factory()->audiobook()->create();
+        $unfiled = Track::factory()->audiobook()->create(['collection_id' => null]);
+        $song = Track::factory()->create();
+
+        $entries = collect(
+            $this->actingAs(User::factory()->create())
+                ->postJson('/queue/tracks', ['subject' => 'song', 'ids' => [$booked->id, $unfiled->id, $song->id]])
+                ->assertOk()
+                ->json()
+        )->keyBy('id');
+
+        $this->assertSame($booked->collection_id, $entries[$booked->id]['audiobookId']);
+        $this->assertArrayNotHasKey('audiobookId', $entries[$unfiled->id]);
+        $this->assertArrayNotHasKey('audiobookId', $entries[$song->id]);
+    }
+
     public function test_a_container_subject_leaves_audiobook_chapters_out(): void
     {
         // …and the other half of the same rule: an artist's narration is not part of "play this

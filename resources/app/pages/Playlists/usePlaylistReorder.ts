@@ -15,20 +15,22 @@
  * THE MOVE IS OPTIMISTIC AND THE WRITE IS WHOLESALE. The reorder shows immediately and
  * the whole new order goes to `PUT /playlists/order` — the ordering is a property of
  * the set, so sending one moved id would leave the server guessing at the rest (see
- * PlaylistOrderController). It travels as an ordinary Inertia visit rather than a
- * `fetch`: this app has no REST API by design, and unlike the play queue's sync — which
- * fires on every track change and must not re-render anything — a reorder is a
- * deliberate, occasional act that can afford the round trip.
+ * PlaylistOrderController). It travels as an Inertia visit rather than a `fetch`: this
+ * app has no REST API by design, and unlike the play queue's sync — which fires on every
+ * track change and must not re-render anything — a reorder is a deliberate, occasional act
+ * that can afford the round trip. Not one per keystroke, though: walking an entry down
+ * the list with Alt+↓ is a burst, and useOrderWrite sends it as one write once the keys
+ * go quiet, never with two in flight.
  *
  * WHY SORTABLEJS, WHY NO VUE WRAPPER, AND WHY `forceFallback` are all settled in
  * useQueueReorder's banner; the same three answers apply here, for the same reasons
  * (touch support, a `handle`, one code path on every device, and a drag a Playwright
  * spec can drive with plain mouse moves).
  *****************************************************************************/
-import { router } from "@inertiajs/vue3";
 import Sortable from "sortablejs";
 import type { Ref } from "vue";
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useOrderWrite } from "Composables/useOrderWrite";
 import type { PlaylistEntry } from "Types/playlists";
 import { prefersMotion } from "Utils/motion";
 import { altKeyLabel, shortcut } from "Utils/platform";
@@ -67,35 +69,37 @@ export function usePlaylistReorder(
 
     let sortable: Sortable | null = null;
 
-    /*
-     * Re-seed from the server, and ONLY when it actually differs. The write is optimistic, so
+    /**
+     * Take the server's order, but ONLY when it actually differs. The write is optimistic, so
      * the response carries the order this already shows — assigning it back unconditionally
      * would replace every entry object on every visit, which throws away the DOM the drag just
      * settled and makes the listing flicker. Comparing ids is enough: nothing else about an
      * entry changes as a result of reordering.
      */
-    watch(source, next => {
+    function reseed(next: PlaylistEntry[]): void {
         const same =
             next.length === entries.value.length &&
             next.every((entry, index) => entry.id === entries.value[index]?.id);
 
         if (!same) entries.value = [...next];
+    }
+
+    // The whole order, to `PUT /playlists/order`; a burst of keystrokes is coalesced there
+    // (useOrderWrite). Once every write is answered, the server's order is the one to show.
+    const writer = useOrderWrite({
+        url: () => "/playlists/order",
+        ids: () => entries.value.map(entry => entry.id),
+        onSettled: () => reseed(source())
     });
 
-    /** Send the order as it now stands. */
-    function persist(): void {
-        router.put(
-            "/playlists/order",
-            { ids: entries.value.map(entry => entry.id) },
-            {
-                // Nothing about the page should move: the reader is looking at the entry they
-                // just dropped, and `preserveState` keeps this composable's own array — without
-                // it the component would be rebuilt and the seed would come from the prop again.
-                preserveScroll: true,
-                preserveState: true
-            }
-        );
-    }
+    /*
+     * Re-seed whenever the server sends an order — except while a move of this page's own is
+     * still unsent or unanswered: the answer to an earlier write describes an older order than
+     * the one on screen, and taking it would undo the reader's latest move.
+     */
+    watch(source, next => {
+        if (!writer.pending()) reseed(next);
+    });
 
     /** Move one entry and persist the result. */
     function move(from: number, to: number): void {
@@ -107,7 +111,7 @@ export function usePlaylistReorder(
 
         next.splice(to, 0, moved);
         entries.value = next;
-        persist();
+        writer.schedule();
     }
 
     /**

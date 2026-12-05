@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Playlists;
 
+use App\Http\Requests\Playlists\ReorderPlaylistTracksRequest;
 use App\Models\Playlist;
 use App\Models\PlaylistTrack;
 use App\Models\Track;
 use App\Models\User;
+use App\Services\Playlists\PlaylistAdditions;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -24,6 +29,12 @@ use Tests\TestCase;
  * come back CONTIGUOUS from 0, and a reorder counts as CHANGING the playlist — the query
  * builder fires no model events, so the controller has to touch the parent by hand or the one
  * edit that changes what a playlist is would be the only one its date ignored.
+ *
+ * Two costs are pinned as well, because the endpoint is open to every editor 60 times a minute:
+ * checking the ids is ONE read however long the order (a per-id `exists` rule made a 673-chapter
+ * playlist 673 queries), and a body past the bound is refused on its length before any id in it
+ * is examined. And because a playlist has several editors, an entry removed between validation
+ * and the write must not leave a gap behind.
  */
 class ReorderPlaylistTracksTest extends TestCase
 {
@@ -142,13 +153,168 @@ class ReorderPlaylistTracksTest extends TestCase
 
     public function test_a_repeated_id_is_rejected(): void
     {
+        // On the first copy: `distinct` flags every copy, and validation stops at the first
+        // field that fails (the bound's reason — see the request).
         [$reader, $playlist, $entries] = $this->playlistOf(2);
 
         $this->actingAs($reader)
             ->put("/playlists/{$playlist->id}/tracks/order", [
                 'ids' => [$entries[0]->id, $entries[0]->id],
             ])
-            ->assertSessionHasErrors('ids.1');
+            ->assertSessionHasErrors('ids.0');
+    }
+
+    public function test_a_stale_order_fails_on_the_entry_that_has_gone(): void
+    {
+        // A collaborator removed a row after this tab rendered: the order is one id longer than
+        // the playlist, and the id that went is the one that says so.
+        [$reader, $playlist, $entries] = $this->playlistOf(2);
+
+        $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", [
+                'ids' => [$entries[1]->id, $entries[0]->id, (string) Str::uuid7()],
+            ])
+            ->assertSessionHasErrors('ids.2');
+
+        $this->assertSame(1, $entries[1]->fresh()->position);
+    }
+
+    public function test_an_order_past_the_bound_is_refused_on_its_length_alone(): void
+    {
+        [$reader, $playlist, $entries] = $this->playlistOf(2);
+        $ids = array_map(fn (): string => (string) Str::uuid7(), range(0, PlaylistAdditions::MAX_TRACKS));
+
+        $response = $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", ['ids' => $ids])
+            ->assertSessionHasErrors('ids');
+
+        // Refused on `ids` and nothing else: not one of the ten thousand ids was examined.
+        $this->assertSame(['ids'], array_keys(session('errors')->getBag('default')->messages()));
+        $this->assertSame(0, $entries[0]->fresh()->position);
+    }
+
+    public function test_the_bound_never_falls_below_the_playlists_own_size(): void
+    {
+        // Nothing stops a playlist growing past one add through several, and its own complete
+        // order must still be accepted.
+        $reader = User::factory()->create();
+        $playlist = Playlist::factory()->create(['user_id' => $reader->id]);
+        $track = Track::factory()->create();
+        $count = PlaylistAdditions::MAX_TRACKS + 1;
+
+        foreach (array_chunk(range(0, $count - 1), 500) as $chunk) {
+            PlaylistTrack::insert(array_map(fn (int $position): array => [
+                'id' => (string) Str::uuid7(),
+                'playlist_id' => $playlist->id,
+                'track_id' => $track->id,
+                'position' => $position,
+                'created_at' => now(),
+            ], $chunk));
+        }
+
+        $ids = PlaylistTrack::query()->where('playlist_id', $playlist->id)->orderByDesc('position')->pluck('id')->all();
+
+        $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", ['ids' => $ids])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(0, PlaylistTrack::query()->findOrFail($ids[0])->position);
+    }
+
+    public function test_checking_the_ids_costs_the_same_reads_however_long_the_order(): void
+    {
+        // A per-id `exists` rule was one query per entry. Reading the playlist's entries once
+        // makes the number of reads a constant rather than a function of the playlist's length.
+        $short = $this->entryReadsToReorder(3);
+
+        $this->assertGreaterThan(0, $short, 'the listener saw no reads at all, so it measures nothing');
+        $this->assertSame($short, $this->entryReadsToReorder(30));
+    }
+
+    public function test_an_entry_removed_between_validation_and_the_write_leaves_no_gap(): void
+    {
+        /*
+         * The order [C, B, A] was valid when checked; then another editor removed B (the
+         * playlist became A0 C1). Renumbering the three ids sent would write C0, A2 — a gap
+         * where B was. Writing the order over what the playlist holds under the lock gives C0 A1.
+         */
+        [$reader, $playlist, $entries] = $this->playlistOf(3);
+
+        $this->app->afterResolving(ReorderPlaylistTracksRequest::class, function () use ($entries): void {
+            DB::table('playlist_tracks')->where('id', $entries[1]->id)->delete();
+            DB::table('playlist_tracks')->where('id', $entries[2]->id)->update(['position' => 1]);
+        });
+
+        $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", [
+                'ids' => [$entries[2]->id, $entries[1]->id, $entries[0]->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            [$entries[2]->id => 0, $entries[0]->id => 1],
+            PlaylistTrack::query()->where('playlist_id', $playlist->id)->orderBy('position')->pluck('position', 'id')->all(),
+        );
+    }
+
+    public function test_an_entry_appended_between_validation_and_the_write_keeps_its_place_at_the_end(): void
+    {
+        // The other half of the same race: an add lands after the check. The order sent is
+        // applied, and the newcomer follows it rather than colliding with one of its numbers.
+        [$reader, $playlist, $entries] = $this->playlistOf(2);
+        $late = null;
+
+        $this->app->afterResolving(ReorderPlaylistTracksRequest::class, function () use ($playlist, &$late): void {
+            $late = PlaylistTrack::factory()->create([
+                'playlist_id' => $playlist->id,
+                'track_id' => Track::factory()->create()->id,
+                'position' => 2,
+            ]);
+        });
+
+        $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", [
+                'ids' => [$entries[1]->id, $entries[0]->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            [$entries[1]->id => 0, $entries[0]->id => 1, $late->id => 2],
+            PlaylistTrack::query()->where('playlist_id', $playlist->id)->orderBy('position')->pluck('position', 'id')->all(),
+        );
+    }
+
+    /**
+     * How many SELECTs against `playlist_tracks` one complete reorder of `$count` entries costs.
+     *
+     * Only reads are counted: the renumbering's one UPDATE per entry is the write itself, not
+     * the validation this is measuring.
+     */
+    private function entryReadsToReorder(int $count): int
+    {
+        // One track for every entry: the factory's unique genre names run out long before the
+        // longer playlist does, and what is measured here is entries, not tracks.
+        $reader = User::factory()->create();
+        $playlist = Playlist::factory()->create(['user_id' => $reader->id]);
+        $track = Track::factory()->create();
+        $entries = array_map(fn (int $position): PlaylistTrack => PlaylistTrack::factory()->create([
+            'playlist_id' => $playlist->id, 'track_id' => $track->id, 'position' => $position,
+        ]), range(0, $count - 1));
+        $reads = 0;
+
+        DB::listen(function (QueryExecuted $query) use (&$reads): void {
+            if (str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, 'playlist_tracks')) {
+                $reads++;
+            }
+        });
+
+        $this->actingAs($reader)
+            ->put("/playlists/{$playlist->id}/tracks/order", [
+                'ids' => array_reverse(collect($entries)->pluck('id')->all()),
+            ])
+            ->assertSessionHasNoErrors();
+
+        return $reads;
     }
 
     public function test_the_same_track_twice_can_still_be_reordered(): void

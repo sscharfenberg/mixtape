@@ -146,7 +146,10 @@ export const useRating = (
     let queued: { url: string; stars: number | null; ticket: number } | null = null;
     /** Counts writes and subject changes, so only the newest write's answer is drawn. */
     let sequence = 0;
-    /** Set once the component is gone, after which nothing is drawn or remembered. */
+    /**
+     * Set once the component is gone, after which nothing is drawn or written into the history
+     * entry — though the newest answer is still kept in {@link answers}, for Back.
+     */
     let disposed = false;
     /** Every summary of the current subject the page has shown — what a new answer supersedes. */
     let seen = new Set<string>([JSON.stringify(initial())]);
@@ -166,6 +169,8 @@ export const useRating = (
      */
     const write = async (url: string, stars: number | null, ticket: number): Promise<void> => {
         sending = true;
+        // Read now, while the reader and the subject are still the ones this write is for.
+        const key = answerKey();
 
         try {
             let answer: RatingSummary | undefined;
@@ -176,7 +181,9 @@ export const useRating = (
                 answer = await http.put(url);
             }
             // The newest word on the stars: no later write, no later choice still waiting.
-            const current = ticket === sequence && pending === null && !disposed;
+            const latest = ticket === sequence && pending === null;
+            // …and a component still there to draw it.
+            const current = latest && !disposed;
             if (answer === undefined) {
                 if (current) fail(422);
                 return;
@@ -185,9 +192,12 @@ export const useRating = (
                 confirmed = answer;
                 confirmedTicket = ticket;
             }
+            if (!latest) return;
+            // Kept even once the component is gone: leaving the page is what sends a waiting
+            // choice, so its answer often lands after the unmount — and Back must still draw it.
+            answers.set(key, { superseded: new Set(seen), summary: { ...answer } });
             if (!current) return;
             summary.value = { ...answer };
-            answers.set(answerKey(), { superseded: new Set(seen), summary: { ...answer } });
             if (historySettled()) router.remember(answer, rememberKey());
         } catch (error) {
             if (ticket !== sequence || pending !== null || disposed) return;

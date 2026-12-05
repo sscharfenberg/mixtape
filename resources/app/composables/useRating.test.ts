@@ -360,6 +360,23 @@ describe("useRating", () => {
         expect(rating().api.summary.value).toEqual(summaryOf());
     });
 
+    it("still draws the stars on Back when their answer arrived after the component was gone", async () => {
+        // Leaving the page is what sends a choice still waiting out its delay, so this is the
+        // ordinary order of events for a reader who rates and moves straight on.
+        const first = rating();
+        first.api.rate(4);
+        first.unmount();
+        window.history.pushState({}, "", "/music/albums/elsewhere");
+        httpCalls[0].resolve(summaryOf({ mine: 4, average: 4, count: 1 }));
+        await flushPromises();
+
+        // Back: the page arrives with the very summary it showed before the stars were given.
+        window.history.replaceState({}, "", "/");
+        initial.value = summaryOf();
+        const back = rating();
+        expect(back.api.summary.value).toEqual({ mine: 4, average: 4, count: 1 });
+    });
+
     it("neither draws nor remembers an answer that arrives after the component is gone", async () => {
         const { api, unmount } = rating();
 

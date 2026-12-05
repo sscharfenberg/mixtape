@@ -25,6 +25,8 @@ use Tests\TestCase;
  *     is the thing that has to hold on the real server.
  *   - A MISSING GENRE IS AN ANSWER. Plenty of rips carry no genre frame, and the card drops the
  *     line rather than showing an empty one.
+ *   - NEVER A DEAD LINK. A chapter's collection is a book, so its "album" tile leads to the
+ *     audiobook's page; the album pages would answer it with a 404.
  */
 class NowPlayingPageTest extends TestCase
 {
@@ -93,6 +95,27 @@ class NowPlayingPageTest extends TestCase
                 ->where('facts.'.$track->id.'.albumUrl', route('music.albums.show', $track->collection_id, absolute: false))
                 ->where('facts.'.$track->id.'.genreUrl', route('music.genres.show', $track->genre_id, absolute: false))
                 ->etc());
+    }
+
+    public function test_a_chapter_links_its_book_rather_than_an_album_page(): void
+    {
+        // A chapter's collection is an AUDIOBOOK, which the album pages refuse with a 404 — so a
+        // link built the way a song's is would put a dead link on the hero for every chapter.
+        $chapter = Track::factory()->audiobook()->create();
+
+        $this->actingAs(User::factory()->create())
+            ->get('/now-playing?tracks[]='.$chapter->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('facts.'.$chapter->id.'.albumUrl', route('audiobooks.show', $chapter->collection_id, absolute: false))
+                ->where('facts.'.$chapter->id.'.artistUrl', null)
+                ->where('facts.'.$chapter->id.'.genreUrl', null)
+                ->etc());
+
+        // And the link it carries really does lead somewhere.
+        $this->actingAs(User::factory()->create())
+            ->get(route('audiobooks.show', $chapter->collection_id, absolute: false))
+            ->assertOk();
     }
 
     public function test_a_track_with_nothing_to_link_to_gets_no_dead_links(): void

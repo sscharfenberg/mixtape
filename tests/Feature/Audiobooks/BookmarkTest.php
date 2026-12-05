@@ -297,6 +297,47 @@ class BookmarkTest extends TestCase
             );
     }
 
+    public function test_untagged_chapters_sort_last_and_the_bookmark_page_agrees(): void
+    {
+        /*
+         * An untagged chapter has no disc and no track number. Left to the engine, Postgres sorts
+         * those NULLs LAST and sqlite FIRST — so a count that puts them first while Postgres
+         * sorts them last opens the wrong page. The table says where they go, on both engines,
+         * and the count spells the same order: 30 unnumbered chapters after ten
+         * numbered ones, at 25 a page, put chapter 5 on page 1 — not on page 2 behind all 30.
+         */
+        [$book, $numbered] = $this->book(10);
+        $untagged = [];
+
+        foreach (range(1, 30) as $n) {
+            $untagged[] = Track::factory()->audiobook()->create([
+                'collection_id' => $book->id, 'disc' => null, 'track' => null, 'name' => sprintf('Zusatz %02d', $n),
+            ]);
+        }
+
+        $user = User::factory()->create();
+        $this->actingAs($user)->putJson("/audiobooks/{$book->id}/bookmark", ['trackId' => $numbered[4]->id, 'positionMs' => 0]);
+
+        $this->actingAs($user)
+            ->get("/audiobooks/{$book->id}?pageSize=25")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('table.page', 1)
+                ->where('table.rows.0.name', 'Kapitel 001')
+                ->where('table.rows.4.id', $numbered[4]->id)
+                ->where('table.rows.10.name', 'Zusatz 01')
+            );
+
+        // And from the other side: the 28th unnumbered chapter is row 38 of the book, page 2.
+        $this->actingAs($user)->putJson("/audiobooks/{$book->id}/bookmark", ['trackId' => $untagged[27]->id, 'positionMs' => 0]);
+
+        $this->actingAs($user)
+            ->get("/audiobooks/{$book->id}?pageSize=25")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('table.page', 2)
+                ->where('table.rows.12.id', $untagged[27]->id)
+            );
+    }
+
     public function test_a_bookmark_dies_with_its_chapter(): void
     {
         // A chapter can vanish between scans. A resume that lands on the wrong story is worse

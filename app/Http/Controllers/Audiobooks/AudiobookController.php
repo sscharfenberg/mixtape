@@ -43,6 +43,13 @@ use Inertia\Response;
 class AudiobookController extends Controller
 {
     /**
+     * What a missing disc or track number sorts as in the chapter table: one past the largest
+     * number a `smallint` column holds (Id3TagReader caps a tag at 32767), so an unnumbered
+     * chapter sorts after every numbered one and never ties with a real number.
+     */
+    private const UNNUMBERED = 32768;
+
+    /**
      * Render one book: its hero facts, its chapters as a table, and where the reader left off.
      *
      * Opens on the BOOKMARKED chapter's page rather than page one — see {@see pageOfBookmark}
@@ -126,7 +133,15 @@ class AudiobookController extends Controller
      * Sorted disc-then-track by default, which is the book's READING ORDER and the only
      * ordering that makes sense to open on; expressing it needs DataTableService's
      * tiebreakers, since the frontend can only ask for one sort key. `name` trails both for
-     * rips whose files carry no numbers, which would otherwise page non-deterministically.
+     * rips whose files carry no numbers, and the service's trailing `tracks.id` settles the
+     * rest, so nothing pages non-deterministically.
+     *
+     * DISC AND TRACK SORT ON {@see UNNUMBERED}-COALESCED ALIASES, so an untagged chapter sits AFTER
+     * the numbered ones on both engines. Left to the engine, Postgres puts NULLs last and sqlite
+     * first — and {@see pageOfBookmark} has to count the rows before a chapter with the very order
+     * the table uses, or on production a bookmark after an untagged chapter opens the wrong page.
+     * Last rather than first because it is what Postgres does unasked, and it matches the artist
+     * page's reading: an unnumbered file at the end of its record.
      *
      * Author and narrator are left joins so they sort and search as columns. On an ordinary
      * book both repeat down the page and say little; on an anthology they are the two facts
@@ -152,6 +167,10 @@ class AudiobookController extends Controller
                 'authors.name as author_name',
                 'narrators.name as narrator_name',
             ])
+            // The two columns the order is spelled in — see the docblock. Both engines resolve a
+            // SELECT alias in ORDER BY, and the pager's COUNT drops the order along with them.
+            ->selectRaw(self::numbered('disc').' as disc_sort')
+            ->selectRaw(self::numbered('track').' as track_sort')
             // The denominators behind "1/5" and "3/33". Correlated subqueries rather than a
             // per-row lookup, since the table is paginated and an N+1 would be a round trip
             // per row — on a book that is up to 673 of them.
@@ -173,8 +192,8 @@ class AudiobookController extends Controller
             request: $request,
             sortable: ['disc', 'track', 'name', 'author', 'narrator', 'duration'],
             sortColumnMap: [
-                'disc' => 'tracks.disc',
-                'track' => 'tracks.track',
+                'disc' => 'disc_sort',
+                'track' => 'track_sort',
                 'name' => 'tracks.name',
                 'author' => 'authors.name',
                 'narrator' => 'narrators.name',
@@ -235,9 +254,13 @@ class AudiobookController extends Controller
      *
      * Only meaningful under the DEFAULT ordering, which is why it is not attempted otherwise:
      * a reader who has sorted by narrator is asking a different question, and jumping them to
-     * page 12 of that answer would read as the table being broken. The NULL-safe comparisons
-     * are the same shape the row totals use, because an untagged chapter has to sort with the
-     * other untagged ones rather than dropping out of the count.
+     * page 12 of that answer would read as the table being broken.
+     *
+     * THE COMPARISONS SPELL THE TABLE'S OWN ORDER, key for key: disc and track through the same
+     * {@see UNNUMBERED} coalesce the table sorts on (so an untagged chapter counts as AFTER the
+     * numbered ones, on both engines), then the name, then the id DataTableService closes every
+     * order with. Any key the count skipped or spelled differently would put the bookmark on a
+     * page the table does not.
      */
     private function pageOfBookmark(Collection $audiobook, ?AudiobookBookmark $bookmark, int $pageSize): ?int
     {
@@ -248,23 +271,32 @@ class AudiobookController extends Controller
         $chapter = Track::query()
             ->where('collection_id', $audiobook->id)
             ->whereKey($bookmark->track_id)
-            ->first(['disc', 'track', 'name']);
+            ->first(['id', 'disc', 'track', 'name']);
 
         if ($chapter === null) {
             return null;
         }
 
+        $disc = $chapter->disc ?? self::UNNUMBERED;
+        $track = $chapter->track ?? self::UNNUMBERED;
+
         $before = Track::query()
             ->where('collection_id', $audiobook->id)
             ->where(fn (Builder $query) => $query
-                ->whereRaw('coalesce(tracks.disc, 0) < ?', [$chapter->disc ?? 0])
-                ->orWhere(fn (Builder $tie) => $tie
-                    ->whereRaw('coalesce(tracks.disc, 0) = ?', [$chapter->disc ?? 0])
+                ->whereRaw(self::numbered('disc').' < ?', [$disc])
+                ->orWhere(fn (Builder $sameDisc) => $sameDisc
+                    ->whereRaw(self::numbered('disc').' = ?', [$disc])
                     ->where(fn (Builder $inner) => $inner
-                        ->whereRaw('coalesce(tracks.track, 0) < ?', [$chapter->track ?? 0])
-                        ->orWhere(fn (Builder $byName) => $byName
-                            ->whereRaw('coalesce(tracks.track, 0) = ?', [$chapter->track ?? 0])
-                            ->where('tracks.name', '<', $chapter->name)
+                        ->whereRaw(self::numbered('track').' < ?', [$track])
+                        ->orWhere(fn (Builder $sameTrack) => $sameTrack
+                            ->whereRaw(self::numbered('track').' = ?', [$track])
+                            ->where(fn (Builder $byName) => $byName
+                                ->where('tracks.name', '<', $chapter->name)
+                                ->orWhere(fn (Builder $sameName) => $sameName
+                                    ->where('tracks.name', '=', $chapter->name)
+                                    ->where('tracks.id', '<', $chapter->id)
+                                )
+                            )
                         )
                     )
                 )
@@ -272,6 +304,20 @@ class AudiobookController extends Controller
             ->count();
 
         return intdiv($before, $pageSize) + 1;
+    }
+
+    /**
+     * One numbering column as the chapter table sorts it — `coalesce(tracks.disc, 32768)` — for
+     * the select alias and the bookmark count alike, so the two cannot spell the order apart.
+     *
+     * The stand-in is WRITTEN INTO THE SQL rather than bound. A bound value reaches Postgres
+     * untyped, and COALESCE then resolves it to the column's `smallint` — which cannot hold 32768,
+     * so the query would fail on production alone. A literal is an `integer`, and the expression
+     * widens to it.
+     */
+    private static function numbered(string $column): string
+    {
+        return sprintf('coalesce(tracks.%s, %d)', $column, self::UNNUMBERED);
     }
 
     /**

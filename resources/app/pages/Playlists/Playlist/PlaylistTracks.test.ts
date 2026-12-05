@@ -165,6 +165,37 @@ describe("PlaylistTracks", () => {
             });
         });
 
+        it("keeps the reader's latest move when the answer to an earlier write arrives", async () => {
+            /*
+             * Walking a row down sends the first move at once and holds the rest (useOrderWrite),
+             * so the first write's answer lands while the list is already further along. That
+             * answer is an OLDER order than the one on screen, and taking it would snap the row
+             * back a place — and the held write would then send the snapped-back order.
+             */
+            vi.useFakeTimers();
+            try {
+                const wrapper = list(three());
+
+                await move(wrapper, 0, "ArrowDown");
+                await move(wrapper, 1, "ArrowDown");
+                expect(titles(wrapper)).toStrictEqual(["Bones", "Creep", "Airbag"]);
+
+                // The first write's answer: the order after one move.
+                await wrapper.setProps({ tracks: [three()[1], three()[0], three()[2]] });
+                (routerCalls[0].options?.onFinish as () => void)();
+                await nextTick();
+
+                expect(titles(wrapper)).toStrictEqual(["Bones", "Creep", "Airbag"]);
+
+                vi.advanceTimersByTime(400);
+                const puts = routerCalls.filter(call => call.method === "put");
+                expect(puts).toHaveLength(2);
+                expect(puts[1].data).toStrictEqual({ ids: ["e2", "e3", "e1"] });
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it("does nothing at the ends of the list", async () => {
             // And leaves the keystroke alone rather than swallowing it, so a reader at the top
             // of the list can still use their arrow keys.

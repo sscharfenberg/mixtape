@@ -91,7 +91,9 @@ counts and the star rating (null for a chapter, whose book carries the stars —
 The hero draws the rating as the song page does, keyed by the track, so the next song never inherits a
 write still waiting for this one. Every one of them is missing from `QueueTrack` for the same reason, and **the links are the
 interesting case** — the queue holds artist and album as plain strings, and which pages exist is the
-server's to know. Absent ids and nulls read the same way: the line is dropped, and never a dead link.
+server's to know. A chapter's "album" is its book, so that link leads to the audiobook's page, as the
+queue row's own `href` does; the album pages refuse a book with a 404. Absent ids and nulls read the same
+way: the line is dropped, and never a dead link.
 
 **The ids are validated in a FormRequest**, and not for tidiness. They go into a `whereIn` against a uuid
 column, and Postgres answers a malformed one with `invalid input syntax for type uuid` — a 500 from a

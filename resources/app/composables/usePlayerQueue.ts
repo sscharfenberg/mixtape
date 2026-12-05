@@ -122,7 +122,11 @@ export type ReplayGain = {
  * project's server-sends-raw rule.
  */
 export type QueueTrack = {
-    /** The track's UUID — its identity everywhere, and the key the queue dedupes on. */
+    /**
+     * The track's UUID — what its URLs are built from and what the server sync sends. NOT unique
+     * within a queue: the same song may sit in it twice, so a row is told apart by its object (see
+     * {@link ownEntries}), never by this.
+     */
     id: string;
     /** Track title, as tagged. */
     name: string;
@@ -152,6 +156,14 @@ export type QueueTrack = {
      * place somebody would want to stop — for a three-minute song it is just a short timer.
      */
     isChapter?: true;
+    /**
+     * The BOOK a chapter belongs to; absent on a song, and on a chapter filed under no book.
+     *
+     * Carried on the entry because the entry is the one thing that travels everywhere the audio
+     * does: the bookmark writer (useAudiobookBookmark) follows whatever chapter is playing, on any
+     * page, and this is how it knows which book's place to keep.
+     */
+    audiobookId?: string;
     /**
      * The file's measured loudness, for levelling it against its neighbours; absent on a file
      * nobody has measured, which then plays exactly as it is.
@@ -184,12 +196,14 @@ type PersistedTrack = {
     hasCover?: true;
     /** Only written when the cover is somewhere the id does not imply. */
     coverUrl?: string;
-    /** Only written when the detail page is not `/music/songs/{id}`. */
+    /** Only written when the detail page is not the one {@link hrefFor} derives. */
     href?: string;
     /** Only written when the stream is not `/music/songs/{id}/stream` — a signed share link, say. */
     streamUrl?: string;
     /** Only written for an audiobook chapter, matching `QueueTrack.isChapter`. */
     isChapter?: true;
+    /** Only written for a chapter filed under a book, matching `QueueTrack.audiobookId`. */
+    audiobookId?: string;
     /**
      * Only written for a measured track: `[track, trackPeak, album, albumPeak]`, nulls in place.
      * A tuple rather than the object, because its four key names would outweigh its numbers in
@@ -454,6 +468,17 @@ export function endEphemeralQueue(): void {
 }
 
 /**
+ * Whether the queue is in the share page's mode — see {@link ephemeral}.
+ *
+ * Read by the one other writer that must stay silent there: the audiobook bookmark, which writes
+ * to the reader's account rather than through {@link commit}, so the flag cannot reach it on its
+ * own. A link's tracks are not the reader's listening, whoever happens to be signed in.
+ */
+export function isQueueEphemeral(): boolean {
+    return ephemeral;
+}
+
+/**
  * Drop the queue on the way OUT of a session — and write nothing at all.
  *
  * WHAT IT IS FOR: a signed-out reader cannot play anything they were listening to. Every
@@ -519,9 +544,15 @@ function currentUserId(): string | null {
     return user ? String(user.id) : null;
 }
 
-/** The song's own page — the same string the pages themselves build when they enqueue. */
-function hrefFor(id: string): string {
-    return `/music/songs/${id}`;
+/**
+ * The page a row links to — the same string QueuePayload builds: a song's own page, or for a
+ * chapter its BOOK's, since a chapter has no page of its own.
+ *
+ * The book id is what implies a chapter's link, which is why a chapter stores `audiobookId` and
+ * not the URL: the one would only repeat the other.
+ */
+function hrefFor(id: string, audiobookId?: string): string {
+    return audiobookId === undefined ? `/music/songs/${id}` : `/audiobooks/${audiobookId}`;
 }
 
 /** Where the player loads the bytes from (SongStreamController's route). */
@@ -583,11 +614,14 @@ function toPersisted(track: QueueTrack): PersistedTrack {
         if (isDerivable(track.coverUrl, coverUrlFor(track.id))) entry.hasCover = true;
         else entry.coverUrl = track.coverUrl;
     }
-    if (!isDerivable(track.href, hrefFor(track.id))) entry.href = track.href;
+    if (!isDerivable(track.href, hrefFor(track.id, track.audiobookId))) entry.href = track.href;
     if (!isDerivable(track.streamUrl, streamUrlFor(track.id))) entry.streamUrl = track.streamUrl;
     // Stored only when true, like the cover flag above: "not a chapter" is what its absence
     // already says, and this is written once per row in a queue that can hold thousands.
     if (track.isChapter === true) entry.isChapter = true;
+    // In place of the chapter's `href`, which it implies — so a chapter costs no more to store
+    // than it did before it carried its book.
+    if (track.audiobookId !== undefined) entry.audiobookId = track.audiobookId;
     if (track.replayGain !== undefined) {
         const { track: gain, trackPeak, album, albumPeak } = track.replayGain;
         entry.replayGain = [gain, trackPeak, album, albumPeak];
@@ -606,6 +640,10 @@ function toPersisted(track: QueueTrack): PersistedTrack {
  * the domain it is being read on.
  */
 function fromPersisted(entry: PersistedTrack): QueueTrack {
+    // A string or nothing: anything else is a hand-edited row, and a bookmark written to a book
+    // named by garbage is worse than one not written.
+    const audiobookId = typeof entry.audiobookId === "string" ? entry.audiobookId : undefined;
+
     return {
         id: entry.id,
         name: entry.name,
@@ -613,12 +651,13 @@ function fromPersisted(entry: PersistedTrack): QueueTrack {
         album: entry.album ?? null,
         coverUrl: entry.coverUrl ?? (entry.hasCover === true ? coverUrlFor(entry.id) : null),
         duration: entry.duration ?? null,
-        href: entry.href ?? hrefFor(entry.id),
+        href: entry.href ?? hrefFor(entry.id, audiobookId),
         streamUrl: entry.streamUrl ?? streamUrlFor(entry.id),
         // Spread rather than `isChapter: entry.isChapter`, so a song comes back WITHOUT the
         // key rather than with an explicit `undefined` — which `toPersisted` would then have
         // to re-drop, and which reads as a third state in devtools.
         ...(entry.isChapter === true ? { isChapter: true as const } : {}),
+        ...(audiobookId !== undefined ? { audiobookId } : {}),
         ...(replayGainFrom(entry.replayGain) ?? {})
     };
 }
@@ -1151,9 +1190,18 @@ function clampIndex(): void {
     currentIndex.value = Math.min(Math.max(currentIndex.value, 0), tracks.value.length - 1);
 }
 
-/** Normalise the one-or-many argument the three insert operations all accept. */
-function asList(input: QueueTrack | QueueTrack[]): QueueTrack[] {
-    return Array.isArray(input) ? input : [input];
+/**
+ * Copy what a caller hands the queue, one fresh object per entry — what every insert stores.
+ *
+ * A ROW IS ITS OBJECT, and the caller's objects are not the queue's to keep. A page hands over
+ * the same cached payload every time it is pressed, so "play" then "add to queue" on one song
+ * would store ONE object twice: when the first copy ends, `current` moves to the same object,
+ * the player's watcher sees nothing change, and playback stops while the bar still says
+ * playing. Pointer-carrying `indexOf` (reorder) would likewise snap to the first copy. A shallow
+ * copy is enough — nothing in an entry is ever mutated, only the entry's identity matters.
+ */
+function ownEntries(input: QueueTrack | QueueTrack[]): QueueTrack[] {
+    return (Array.isArray(input) ? input : [input]).map(entry => ({ ...entry }));
 }
 
 /**
@@ -1336,9 +1384,11 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
      * Clamped rather than trusted, because the alternative is silent: an index past the end
      * would leave the pointer at a row that does not exist, and the player would sit there
      * with a full queue and nothing loaded.
+     *
+     * Every entry is copied on the way in, as on every insert — see {@link ownEntries}.
      */
     function playNow(next: QueueTrack[], startIndex = 0): void {
-        tracks.value = [...next];
+        tracks.value = ownEntries(next);
         currentIndex.value = next.length > 0 ? Math.min(Math.max(startIndex, 0), next.length - 1) : NOTHING;
         resetShuffleWalk();
         noteShuffleStep(currentIndex.value);
@@ -1357,7 +1407,7 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
      */
     function enqueue(input: QueueTrack | QueueTrack[]): void {
         const wasEmpty = currentIndex.value === NOTHING;
-        tracks.value = [...tracks.value, ...asList(input)];
+        tracks.value = [...tracks.value, ...ownEntries(input)];
         if (wasEmpty) {
             currentIndex.value = 0;
             noteShuffleStep(0);
@@ -1371,12 +1421,12 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
 
     /** Insert straight after the loaded track, leaving everything already queued behind it in order. */
     function playNext(input: QueueTrack | QueueTrack[]): void {
-        const additions = asList(input);
         if (currentIndex.value === NOTHING) {
-            enqueue(additions);
+            enqueue(input);
 
             return;
         }
+        const additions = ownEntries(input);
         const at = currentIndex.value + 1;
         tracks.value = [...tracks.value.slice(0, at), ...additions, ...tracks.value.slice(at)];
         // An insert shifts every row below it, so the walk's recorded positions now name
@@ -1616,7 +1666,9 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
         if (payload.updatedAt <= localStamp) return false;
 
         restoreNonce.value++;
-        tracks.value = payload.tracks;
+        // Copied like any insert (see ownEntries), so the queue never shares an object with the
+        // shared prop it came from.
+        tracks.value = ownEntries(payload.tracks);
         currentIndex.value = payload.currentIndex;
         repeat.value = payload.repeat === true;
         shuffle.value = payload.shuffle === true;
@@ -1655,36 +1707,47 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
     }
 
     /**
-     * Bring a stored queue's ReplayGain up to date from the server's copy of the same tracks.
+     * Bring a stored queue's facts about its FILES up to date from the server's copy of the same
+     * tracks: the ReplayGain measurement, and the book a chapter is filed under.
      *
-     * A measurement is a fact about the FILE, written by a weekly job, so the copy this browser
-     * stored can be older than the library: a queue built before a track was measured would carry
-     * no levelling at all, and one built before an album gained a track would carry the old album
-     * gain. The server's payload is rebuilt from the database on every full page load, so for any
-     * track it also holds, its measurement is the current one. Order, pointer and everything else
-     * stay this browser's — only the measurement is the server's to say.
+     * Both are the library's to say and both can move under a stored copy. A measurement is
+     * written by a weekly job, so a queue built before a track was measured would carry no
+     * levelling at all, and one built before an album gained a track would carry the old album
+     * gain. A chapter's book changes when a corrected title files it under a new one — and a queue
+     * stored before entries carried their book has none at all, which would leave the bookmark
+     * writer nothing to write to. The server's payload is rebuilt from the database on every full
+     * page load, so for any track it also holds, its answer is the current one. Order, pointer and
+     * everything else stay this browser's.
      *
-     * Written to storage when anything changed, not marked dirty: the server keeps ids, not
-     * measurements, so there is nothing to send it.
+     * Written to storage when anything changed, not marked dirty: the server keeps ids, not these
+     * facts, so there is nothing to send it.
      */
-    function refreshMeasurements(restored: QueueTrack[]): QueueTrack[] {
+    function refreshFileFacts(restored: QueueTrack[]): QueueTrack[] {
         const payload = usePage().props.playerState;
         if (!payload || !Array.isArray(payload.tracks)) return restored;
 
-        const current = new Map(payload.tracks.map(track => [track.id, track.replayGain ?? null]));
+        const current = new Map(payload.tracks.map(track => [track.id, track]));
         let changed = false;
 
         const refreshed = restored.map(track => {
-            if (!current.has(track.id)) return track;
+            const fresh = current.get(track.id);
+            if (fresh === undefined) return track;
 
-            const measured = current.get(track.id) ?? null;
-            if (JSON.stringify(measured) === JSON.stringify(track.replayGain ?? null)) return track;
+            const measured = fresh.replayGain ?? null;
+            const book = fresh.audiobookId ?? null;
+            const sameGain = JSON.stringify(measured) === JSON.stringify(track.replayGain ?? null);
+            if (sameGain && book === (track.audiobookId ?? null)) return track;
 
             changed = true;
             const rest = { ...track };
             delete rest.replayGain;
+            delete rest.audiobookId;
 
-            return measured === null ? rest : { ...rest, replayGain: measured };
+            return {
+                ...rest,
+                ...(book === null ? {} : { audiobookId: book }),
+                ...(measured === null ? {} : { replayGain: measured })
+            };
         });
 
         if (changed) {
@@ -1745,7 +1808,7 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
         if (!Array.isArray(payload.tracks)) return;
 
         restoreNonce.value++;
-        tracks.value = refreshMeasurements(payload.tracks.filter(isPersistedTrack).map(fromPersisted));
+        tracks.value = refreshFileFacts(payload.tracks.filter(isPersistedTrack).map(fromPersisted));
         currentIndex.value = tracks.value.length > 0 ? 0 : NOTHING;
         repeat.value = false;
         shuffle.value = false;

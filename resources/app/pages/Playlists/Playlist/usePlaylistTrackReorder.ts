@@ -6,8 +6,9 @@
  * keeps usePlaylistReorder beside the listing and useQueueReorder beside PlayQueue.
  *
  * It is the listing's version one level down, and deliberately built the same way: an
- * optimistic local order seeded from an Inertia prop, a wholesale PUT of the result, and
- * SortableJS with a `handle`. The three questions its banner answers — why SortableJS, why
+ * optimistic local order seeded from an Inertia prop, a wholesale PUT of the result sent
+ * through the same writer (useOrderWrite: a burst of keystrokes becomes one write, never two in
+ * flight), and SortableJS with a `handle`. The three questions its banner answers — why SortableJS, why
  * no Vue wrapper, why `forceFallback` — have the same answers here (touch support, a grip,
  * one code path on every device, and a drag a Playwright spec can drive with plain mouse
  * moves), so they are not repeated.
@@ -23,10 +24,10 @@
  * from the untouched prop. The server's answer re-seeds it, but only when it actually
  * differs (see the watcher).
  *****************************************************************************/
-import { router } from "@inertiajs/vue3";
 import Sortable from "sortablejs";
 import type { Ref } from "vue";
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useOrderWrite } from "Composables/useOrderWrite";
 import { prefersMotion } from "Utils/motion";
 import { altKeyLabel, shortcut } from "Utils/platform";
 import type { PlaylistTrackRow } from "./PlaylistTracks.vue";
@@ -68,35 +69,39 @@ export function usePlaylistTrackReorder(
 
     let sortable: Sortable | null = null;
 
-    /*
-     * Re-seed from the server, and ONLY when it actually differs. The write is optimistic, so
+    /**
+     * Take the server's order, but ONLY when it actually differs. The write is optimistic, so
      * the response carries the order this already shows — assigning it back unconditionally
      * would replace every row object on every visit, which throws away the DOM the drag just
      * settled and makes the list flicker. Comparing entry ids is enough: nothing else about a
      * row changes as a result of reordering.
      */
-    watch(source, next => {
+    function reseed(next: PlaylistTrackRow[]): void {
         const same =
             next.length === entries.value.length &&
             next.every((entry, index) => entry.entryId === entries.value[index]?.entryId);
 
         if (!same) entries.value = [...next];
+    }
+
+    // The whole order as ENTRY ids (see the banner for why not track ids); a burst of keystrokes
+    // is coalesced there (useOrderWrite). Once every write is answered, the server's order is
+    // the one to show.
+    const writer = useOrderWrite({
+        url: () => `/playlists/${playlistId()}/tracks/order`,
+        ids: () => entries.value.map(entry => entry.entryId),
+        onSettled: () => reseed(source())
     });
 
-    /** Send the order as it now stands, as ENTRY ids — see the banner for why not track ids. */
-    function persist(): void {
-        router.put(
-            `/playlists/${playlistId()}/tracks/order`,
-            { ids: entries.value.map(entry => entry.entryId) },
-            {
-                // Nothing about the page should move: the reader is looking at the row they just
-                // dropped, and `preserveState` keeps this composable's own array — without it the
-                // component would be rebuilt and the seed would come from the prop again.
-                preserveScroll: true,
-                preserveState: true
-            }
-        );
-    }
+    /*
+     * Re-seed whenever the server sends an order — after a removal, say — except
+     * while a move of this page's own is still unsent or unanswered: the answer to an earlier
+     * write describes an older order than the one on screen, and taking it would undo the
+     * reader's latest move.
+     */
+    watch(source, next => {
+        if (!writer.pending()) reseed(next);
+    });
 
     /** Move one row and persist the result. */
     function move(from: number, to: number): void {
@@ -108,7 +113,7 @@ export function usePlaylistTrackReorder(
 
         next.splice(to, 0, moved);
         entries.value = next;
-        persist();
+        writer.schedule();
     }
 
     /**
@@ -145,7 +150,7 @@ export function usePlaylistTrackReorder(
         if (already) return false;
 
         entries.value = sorted;
-        persist();
+        writer.schedule();
 
         return true;
     }

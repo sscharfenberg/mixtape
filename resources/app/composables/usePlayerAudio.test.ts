@@ -718,6 +718,31 @@ describe("usePlayerAudio", () => {
             expect(player.isPlaying.value).toBe(true);
         });
 
+        it("plays on into a second copy of the same song, queued from the same object", async () => {
+            /*
+             * A page hands the queue the same cached entry every time it is pressed, so "play"
+             * then "add to queue" on one song passes ONE object twice. Stored as such, the
+             * pointer moving onto the second row would leave `current` the same object, the
+             * watcher would see nothing change, and the song would end in silence while the
+             * bar still said playing.
+             */
+            const song = track("a");
+            usePlayerQueue().enqueue(song);
+            usePlayerQueue().enqueue(song);
+            const element = attachElement();
+            const player = usePlayerAudio();
+            player.play();
+            await nextTick();
+            element.currentTime = 99;
+
+            finishTrack(element);
+            await nextTick();
+
+            expect(usePlayerQueue().currentIndex.value).toBe(1);
+            expect(element.currentTime).toBe(0);
+            expect(player.isPlaying.value).toBe(true);
+        });
+
         it("stops at the end of the queue with repeat off", () => {
             usePlayerQueue().enqueue([track("a")]);
             const element = attachElement();

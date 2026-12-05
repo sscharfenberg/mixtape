@@ -25,13 +25,15 @@ use Illuminate\Support\Facades\DB;
  * reorder's row-by-row loop exists because it applies an arbitrary new order; this only ever
  * closes one gap.
  *
- * WHAT THAT DELIBERATELY DOES NOT SURVIVE is two removals in flight at once: the decrement is
- * relative, so a second one working from a position read before the first landed can leave a
- * gap or a collision behind. Renumbering the survivors from zero would close it, at the cost
- * of a write per remaining entry on every single removal. A playlist has exactly one owner,
- * the button disables itself for its own request, and the next reorder renumbers the list
- * anyway — so the race needs two tabs and a deliberate effort, and the cure is more expensive
- * than the disease every other time. Weighed and left alone rather than overlooked.
+ * UNDER A LOCK ON THE PLAYLIST ROW, because a playlist can have several editors
+ * (docs/playlists.md → "Editing together"). The decrement is relative, so it is only right
+ * against the position the entry holds at the moment of the write — and the copy route binding
+ * loaded is older than that: another editor's removal, a reorder or an append can commit in
+ * between, and a decrement working from the stale number leaves a gap or two rows on one
+ * position behind. So the transaction first takes the same row lock PlaylistAdditions::append
+ * and the reorder take, then reads the position afresh, and only then deletes and closes the
+ * gap. Every write to a playlist's running order queues behind that one lock, so none of them
+ * can interleave with this.
  *
  * THE PLAYLIST'S `updated_at` MOVES ON THE DELETE ITSELF, with nothing to do here: Eloquent
  * touches owners on delete as well as on save, and PlaylistTrack names `playlist` in
@@ -42,15 +44,27 @@ use Illuminate\Support\Facades\DB;
 class PlaylistTrackDeleteController extends Controller
 {
     /**
-     * The name and position are read BEFORE the row goes: the flash names the track, and the
-     * decrement needs the gap's index.
+     * Remove the entry and close its gap, then say which track went.
+     *
+     * The track's name is read before the row goes, because the flash names it. The POSITION is
+     * not taken from the bound model but re-read inside the transaction, under the playlist's
+     * lock — see the class note on why the bound copy can be stale. An entry another editor
+     * already removed has no position left to read and nothing to close, so the write is
+     * skipped; the reader still sees it gone, which is what they asked for.
      */
     public function __invoke(DeletePlaylistTrackRequest $request, Playlist $playlist, PlaylistTrack $entry): RedirectResponse
     {
         $name = $entry->track?->name ?? '';
-        $position = $entry->position;
 
-        DB::transaction(function () use ($entry, $playlist, $position): void {
+        DB::transaction(function () use ($entry, $playlist): void {
+            Playlist::query()->whereKey($playlist->id)->lockForUpdate()->first();
+
+            $position = PlaylistTrack::query()->whereKey($entry->id)->value('position');
+
+            if ($position === null) {
+                return;
+            }
+
             $entry->delete();
 
             PlaylistTrack::query()
@@ -62,9 +76,10 @@ class PlaylistTrackDeleteController extends Controller
         /*
          * IT SAYS SO, even though the row visibly disappears — and that is the difference
          * between this and a reorder, which flashes nothing. A drag can be dragged back; this
-         * is a destructive act with no dialog in front of it (owner's call), so the one
-         * moment it can be noticed is the moment it happens. The message names the track,
-         * because the row that would have answered "which one?" is the row that just went.
+         * is a destructive act with no dialog in front of it (DeletePlaylistTrackRequest says
+         * why), so the one moment it can be noticed is the moment it happens. The message
+         * names the track, because the row that would have answered "which one?" is the row
+         * that just went.
          */
         return back()->with([
             'message' => __('flash.playlist.track_removed', ['name' => $name, 'playlist' => $playlist->name]),

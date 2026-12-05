@@ -27,14 +27,25 @@ use Illuminate\Support\Facades\DB;
  * contiguous and this is what keeps it so. The transaction is what stops a failure halfway
  * leaving half the playlist renumbered and half not, the one state a reader could not reason
  * about.
+ *
+ * UNDER A LOCK ON THE PLAYLIST ROW, and against what the playlist holds UNDER that lock,
+ * because a playlist can have several editors (docs/playlists.md → "Editing together"). The
+ * request proved the order complete when it was validated, but another editor's removal or
+ * append can commit between that check and this write — and renumbering 0..n-1 over a set that
+ * has since lost or gained a row leaves a gap or a collision behind. So the transaction takes
+ * the row lock PlaylistAdditions::append and the removal take, re-reads the entries, and writes
+ * the order it was sent narrowed to the entries that still exist, followed by any entry that
+ * arrived meanwhile in the place it already holds. In the ordinary case that is exactly the
+ * order sent; in the racing one it is still contiguous, and nobody's edit is lost.
  */
 class PlaylistTrackOrderController extends Controller
 {
     /**
      * Renumber one playlist's entries into the order they were dragged into.
      *
-     * The playlist's ownership is the request's to check; this only writes. Same contiguous
-     * renumbering as the playlists themselves, and for the same reason.
+     * The playlist's access is the request's to check; this only writes. Same contiguous
+     * renumbering as the playlists themselves, and for the same reason — over the entries the
+     * playlist holds once its lock is taken (see the class note).
      */
     public function __invoke(ReorderPlaylistTracksRequest $request, Playlist $playlist): RedirectResponse
     {
@@ -42,7 +53,21 @@ class PlaylistTrackOrderController extends Controller
         $ids = array_values($request->validated()['ids']);
 
         DB::transaction(function () use ($ids, $playlist): void {
-            foreach ($ids as $position => $id) {
+            Playlist::query()->whereKey($playlist->id)->lockForUpdate()->first();
+
+            $current = PlaylistTrack::query()
+                ->where('playlist_id', $playlist->id)
+                ->orderBy('position')
+                ->orderBy('id')
+                ->pluck('id')
+                ->all();
+
+            // The order sent, minus anything removed since it was validated, then whatever was
+            // appended meanwhile — array_unique keeps each id's FIRST place, so an entry the
+            // order names stays where the order put it.
+            $order = array_values(array_unique([...array_intersect($ids, $current), ...$current]));
+
+            foreach ($order as $position => $id) {
                 // Scoped to the playlist a second time, after the rule already proved it. Belt
                 // and braces on the one query that writes: a rule guards the request, a WHERE
                 // guards the row, and it costs an indexed column in a statement already running.

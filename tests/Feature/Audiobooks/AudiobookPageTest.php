@@ -193,7 +193,11 @@ class AudiobookPageTest extends TestCase
             // And MARKED as chapters, which is what lets the player offer to stop at the end
             // of one. Carried on the row rather than sniffed out of the stream URL, which
             // would work today and break the moment a row plays from a share link.
-            ->assertJsonPath('props.queueTracks.0.isChapter', true);
+            ->assertJsonPath('props.queueTracks.0.isChapter', true)
+            // And each names its BOOK, which is what the player writes the bookmark against once
+            // the reader has left this page — or paged past the chapter playing.
+            ->assertJsonPath('props.queueTracks.0.audiobookId', $book->id)
+            ->assertJsonPath('props.queueTracks.2.audiobookId', $book->id);
     }
 
     public function test_a_book_with_no_art_sends_a_null_cover_rather_than_a_url_that_404s(): void

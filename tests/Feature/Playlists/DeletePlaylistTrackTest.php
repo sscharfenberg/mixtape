@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Playlists;
 
+use App\Http\Requests\Playlists\DeletePlaylistTrackRequest;
 use App\Models\Playlist;
 use App\Models\PlaylistTrack;
 use App\Models\Track;
@@ -25,6 +26,12 @@ use Tests\TestCase;
  * reorder maintains it and the export sorts on it — and a gap is invisible from the page,
  * since the order still reads correctly. So nothing would look wrong until something treated
  * a position as an index.
+ *
+ * …AND IT MUST STAY SO WITH SEVERAL EDITORS. The decrement is relative, so it has to work from
+ * the position the entry holds when the write happens, not the one route binding loaded. The
+ * race tests below change the playlist between the binding and the write — the window another
+ * editor's request lands in — which sqlite can stage even though it cannot exercise the row
+ * lock that serialises the real thing.
  */
 class DeletePlaylistTrackTest extends TestCase
 {
@@ -190,5 +197,77 @@ class DeletePlaylistTrackTest extends TestCase
             ->assertNotFound();
 
         $this->assertDatabaseHas('playlist_tracks', ['id' => $entries[0]->id]);
+    }
+
+    public function test_the_gap_is_closed_from_the_position_the_entry_holds_at_the_write(): void
+    {
+        /*
+         * Another editor removes the FIRST entry after this request bound its own (C, at 2) and
+         * before it writes: the playlist is then B0 C1 D2 E3. Closing the gap from the bound
+         * copy's stale 2 would leave B0 D2 E2 — two rows on one position. Closing it from the
+         * position re-read under the lock leaves B0 D1 E2.
+         */
+        $owner = User::factory()->create();
+        [$playlist, $entries] = $this->playlistOf($owner, 5);
+
+        $this->afterBindingAndBeforeTheWrite(function () use ($playlist, $entries): void {
+            DB::table('playlist_tracks')->where('id', $entries[0]->id)->delete();
+            DB::table('playlist_tracks')->where('playlist_id', $playlist->id)->decrement('position');
+        });
+
+        $this->actingAs($owner)
+            ->delete("/playlists/{$playlist->id}/tracks/{$entries[2]->id}")
+            ->assertRedirect();
+
+        $this->assertSame(
+            [$entries[1]->id => 0, $entries[3]->id => 1, $entries[4]->id => 2],
+            DB::table('playlist_tracks')
+                ->where('playlist_id', $playlist->id)
+                ->orderBy('position')
+                ->pluck('position', 'id')
+                ->all(),
+        );
+    }
+
+    public function test_an_entry_another_editor_already_removed_closes_no_gap(): void
+    {
+        // Both editors pressed remove on the same row. The second request bound it before the
+        // first one's delete landed; decrementing again would shift every later row onto the
+        // position the first request had just closed.
+        $owner = User::factory()->create();
+        [$playlist, $entries] = $this->playlistOf($owner, 4);
+
+        $this->afterBindingAndBeforeTheWrite(function () use ($playlist, $entries): void {
+            DB::table('playlist_tracks')->where('id', $entries[1]->id)->delete();
+            DB::table('playlist_tracks')
+                ->where('playlist_id', $playlist->id)
+                ->where('position', '>', 1)
+                ->decrement('position');
+        });
+
+        $this->actingAs($owner)
+            ->delete("/playlists/{$playlist->id}/tracks/{$entries[1]->id}")
+            ->assertRedirect();
+
+        $this->assertSame(
+            [$entries[0]->id => 0, $entries[2]->id => 1, $entries[3]->id => 2],
+            DB::table('playlist_tracks')
+                ->where('playlist_id', $playlist->id)
+                ->orderBy('position')
+                ->pluck('position', 'id')
+                ->all(),
+        );
+    }
+
+    /**
+     * Run `$change` once the route has bound its models and before the controller writes.
+     *
+     * The request is resolved from the container AFTER route-model binding and BEFORE the
+     * controller body, so a callback on its resolution is exactly the window a concurrent
+     * editor's commit would land in.
+     */
+    private function afterBindingAndBeforeTheWrite(callable $change): void
+    {
+        $this->app->afterResolving(DeletePlaylistTrackRequest::class, fn () => $change());
     }
 }

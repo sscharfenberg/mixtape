@@ -20,7 +20,8 @@ use App\Services\Ratings\Ratings;
  *
  *   - the GENRE, which the queue has no field for at all;
  *   - the three URLs that make artist, album and genre LINKS — the queue holds those names as
- *     plain strings, and the server is what owns which pages exist;
+ *     plain strings, and the server is what owns which pages exist (a chapter's "album" is its
+ *     book, so that link leads to the audiobook's page rather than the album pages);
  *   - the YEAR;
  *   - the PLAY COUNTS, which are not a property of the track at all but of the listening;
  *   - the STAR RATING, the reader's own and everybody's average — again a fact about people.
@@ -88,9 +89,16 @@ final class NowPlayingFacts
                     'artistUrl' => $track->artist_id === null
                         ? null
                         : route('music.artists.show', $track->artist_id, absolute: false),
+                    // A chapter's collection is its BOOK, which the album pages refuse with a
+                    // 404 (AuthorizesMusicAlbum), so the tile leads where the queue row's own
+                    // `href` does (QueuePayload::entry): to the audiobook's page.
                     'albumUrl' => $track->collection_id === null
                         ? null
-                        : route('music.albums.show', $track->collection_id, absolute: false),
+                        : route(
+                            $track->type === TrackType::Audiobook ? 'audiobooks.show' : 'music.albums.show',
+                            $track->collection_id,
+                            absolute: false,
+                        ),
                     'genreUrl' => $track->genre_id === null
                         ? null
                         : route('music.genres.show', $track->genre_id, absolute: false),

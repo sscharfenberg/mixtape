@@ -76,6 +76,19 @@ final class QueuePayload
      * `year_sort` folds a missing year to 0 so undated material lands last under the descending
      * sort rather than first (Postgres puts NULLs first under DESC). Both engines resolve a
      * SELECT alias in ORDER BY, which is why this can be sorted on rather than repeated.
+     *
+     * THE RECORD ITSELF breaks a tie on its name. Two records may share a title and a year — two
+     * "Greatest Hits" of 2001, or two undated rips with one name, and the name's collation is
+     * case-insensitive besides — and without `collection_id` between the name and the disc their
+     * tracks interleave, track one of each, then track two of each. A playlist built from "add
+     * this genre" would then STORE that interleave. `tracks.id` comes last so the order is total:
+     * two rows tying on everything else cannot swap places between two loads.
+     *
+     * AN UNNUMBERED DISC OR TRACK PLAYS AFTER THE NUMBERED ONES, said outright rather than left to
+     * the engine: Postgres puts NULLs last and sqlite first, so the test database would otherwise
+     * play an untagged file at the opposite end from production. Last is what an audiobook's
+     * chapter table shows (AudiobookController's UNNUMBERED coalesce), and a chapter row plays the
+     * whole book from its own place in this order — the two have to agree.
      */
     public static function inPlayingOrder(Builder $tracks): Builder
     {
@@ -83,9 +96,13 @@ final class QueuePayload
             ->selectRaw('coalesce(collections.year, 0) as year_sort')
             ->orderByDesc('year_sort')
             ->orderBy('collections.name')
+            ->orderBy('tracks.collection_id')
+            ->orderByRaw('tracks.disc is null')
             ->orderBy('tracks.disc')
+            ->orderByRaw('tracks.track is null')
             ->orderBy('tracks.track')
-            ->orderBy('tracks.name');
+            ->orderBy('tracks.name')
+            ->orderBy('tracks.id');
     }
 
     /**
@@ -176,6 +193,12 @@ final class QueuePayload
             // the `type` string: the player asks one question of it (may this row offer to
             // stop at the end of the chapter?), never which of several kinds it is.
             ...($audiobook ? ['isChapter' => true] : []),
+            // The BOOK a chapter belongs to, which is what lets the player keep that book's
+            // bookmark wherever the reader is (useAudiobookBookmark's writer): the queue holds the
+            // whole book while the page lists one table page of it, and only the entry itself
+            // travels everywhere. Present only on a chapter filed under a book — a song, and a
+            // chapter whose file carried no album tag, have no bookmark to move.
+            ...($audiobook && $track->collection_id !== null ? ['audiobookId' => $track->collection_id] : []),
             // Present only on a MEASURED track, for the reason `isChapter` is: its absence says
             // "leave this one alone", and the client stores thousands of these.
             ...(($replayGain = self::replayGain($track)) !== null ? ['replayGain' => $replayGain] : []),

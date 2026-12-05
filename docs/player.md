@@ -443,8 +443,8 @@ one factor:
 - **A queue stored before a track was measured still learns it.** The measurement rides on each queue
   entry, and a queue this browser restores from its own storage would otherwise keep what it had. So
   on a full page load the queue takes each track's current ReplayGain from the server's copy of the
-  same tracks (`refreshMeasurements`) — order and pointer stay local, only the measurement is the
-  server's to say.
+  same tracks (`refreshFileFacts`, which carries a chapter's book the same way) — order and pointer
+  stay local, only the facts about the file are the server's to say.
 
 The tags MUST be at −18 LUFS. A preset with another target would leave every track off by the
 difference, and nothing in a tag says which reference it was written for.

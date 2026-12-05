@@ -67,6 +67,7 @@ import { usePage } from "@inertiajs/vue3";
 import type { ComputedRef, Ref } from "vue";
 import { computed, ref, watch } from "vue";
 import { bindAnalyserElement } from "Composables/useAudioAnalyser";
+import { watchAudiobookBookmarks } from "Composables/useAudiobookBookmark";
 import type { QueueTrack } from "Composables/usePlayerQueue";
 import { bindPositionSource, notePlaybackProgress, takeRestoredPosition, usePlayerQueue } from "Composables/usePlayerQueue";
 import { watchReplayGain } from "Composables/usePlayerReplayGain";
@@ -859,6 +860,15 @@ export function usePlayerAudio(): UsePlayerAudioReturn {
          * remount cannot leave two watchers levelling one track.
          */
         teardown.push(watchReplayGain());
+
+        /*
+         * The audiobook bookmark rides the same cursor the position heartbeat does, for the same
+         * reason — `timeupdate` keeps counting in a hidden tab — and lives HERE rather than on the
+         * book's page because the book plays on wherever the reader goes: any chapter that plays
+         * keeps its own book's place (useAudiobookBookmark). On the teardown list, so a remount
+         * cannot leave two writers storing one chapter twice.
+         */
+        teardown.push(watchAudiobookBookmarks(() => currentTime.value));
 
         /*
          * A queue restored from storage, or one built before the bar mounted. Pointed at the

@@ -46,7 +46,10 @@ enum MixSort: string
      * Most played joins the owner's grouped play counts once rather than counting per row, the
      * trade PlayCounts::ownPerArtist measured. The album order spells QueuePayload's year, record,
      * disc, track order against a join of its own, because this query selects ids and the
-     * payload's `year_sort` alias would not exist in it.
+     * payload's `year_sort` alias would not exist in it — record meaning the name AND the row, so
+     * two records sharing a title and a year play one after the other rather than interleaved
+     * (QueuePayload::inPlayingOrder has the case), and an unnumbered disc or track last on both
+     * engines (it has that case too).
      */
     public function order(Builder $tracks, User $owner): Builder
     {
@@ -64,7 +67,10 @@ enum MixSort: string
                 ->leftJoin('collections', 'collections.id', '=', 'tracks.collection_id')
                 ->orderByRaw('coalesce(collections.year, 0) desc')
                 ->orderBy('collections.name')
+                ->orderBy('tracks.collection_id')
+                ->orderByRaw('tracks.disc is null')
                 ->orderBy('tracks.disc')
+                ->orderByRaw('tracks.track is null')
                 ->orderBy('tracks.track')
                 ->orderBy('tracks.name')
                 ->orderBy('tracks.id'),

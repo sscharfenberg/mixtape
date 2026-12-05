@@ -119,6 +119,8 @@ class SubjectQueueTest extends TestCase
                 // chapter", so the flag is one word on the rows that have it instead of a
                 // field on every row of a queue that can hold the library.
             ->assertJsonMissingPath('props.queueTracks.0.isChapter')
+                // Nor a book: only a chapter has a bookmark for the player to move.
+            ->assertJsonMissingPath('props.queueTracks.0.audiobookId')
                 // Unmeasured, so no ReplayGain at all — absent, never zeros, which would be a claim.
             ->assertJsonMissingPath('props.queueTracks.0.replayGain');
     }
@@ -175,6 +177,24 @@ class SubjectQueueTest extends TestCase
             ->assertJsonPath('props.queueTracks.3.name', 'Fourth');
     }
 
+    public function test_an_unnumbered_disc_or_track_plays_after_the_numbered_ones(): void
+    {
+        // Production's reading, which Postgres gives unasked and sqlite reverses: an untagged
+        // number is the end of its record, as an audiobook's chapter table shows it. The names
+        // sort the other way round, so a fall-through to them cannot pass by accident.
+        $album = Collection::factory()->create();
+        Track::factory()->create(['collection_id' => $album->id, 'name' => 'A no disc', 'disc' => null, 'track' => 1]);
+        Track::factory()->create(['collection_id' => $album->id, 'name' => 'B no track', 'disc' => 1, 'track' => null]);
+        Track::factory()->create(['collection_id' => $album->id, 'name' => 'C numbered', 'disc' => 1, 'track' => 1]);
+
+        $this->actingAs(User::factory()->create());
+
+        $this->reloadOnly("/music/albums/{$album->id}", 'Music/Albums/Album/AlbumPage', 'queueTracks')
+            ->assertJsonPath('props.queueTracks.0.name', 'C numbered')
+            ->assertJsonPath('props.queueTracks.1.name', 'B no track')
+            ->assertJsonPath('props.queueTracks.2.name', 'A no disc');
+    }
+
     public function test_a_genre_is_queued_newest_record_first(): void
     {
         // The order the artist page's own songs table defaults to, and for the same reason:
@@ -195,6 +215,43 @@ class SubjectQueueTest extends TestCase
             ->assertJsonPath('props.queueTracks.0.name', 'From 2020')
             ->assertJsonPath('props.queueTracks.1.name', 'From 1990')
             ->assertJsonPath('props.queueTracks.2.name', 'No year');
+    }
+
+    public function test_two_records_sharing_a_name_and_a_year_play_one_after_the_other(): void
+    {
+        /*
+         * Two "Greatest Hits" of the same year are two records. Sorted by year, name, disc and
+         * track alone they tie on everything but the title of each song, so the genre would play
+         * track one of each, then track two of each — and "add this genre to a playlist", which
+         * borrows this order, would store the interleave. The titles are chosen so that a sort on
+         * them is exactly what produces it.
+         */
+        $genre = Genre::factory()->create();
+        $first = Collection::factory()->create(['name' => 'Greatest Hits', 'year' => 2001]);
+        $second = Collection::factory()->create(['name' => 'Greatest Hits', 'year' => 2001]);
+
+        foreach ([[$first, 'A'], [$second, 'B']] as [$record, $letter]) {
+            foreach ([1, 2] as $number) {
+                Track::factory()->create([
+                    'genre_id' => $genre->id,
+                    'collection_id' => $record->id,
+                    'name' => "{$letter}{$number}",
+                    'disc' => 1,
+                    'track' => $number,
+                ]);
+            }
+        }
+
+        $this->actingAs(User::factory()->create());
+
+        $names = collect(
+            $this->reloadOnly("/music/genres/{$genre->id}", 'Music/Genres/Genre/GenrePage', 'queueTracks')
+                ->assertOk()
+                ->json('props.queueTracks')
+        )->pluck('name')->all();
+
+        // Either record may come first; what may not happen is the two taking turns.
+        $this->assertContains($names, [['A1', 'A2', 'B1', 'B2'], ['B1', 'B2', 'A1', 'A2']]);
     }
 
     public function test_audiobook_chapters_are_never_queued(): void

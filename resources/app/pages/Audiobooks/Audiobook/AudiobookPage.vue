@@ -53,6 +53,7 @@ import Icon from "Components/UI/Icon.vue";
 import type { AudiobookBookmark } from "Composables/useAudiobookBookmark";
 import { useAudiobookBookmark } from "Composables/useAudiobookBookmark";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
+import { usePlayerAudio } from "Composables/usePlayerAudio";
 import { useSubjectTracks } from "Composables/useSubjectTracks";
 import type { ColumnDef, TableResponse } from "Types/dataTable";
 import type { RatingSummary } from "Types/ratings";
@@ -132,19 +133,22 @@ setBreadcrumbs([
 
 // The hero's play/enqueue and every row's play button share one fetch of the book: the first
 // press pays for the round trip and the rest are instant.
-const { busy, playSubjectFrom, enqueueSubject } = useSubjectTracks();
+const { busy, playSubject, playSubjectFrom, enqueueSubject } = useSubjectTracks();
+const { seek } = usePlayerAudio();
 
 /*
- * Resume, and the write that keeps it current. The chapter ids come from the TABLE, which is
- * one page of the book — enough to recognise "is what is playing one of ours", since the
- * player only ever loads a chapter this page put in the queue.
+ * Resume, and which row to mark. The page only READS the bookmark: the write belongs to the
+ * player (useAudiobookBookmark's writer), because "play" queues the whole book while this table
+ * shows one page of it, and the book plays on after the reader has paged past the chapter or left
+ * the page altogether. The marked row follows those writes while the page is open.
  */
-const { bookmark, resume, restart } = useAudiobookBookmark(
-    props.audiobook.id,
-    props.bookmark,
-    () => props.table.rows.map(row => row.id),
-    playSubjectFrom
-);
+const { bookmark, resume, restart } = useAudiobookBookmark({
+    audiobookId: props.audiobook.id,
+    initial: props.bookmark,
+    play: playSubject,
+    playFrom: playSubjectFrom,
+    seek
+});
 
 /** Whether a row is the one the reader left off at — what the bookmark glyph marks. */
 const isBookmarked = (row: ChapterRow): boolean => bookmark.value?.trackId === row.id;
