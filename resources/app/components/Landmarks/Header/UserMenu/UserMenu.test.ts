@@ -91,6 +91,25 @@ describe("UserMenu", () => {
         );
     });
 
+    it("never warms a link to a form, and warms the pages a reader only reads", () => {
+        /*
+         * A hover prefetch that lands after the click has navigated to the same URL re-creates
+         * the page, and on a form that saves what the server sent rather than what was typed
+         * (CLAUDE.md → the prefetch rule). The dashboard is a page of forms — profile, password,
+         * 2FA, delete account — so it is in the first list with the two guest forms.
+         */
+        const links = (wrapper: ReturnType<typeof menu>) =>
+            new Map(wrapper.findAllComponents({ name: "InertiaLink" }).map(link => [link.props("href"), link]));
+        const guest = links(menu());
+        const reader = links(signedIn({ hasShares: true, hasExportPresets: true, hasPlays: true }));
+
+        for (const href of ["/login", "/forgot"]) expect(guest.get(href)?.props("prefetch"), href).toBeFalsy();
+        expect(reader.get("/dashboard")?.props("prefetch")).toBeFalsy();
+        for (const href of ["/dashboard/shared", "/dashboard/export-presets", "/history"]) {
+            expect(reader.get(href)?.props("prefetch"), href).toBe(true);
+        }
+    });
+
     it("logs out with a POST button rather than a link a prefetcher could follow", () => {
         const logout = signedIn()
             .findAllComponents({ name: "InertiaLink" })

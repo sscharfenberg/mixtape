@@ -103,12 +103,14 @@ function handleLogout(): void {
                 </li>
                 <li v-if="user" class="popover-list__divider" aria-hidden="true" />
 
-                <!-- NO `prefetch` ON THE TWO GUEST FORMS below, per CLAUDE.md's prefetch rule: a
-                     prefetch that lands after you have navigated to the same URL is applied to the
-                     page you are on and re-creates it, which on a form discards what has been typed
-                     and saves what the server sent. `/login` is the worst case in the app — it holds
-                     a password, so `useRemember` is not an option there either (remembered state
-                     goes into the history entry). Every authenticated link below keeps its warming:
+                <!-- NO `prefetch` ON A LINK TO A FORM, per CLAUDE.md's prefetch rule: a prefetch
+                     that lands after you have navigated to the same URL is applied to the page you
+                     are on and re-creates it, which on a form discards what has been typed and saves
+                     what the server sent. That rules out the two guest forms below and `/dashboard`,
+                     whose sections are forms. `/login` is the worst case in the app — it holds a
+                     password, so `useRemember` is not an option there either (remembered state goes
+                     into the history entry), and the dashboard's password, 2FA and delete-account
+                     fields are the same case. The other authenticated links keep their warming:
                      each leads to a page a reader only reads. -->
                 <li v-if="!user">
                     <Link class="popover-list-item" href="/login" @click="closePopover">
@@ -129,7 +131,7 @@ function handleLogout(): void {
                      list than this markup suggests — which is the point of the gates rather
                      than an accident of them. -->
                 <li v-if="user">
-                    <Link class="popover-list-item" href="/dashboard" prefetch @click="closePopover">
+                    <Link class="popover-list-item" href="/dashboard" @click="closePopover">
                         <icon name="user-settings" :size="1" />
                         {{ t("header.userMenu.dashboard") }}
                     </Link>

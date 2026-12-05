@@ -215,7 +215,7 @@ human does often enough. Warming a form buys ~150ms on a page a reader then sits
   stay out of it — for those forms, not prefetching is the whole fix.
 - **How it is enforced:** `LabelledLink` warms only when its caller passes `prefetch` — off by
   default, because a link cannot tell from its own shape what is at the other end — and `UserMenu`'s
-  guest entries to `/login` and `/forgot` carry none. `/playlists/create` and `/dashboard/invites`
+  guest entries to `/login` and `/forgot` carry none, nor does its `/dashboard`, a page of forms. `/playlists/create` and `/dashboard/invites`
   (whose mint form is a dialog) are plain links. `docs/testing.md` → the traps index has how the
   mechanism was pinned down.
 
