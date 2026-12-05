@@ -236,7 +236,8 @@
                 "qrCode": "The QR code could not be loaded.",
                 "setupKey": "The setup code could not be loaded.",
                 "recoveryCodesLoad": "The recovery codes could not be loaded.",
-                "recoveryCodesRegenerate": "The recovery codes could not be regenerated."
+                "recoveryCodesRegenerate": "The recovery codes could not be regenerated.",
+                "request": "The request could not be completed. Please try again."
             }
         },
         "shares": {

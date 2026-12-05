@@ -50,6 +50,27 @@ describe("Breadcrumb", () => {
         expect(links[1].text()).toBe(translate("header.siteMenu.music"));
     });
 
+    it("warms a crumb's target on hover unless the crumb leads to a form", () => {
+        /*
+         * A prefetch landing after the reader has already arrived re-creates the page and drops
+         * whatever they typed (CLAUDE.md → the prefetch rule). The trail is listings and detail
+         * pages, so warming is the default — but `/dashboard` is a page of forms, and the pages
+         * under it declare their crumb to it with `prefetch: false`. Home is the welcome page and
+         * always warms.
+         */
+        const wrapper = trail([
+            { labelKey: "dashboard.page.title", href: "/dashboard", prefetch: false },
+            { labelKey: "dashboard.presets.title", href: "/dashboard/export-presets" },
+            { label: "Auto" }
+        ]);
+
+        const warms = Object.fromEntries(
+            wrapper.findAllComponents({ name: "InertiaLink" }).map(link => [link.props("href"), link.props("prefetch")])
+        );
+
+        expect(warms).toStrictEqual({ "/": true, "/dashboard": false, "/dashboard/export-presets": true });
+    });
+
     it("renders the final crumb as the current page, not a link", () => {
         const wrapper = trail([{ labelKey: "header.siteMenu.music", href: "/music" }, { label: "Karma Police" }]);
 

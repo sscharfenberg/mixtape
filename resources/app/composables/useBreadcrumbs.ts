@@ -1,7 +1,7 @@
 /******************************************************************************
  * useBreadcrumbs
- * The breadcrumb trail's writer, ported from cantrip.me and since rebuilt on
- * Inertia's layout props. A page declares its own trail in `<script setup>`;
+ * The breadcrumb trail's writer, built on Inertia's layout props. A page
+ * declares its own trail in `<script setup>`;
  * Breadcrumb — mounted once in FullLayout, nowhere near that page in the tree —
  * receives it as a prop, with no prop-drilling in between.
  *
@@ -36,6 +36,11 @@ export type BreadcrumbItem = {
     params?: Record<string, string>;
     /** Optional Inertia href. Omit for the current (last) item. */
     href?: string;
+    /**
+     * Warm `href` on hover. Defaults to true; pass false for a crumb that leads to a page of
+     * FORMS (`/dashboard`), where a late prefetch re-creates the page and drops what was typed.
+     */
+    prefetch?: boolean;
     /** Optional icon name (a sprite symbol id), rendered via <Icon>. */
     icon?: string;
 };

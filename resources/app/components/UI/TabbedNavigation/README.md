@@ -28,7 +28,9 @@ const tabs = computed<TabDefinition[]>(() => [
 | `selectedTab` | `string \| undefined` | `undefined` | The open tab's id, as a **model** — see below.                                                                                     |
 
 `TabDefinition` is exported from the component: `id`, `label` (already translated), optional `icon`
-(a sprite symbol) and optional `count`.
+(a sprite symbol) and optional `count`. Pass the count as a raw number and the label as the noun
+alone: the strip formats the count in the reader's locale (`9.949` / `9,949`) and it is part of the
+tab's accessible name ("Songs 9.949"), since the label does not repeat it.
 
 ## Selection
 

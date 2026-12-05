@@ -29,6 +29,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import Icon from "Components/UI/Icon.vue";
+import { formatDecimals } from "Utils/formatting";
 
 /** One tab: its id, its visible label, and optionally an icon and a count. */
 export interface TabDefinition {
@@ -41,7 +42,10 @@ export interface TabDefinition {
     label: string;
     /** Optional sprite icon rendered before the label. */
     icon?: string;
-    /** Optional count shown after the label (e.g. how many rows the panel holds). */
+    /**
+     * Optional count shown after the label (e.g. how many rows the panel holds). A raw number —
+     * the strip formats it in the reader's locale and it becomes part of the tab's spoken name.
+     */
     count?: number | null;
 }
 
@@ -70,7 +74,7 @@ const props = withDefaults(
  */
 const selectedTab = defineModel<string | undefined>("selectedTab", { default: undefined });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 /**
  * The tab actually shown: `selectedTab` when it names one of ours, else the first tab.
@@ -172,15 +176,13 @@ const onKeydown = (event: KeyboardEvent, index: number): void => {
             >
                 <icon v-if="tab.icon" :name="tab.icon" :size="1" />
                 <span>{{ tab.label }}</span>
-                <!-- aria-hidden: the count is already part of the tab's accessible name
-                     through the label text, and a bare number read after it ("Songs 406")
-                     is noise rather than information. -->
-                <span
-                    v-if="tab.count !== null && tab.count !== undefined"
-                    class="tabbed-navigation__count"
-                    aria-hidden="true"
-                    >{{ tab.count }}</span
-                >
+                <!-- ANNOUNCED, not aria-hidden: callers pass the noun alone as the label, so
+                     this span is the only place the count exists, and "Songs 406, tab, 2 of 2"
+                     tells a screen-reader user what a sighted one reads off the pill. In the
+                     reader's locale, so it matches the stats tiles ("9.949", not "9949"). -->
+                <span v-if="tab.count !== null && tab.count !== undefined" class="tabbed-navigation__count">{{
+                    formatDecimals(tab.count, locale)
+                }}</span>
             </button>
         </div>
 

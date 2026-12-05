@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * Breadcrumb
- * The breadcrumb trail, ported from cantrip.me. Mounted ONCE in FullLayout,
- * which hands it the trail the current page declared via useBreadcrumbs (an
- * Inertia layout prop — see that composable for why the trail is declared by the
+ * The breadcrumb trail. Mounted ONCE in FullLayout, which hands it the trail
+ * the current page declared via useBreadcrumbs (an Inertia layout prop — see that composable for why the trail is declared by the
  * page rather than derived from the URL, and why layout props are what keep it
  * on screen for the whole of a navigation).
  *
@@ -12,6 +11,13 @@
  * chip, then one chip per crumb — a <Link> while the crumb has an `href`, a
  * plain <span aria-current="page"> when it doesn't, which is how the last crumb
  * (the page you are on) is normally declared.
+ *
+ * A crumb's link warms its target on hover unless the crumb says `prefetch: false`. The
+ * trail is all listings and detail pages, so warming is the right default, but a crumb to a
+ * page of FORMS (`/dashboard`) must opt out: a prefetch landing after the reader has already
+ * arrived there re-creates the page and silently drops what they typed (CLAUDE.md → the
+ * prefetch rule). Only the page declaring the trail knows what is at the other end, so the
+ * decision travels on the crumb. The home chip always warms — `/` is a page a reader only reads.
  *
  * Each chip is drawn as a skewed arrow by two pseudo-elements (top half skewed
  * one way, bottom half the other) rather than by a chevron glyph between the
@@ -76,7 +82,7 @@ function resolveLabel(crumb: BreadcrumbItem): string {
             <Link
                 v-if="crumb.href"
                 :href="crumb.href"
-                prefetch
+                :prefetch="crumb.prefetch !== false"
                 :class="['breadcrumb__item', { 'breadcrumb__item--parent': index === crumbs.length - 2 }]"
             >
                 <span

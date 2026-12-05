@@ -51,7 +51,8 @@ const props = defineProps<{
 const { t, locale } = useI18n();
 const { setBreadcrumbs } = useBreadcrumbs();
 setBreadcrumbs([
-    { labelKey: "dashboard.page.title", icon: "user-settings", href: "/dashboard" },
+    // Not prefetched: /dashboard is a page of forms (CLAUDE.md → the prefetch rule).
+    { labelKey: "dashboard.page.title", icon: "user-settings", href: "/dashboard", prefetch: false },
     { labelKey: "dashboard.shares.title", icon: "share" }
 ]);
 

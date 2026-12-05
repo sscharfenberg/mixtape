@@ -1,18 +1,26 @@
 <script setup lang="ts">
 /******************************************************************************
  * TwoFactor
- * The dashboard's two-factor-authentication section (ported from cantrip.me).
+ * The dashboard's two-factor-authentication section.
  * A status badge in the headline's #right slot reflects enabled/disabled, and
  * the body swaps between the enable form (TwoFactorDisabled) and the disable +
  * recovery-codes forms (TwoFactorEnabled). The setup modal lives here rather
  * than inside TwoFactorDisabled so it survives the Disabled → Enabled swap that
  * happens the moment Fortify flips `twoFactorEnabled` to true after enrollment.
  * Reads its control flags from the composable (fed by DashboardController props).
+ *
+ * IT IS ALSO WHERE A FAILURE NO FIELD OWNS IS SHOWN. A QR code or setup key that did not load,
+ * recovery codes that could not be fetched or regenerated, a password confirmation answered with
+ * a 419: the composable records each in `errors`, and each is raised here as an error toast — the
+ * one surface visible both over the setup modal and beside the recovery codes. Without it the
+ * modal spins for ever over a QR code that is never coming, and says nothing.
  *****************************************************************************/
+import { watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Badge from "Components/UI/Badge.vue";
 import Headline from "Components/UI/Headline.vue";
 import Icon from "Components/UI/Icon.vue";
+import { useToast } from "Composables/useToast";
 import { useTwoFactorAuth } from "Composables/useTwoFactorAuth";
 import TwoFactorDisabled from "./TwoFactorDisabled.vue";
 import TwoFactorEnabled from "./TwoFactorEnabled.vue";
@@ -30,7 +38,33 @@ withDefaults(
 
 const { t } = useI18n();
 
-const { twoFactorEnabled, requiresConfirmation, showSetupModal, clearSetupData } = useTwoFactorAuth();
+const { twoFactorEnabled, requiresConfirmation, showSetupModal, clearSetupData, errors } = useTwoFactorAuth();
+const { addToast } = useToast();
+
+/** The `errors` array whose entries have been raised so far, and how many of them. */
+let raisedFrom: string[] | null = null;
+let raised = 0;
+
+/**
+ * Raise every entry added to `errors` since the last run as an error toast, once each.
+ *
+ * Counted against the array itself, because the composable both pushes onto it and replaces it
+ * (a reset is `errors.value = []`, sometimes followed by a push in the same tick), so neither the
+ * length nor a deep watcher's old value can say what is new. A deep watcher also re-runs without
+ * a change, which the count makes harmless.
+ */
+watch(
+    errors,
+    list => {
+        if (list !== raisedFrom) {
+            raisedFrom = list;
+            raised = 0;
+        }
+        for (const message of list.slice(raised)) addToast(message, "error");
+        raised = list.length;
+    },
+    { deep: true }
+);
 
 /**
  * Close the setup modal and reset transient setup data. Lives on the parent so

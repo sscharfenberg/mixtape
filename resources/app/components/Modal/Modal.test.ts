@@ -22,7 +22,9 @@ import Modal from "./Modal.vue";
  *     handler waiting for one that never comes is exactly the hang this pins down.
  *   - a click on the BACKDROP closes, a click on the content does not. Both land on the
  *     same `@click`, and telling them apart is one `event.target === event.currentTarget`
- *     line — the sort that survives a refactor by looking correct.
+ *     line — the sort that survives a refactor by looking correct. And the press has to have
+ *     STARTED on the backdrop too: a drag from a field that ends past the panel's edge clicks
+ *     the dialog (the common ancestor of press and release), and closing then loses the input.
  *
  * The component teleports to <body>, so assertions read the document, not the wrapper.
  * Focus trapping, the top layer and the real animation are the browser's job and are left
@@ -56,6 +58,17 @@ const modal = (withFooter = false, locked = false) =>
         slots: { header: "Wirklich löschen?", default: "<p>Der Vorgang ist endgültig.</p>", ...(withFooter ? { footer: "<button>OK</button>" } : {}) },
         attachTo: document.body
     });
+
+/**
+ * A mouse press: `pointerdown` where it started, then `click` where the browser sends it — the
+ * nearest common ancestor of press and release, which is the dialog itself for a drag that leaves
+ * the panel. Both bubble, as the real ones do, so a press inside the panel reaches the dialog's
+ * listener with the field as its target.
+ */
+const press = (start: Element, clicked: Element = start): void => {
+    start.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }));
+    clicked.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+};
 
 /** Fire the `animationend` the exit path waits for, as the browser would at the end of the fade. */
 const finishExitAnimation = async (): Promise<void> => {
@@ -151,7 +164,7 @@ describe("Modal", () => {
 
         dialog().dispatchEvent(cancel);
         await wrapper.findComponent({ name: "ModalHeader" }).find("button").trigger("click");
-        dialog().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        press(dialog());
         await nextTick();
 
         // Escape is still taken from the browser — otherwise the native cancel would close it.
@@ -204,17 +217,50 @@ describe("Modal", () => {
         stubMotion(false);
         const wrapper = modal();
 
-        await content().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        press(content());
         await nextTick();
 
         expect(dialog().open).toBe(true);
         expect(wrapper.emitted("close")).toBeUndefined();
 
-        dialog().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        press(dialog());
         await nextTick();
 
         expect(dialog().open).toBe(false);
         expect(wrapper.emitted("close")).toHaveLength(1);
+    });
+
+    it("stays open when a press in a field is released past the panel's edge", async () => {
+        // Selecting the text of a 2FA code or a password and overshooting the panel: the browser
+        // sends that click to the dialog, and closing on it would throw the input away.
+        stubMotion(false);
+        const wrapper = mountApp(Modal, {
+            slots: { header: "Einladen", default: '<input name="note" value="Für Ash" />' },
+            attachTo: document.body
+        });
+
+        press(document.querySelector("input[name='note']")!, dialog());
+        await nextTick();
+
+        expect(dialog().open).toBe(true);
+        expect(wrapper.emitted("close")).toBeUndefined();
+
+        // The next real backdrop click is not swallowed by the press that came before it.
+        press(dialog());
+        await nextTick();
+
+        expect(dialog().open).toBe(false);
+    });
+
+    it("does not count a click whose press it never saw as a backdrop click", async () => {
+        stubMotion(false);
+        const wrapper = modal();
+
+        dialog().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        await nextTick();
+
+        expect(dialog().open).toBe(true);
+        expect(wrapper.emitted("close")).toBeUndefined();
     });
 
     it("ignores a second dismissal while the first is still animating out", async () => {
@@ -224,7 +270,7 @@ describe("Modal", () => {
         const wrapper = modal();
 
         await wrapper.findComponent({ name: "ModalHeader" }).find("button").trigger("click");
-        dialog().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        press(dialog());
         await finishExitAnimation();
 
         expect(wrapper.emitted("close")).toHaveLength(1);

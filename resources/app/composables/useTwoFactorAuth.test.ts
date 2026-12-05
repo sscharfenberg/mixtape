@@ -200,6 +200,56 @@ describe("useTwoFactorAuth", () => {
         });
     });
 
+    describe("a confirmation the server refuses for another reason", () => {
+        /*
+         * Only a 422 is about the password. An expired session (419), a throttle (429) or a
+         * dropped connection carries no field errors, and none of them may leave the form saying
+         * nothing — or, for a rejected fetch, the spinner running for good.
+         */
+        it("records a failed request on a 419, with nothing under the password field", async () => {
+            setPage({ props: { requiresPasswordConfirmation: true } });
+            mockFetchSequence([{ status: 419, body: { message: "CSRF token mismatch." } }]);
+            const { enableTwoFactor, errors, validationErrors, processing } = useTwoFactorAuth();
+
+            await enableTwoFactor("passwort");
+
+            expect(errors.value).toContain(translate("dashboard.twoFactor.errors.request"));
+            expect(validationErrors.value).toStrictEqual({});
+            expect(routerCalls).toHaveLength(0);
+            expect(processing.value).toBe(false);
+        });
+
+        it("records a failed request when a 422's body cannot be read", async () => {
+            setPage({ props: { requiresPasswordConfirmation: true } });
+            vi.stubGlobal(
+                "fetch",
+                vi.fn().mockResolvedValue({
+                    ok: false,
+                    status: 422,
+                    json: () => Promise.reject(new SyntaxError("Unexpected token <"))
+                })
+            );
+            const { handleShowRecoveryCodes, errors, processing } = useTwoFactorAuth();
+
+            await handleShowRecoveryCodes("passwort");
+
+            expect(errors.value).toContain(translate("dashboard.twoFactor.errors.request"));
+            expect(processing.value).toBe(false);
+        });
+
+        it("puts the button back when the connection fails outright", async () => {
+            setPage({ props: { requiresPasswordConfirmation: true } });
+            vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+            const { handleShowRecoveryCodes, errors, isRecoveryCodesVisible, processing } = useTwoFactorAuth();
+
+            await handleShowRecoveryCodes("passwort");
+
+            expect(errors.value).toContain(translate("dashboard.twoFactor.errors.request"));
+            expect(isRecoveryCodesVisible.value).toBe(false);
+            expect(processing.value).toBe(false);
+        });
+    });
+
     describe("enable / disable", () => {
         it("opens the setup modal once enabling succeeds", async () => {
             mockFetchSequence([]);
@@ -317,6 +367,16 @@ describe("useTwoFactorAuth", () => {
 
             expect(fetchMock).toHaveBeenCalledOnce();
             expect(errors.value).toContain(translate("dashboard.twoFactor.errors.recoveryCodesRegenerate"));
+        });
+
+        it("puts the button back when the regenerate request cannot be sent at all", async () => {
+            vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+            const { handleRegenerateRecoveryCodes, errors, processing } = useTwoFactorAuth();
+
+            await handleRegenerateRecoveryCodes("passwort");
+
+            expect(errors.value).toContain(translate("dashboard.twoFactor.errors.request"));
+            expect(processing.value).toBe(false);
         });
 
         it("records a translated error when regenerating fails outright", async () => {

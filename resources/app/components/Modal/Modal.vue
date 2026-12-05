@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /******************************************************************************
  * Modal
- * A native <dialog>-backed modal (ported from cantrip.me): Teleported to
- * <body>, opened via showModal() on mount, closed on Escape / backdrop click /
- * the header's close button, with a CSS enter/exit animation when motion is
+ * A native <dialog>-backed modal: Teleported to <body>, opened via showModal()
+ * on mount, closed on Escape / backdrop click (pressed
+ * and released on the backdrop — a drag out of a field is not one) / the header's
+ * close button, with a CSS enter/exit animation when motion is
  * allowed. Slots: #header (title), default (body), #footer (optional — the
  * body drops its bottom radius padding when there's no footer).
  *****************************************************************************/
@@ -117,15 +118,36 @@ const onDialogCancel = (event: Event) => {
 };
 
 /**
- * Close the modal when users click outside the content area on the dialog
- * backdrop itself.
+ * Whether the press that started the current click landed on the backdrop (the dialog element
+ * itself) rather than inside the panel. Set on `pointerdown`, spent by the click that follows.
+ */
+let pressedOnBackdrop = false;
+
+/**
+ * Note where a press began, so {@link onDialogClick} can tell a click ON the backdrop from a
+ * drag that merely ENDED there.
+ *
+ * @param event - Pointer event emitted by the dialog element (or bubbled up from the panel).
+ */
+const onDialogPointerdown = (event: PointerEvent) => {
+    pressedOnBackdrop = event.target === event.currentTarget;
+};
+
+/**
+ * Close the modal when the reader clicks the backdrop — pressed AND released there.
+ *
+ * The click's own target is not enough. A browser dispatches `click` on the nearest common
+ * ancestor of where the press started and where it ended, so selecting text in a field and
+ * releasing past the panel's edge clicks the DIALOG, and closing on that throws away what was
+ * typed: an invite's note, the password confirming an account deletion, a 2FA code. So the press
+ * has to have started on the backdrop too.
  *
  * @param event - Mouse click event emitted by the dialog element.
  */
 const onDialogClick = (event: MouseEvent) => {
-    if (event.target === event.currentTarget) {
-        closeModal();
-    }
+    const onBackdrop = pressedOnBackdrop && event.target === event.currentTarget;
+    pressedOnBackdrop = false;
+    if (onBackdrop) closeModal();
 };
 
 /**
@@ -159,6 +181,7 @@ onMounted(() => {
             :aria-labelledby="titleId"
             @cancel="onDialogCancel"
             @close="onDialogClose"
+            @pointerdown="onDialogPointerdown"
             @click="onDialogClick"
         >
             <div ref="contentRef" class="modal-dialog__content">

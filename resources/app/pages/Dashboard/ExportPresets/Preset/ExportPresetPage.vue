@@ -103,7 +103,8 @@ const method = computed<"post" | "put">(() => (isEdit.value ? "put" : "post"));
 
 const { setBreadcrumbs } = useBreadcrumbs();
 setBreadcrumbs([
-    { labelKey: "dashboard.page.title", icon: "user-settings", href: "/dashboard" },
+    // Not prefetched: /dashboard is a page of forms (CLAUDE.md → the prefetch rule).
+    { labelKey: "dashboard.page.title", icon: "user-settings", href: "/dashboard", prefetch: false },
     { labelKey: "dashboard.presets.title", icon: "file_export", href: "/dashboard/export-presets" },
     // The trail names the ACTION rather than the preset — on a create there is no preset to
     // name, and one crumb shape for both directions is what keeps the trail from jumping.

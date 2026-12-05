@@ -152,8 +152,7 @@ export const forgetTwoFactorState = (): void => {
 };
 
 /**
- * Composable that manages two-factor authentication setup and recovery codes
- * (ported from cantrip.me).
+ * Composable that manages two-factor authentication setup and recovery codes.
  *
  * All reactive state (QR code, setup key, recovery codes, errors) is shared
  * across every consumer so that multiple components can read/write the same
@@ -281,32 +280,63 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
     const twoFactorEnabled = computed(() => page.props.twoFactorEnabled ?? false);
 
     /**
+     * Record that a request was refused for a reason that is not the reader's input — an expired
+     * session's 419, a throttle's 429, a server error, no connection at all.
+     *
+     * Into `errors` with every other out-of-band failure, because no field is at fault: a 419
+     * carries no `errors` object, so reading it as a validation answer left the form saying nothing
+     * at all while the request had plainly failed.
+     */
+    const recordRequestFailure = (): void => {
+        errors.value.push(translate("dashboard.twoFactor.errors.request"));
+    };
+
+    /**
      * Validate the user's password against the backend and mark it as confirmed
      * in the session. Uses a plain `fetch` (not Inertia) because this is a
      * side-effect-only API call — we need to set `auth.password_confirmed_at`
      * in the session so that Fortify's `password.confirm` middleware passes on
      * the subsequent 2FA request, without triggering an Inertia page visit.
      *
-     * @returns `true` when the password was accepted, `false` on validation failure.
+     * NEVER THROWS, because every caller has a spinner running: a rejected fetch or a body that
+     * is not JSON is a failed confirmation like any other, recorded and answered `false`. Only a
+     * 422 is the password's fault and lands under its field; anything else is recorded as a
+     * failed request (see {@link recordRequestFailure}).
+     *
+     * @returns `true` when the password was accepted, `false` otherwise.
      */
     const confirmPassword = async (pw: string): Promise<boolean> => {
-        const response = await fetch("/confirm-password", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-                "X-CSRF-TOKEN": page.props.csrfToken as string
-            },
-            body: JSON.stringify({ password: pw })
-        });
-        if (!response.ok) {
-            const data = await response.json();
-            validationErrors.value = Object.fromEntries(
-                Object.entries(data.errors ?? {}).map(([key, msgs]) => [key, Array.isArray(msgs) ? msgs[0] : msgs])
-            );
+        let response: Response;
+        try {
+            response = await fetch("/confirm-password", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-CSRF-TOKEN": page.props.csrfToken as string
+                },
+                body: JSON.stringify({ password: pw })
+            });
+        } catch {
+            recordRequestFailure();
             return false;
         }
-        return true;
+        if (response.ok) return true;
+
+        if (response.status === 422) {
+            const data = (await response.json().catch(() => ({}))) as { errors?: Record<string, unknown> };
+            validationErrors.value = Object.fromEntries(
+                Object.entries(data.errors ?? {}).map(([key, msgs]) => [
+                    key,
+                    String(Array.isArray(msgs) ? msgs[0] : msgs)
+                ])
+            );
+            // A 422 that names no field still has to say something.
+            if (Object.keys(validationErrors.value).length > 0) return false;
+        }
+
+        recordRequestFailure();
+        return false;
     };
 
     /**
@@ -392,17 +422,15 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         processing.value = true;
         validationErrors.value = {};
 
-        if (requiresPasswordConfirmation.value) {
-            const confirmed = await confirmPassword(pw);
-            if (!confirmed) {
-                processing.value = false;
-                return;
-            }
-        }
+        // `finally`, so no way out of here leaves the button disabled.
+        try {
+            if (requiresPasswordConfirmation.value && !(await confirmPassword(pw))) return;
 
-        await fetchRecoveryCodes();
-        isRecoveryCodesVisible.value = recoveryCodesList.value.length > 0;
-        processing.value = false;
+            await fetchRecoveryCodes();
+            isRecoveryCodesVisible.value = recoveryCodesList.value.length > 0;
+        } finally {
+            processing.value = false;
+        }
     };
 
     /**
@@ -411,10 +439,14 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
      * Uses the same password-confirmation guard as other 2FA-sensitive actions.
      * The regenerate endpoint is called as JSON to avoid Fortify's default
      * redirect response, then recovery codes are fetched again for display.
+     *
+     * A fetch that rejects outright (no connection) is a failed request rather than an uncaught
+     * error, and `finally` puts the button back whichever way this ends.
      */
     const handleRegenerateRecoveryCodes = async (pw: string): Promise<void> => {
         processing.value = true;
         validationErrors.value = {};
+        /** The regenerate request itself — a function, because a 423 sends it a second time. */
         const postRegenerate = async (): Promise<Response> =>
             fetch("/user/two-factor-recovery-codes", {
                 method: "POST",
@@ -426,27 +458,27 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
                 body: JSON.stringify({})
             });
 
-        let response = await postRegenerate();
+        try {
+            let response = await postRegenerate();
 
-        // Only ask for password again when the session confirmation has expired.
-        if (response.status === 423 && requiresPasswordConfirmation.value) {
-            const confirmed = await confirmPassword(pw);
-            if (!confirmed) {
-                processing.value = false;
+            // Only ask for password again when the session confirmation has expired.
+            if (response.status === 423 && requiresPasswordConfirmation.value) {
+                if (!(await confirmPassword(pw))) return;
+                response = await postRegenerate();
+            }
+
+            if (!response.ok) {
+                errors.value.push(translate("dashboard.twoFactor.errors.recoveryCodesRegenerate"));
                 return;
             }
-            response = await postRegenerate();
-        }
 
-        if (!response.ok) {
-            errors.value.push(translate("dashboard.twoFactor.errors.recoveryCodesRegenerate"));
+            await fetchRecoveryCodes();
+            isRecoveryCodesVisible.value = recoveryCodesList.value.length > 0;
+        } catch {
+            recordRequestFailure();
+        } finally {
             processing.value = false;
-            return;
         }
-
-        await fetchRecoveryCodes();
-        isRecoveryCodesVisible.value = recoveryCodesList.value.length > 0;
-        processing.value = false;
     };
 
     return {

@@ -236,7 +236,8 @@
                 "qrCode": "QR-Code konnte nicht geladen werden.",
                 "setupKey": "Setup-Code konnte nicht geladen werden.",
                 "recoveryCodesLoad": "Wiederherstellungscodes konnten nicht geladen werden.",
-                "recoveryCodesRegenerate": "Wiederherstellungscodes konnten nicht neu erzeugt werden."
+                "recoveryCodesRegenerate": "Wiederherstellungscodes konnten nicht neu erzeugt werden.",
+                "request": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuch es noch einmal."
             }
         },
         "shares": {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import { resetToastsForTests, useToast } from "Composables/useToast";
 import { useTwoFactorAuth } from "Composables/useTwoFactorAuth";
 import { resetInertia, setPage } from "Testing/inertia";
 import { mountApp, translate } from "Testing/mount";
@@ -40,6 +41,7 @@ const section = (props: Record<string, unknown> = {}) => {
 describe("TwoFactor", () => {
     beforeEach(() => {
         resetInertia();
+        resetToastsForTests();
         useTwoFactorAuth().clearTwoFactorAuthData();
         /*
          * TwoFactorModal fetches the QR code and the setup key on mount. Left alone that is a
@@ -119,6 +121,32 @@ describe("TwoFactor", () => {
         expect(twoFactor.qrCodeSvg.value).toBeNull();
         expect(twoFactor.manualSetupKey.value).toBeNull();
         expect(wrapper.findComponent({ name: "TwoFactorModal" }).exists()).toBe(false);
+    });
+
+    it("raises each failure no field owns as an error toast, once", async () => {
+        // A QR code that did not load leaves the modal spinning; this toast is the only thing
+        // that says why. Each entry is raised once however often the watcher re-runs, and a
+        // reset followed by a new failure raises the new one.
+        section();
+        const { errors } = useTwoFactorAuth();
+        const { activeToasts } = useToast();
+
+        errors.value.push(translate("dashboard.twoFactor.errors.qrCode"));
+        await nextTick();
+        errors.value.push(translate("dashboard.twoFactor.errors.setupKey"));
+        await nextTick();
+        expect(activeToasts.value.map(toast => [toast.message, toast.type])).toEqual([
+            [translate("dashboard.twoFactor.errors.qrCode"), "error"],
+            [translate("dashboard.twoFactor.errors.setupKey"), "error"]
+        ]);
+
+        errors.value = [translate("dashboard.twoFactor.errors.request")];
+        await nextTick();
+        expect(activeToasts.value.map(toast => toast.message)).toEqual([
+            translate("dashboard.twoFactor.errors.qrCode"),
+            translate("dashboard.twoFactor.errors.setupKey"),
+            translate("dashboard.twoFactor.errors.request")
+        ]);
     });
 
     it("anchors the section so the dashboard's jump-nav can reach it", () => {

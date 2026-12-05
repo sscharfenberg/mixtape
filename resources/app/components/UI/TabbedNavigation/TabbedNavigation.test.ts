@@ -150,6 +150,33 @@ describe("TabbedNavigation", () => {
         expect(stops).toStrictEqual(["-1", "0", "-1"]);
     });
 
+    it("shows a tab's count in the reader's locale, and speaks it as part of the tab's name", () => {
+        /*
+         * Callers pass the noun alone ("Songs") as the label, so the count span is the only place
+         * the number exists: hidden from assistive tech, a screen-reader user would never hear it.
+         * Grouped like the stats tiles, or "9949" sits under a tile reading "9.949".
+         */
+        const counted = [
+            { id: "albums", label: "Alben", count: 412 },
+            { id: "songs", label: "Songs", count: 9949 },
+            { id: "artists", label: "Künstler", count: null }
+        ];
+        const german = strip({ tabs: counted });
+        const songs = german.findAll('[role="tab"]')[1];
+
+        expect(songs.text()).toBe("Songs9.949");
+        expect(songs.find(".tabbed-navigation__count").attributes("aria-hidden")).toBeUndefined();
+        // No count, no span — not a stray "null" or an empty pill.
+        expect(german.findAll('[role="tab"]')[2].find(".tabbed-navigation__count").exists()).toBe(false);
+
+        german.unmount();
+        const english = mountApp(TabbedNavigation, {
+            props: { name: "genre", tabs: counted, label: "Genre content" },
+            locale: "en"
+        });
+        expect(english.findAll('[role="tab"]')[1].find(".tabbed-navigation__count").text()).toBe("9,949");
+    });
+
     it("names the tablist, and does not leave it unnamed when the caller forgets", () => {
         expect(strip().find('[role="tablist"]').attributes("aria-label")).toBe("Genre-Inhalte");
         expect(strip({ label: undefined }).find('[role="tablist"]').attributes("aria-label")).toBeTruthy();
