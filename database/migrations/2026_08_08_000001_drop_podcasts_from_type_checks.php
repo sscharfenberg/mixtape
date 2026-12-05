@@ -37,6 +37,10 @@ return new class extends Migration
         $this->recheck('collections', ['album', 'audiobook']);
     }
 
+    /**
+     * Readmit the podcast types to the CHECK constraints — Postgres only, for the reason up()
+     * gives: sqlite's check lives inside the table definition.
+     */
     public function down(): void
     {
         if (DB::getDriverName() !== 'pgsql') {

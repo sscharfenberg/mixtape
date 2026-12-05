@@ -88,6 +88,10 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Drop the table; the tracks that point at a collection are a later migration and roll back
+     * first.
+     */
     public function down(): void
     {
         Schema::dropIfExists('collections');

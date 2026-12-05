@@ -30,6 +30,10 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Restore the path-only unique — which fails if a song and a chapter now share a path, the case
+     * up() exists for.
+     */
     public function down(): void
     {
         Schema::table('tracks', function (Blueprint $table) {

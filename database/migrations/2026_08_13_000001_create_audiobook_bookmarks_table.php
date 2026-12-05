@@ -58,6 +58,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop every reader's place in every book. */
     public function down(): void
     {
         Schema::dropIfExists('audiobook_bookmarks');

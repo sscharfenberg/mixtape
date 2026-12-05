@@ -30,6 +30,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the saved player states; each reader's queue starts empty on their next visit. */
     public function down(): void
     {
         Schema::dropIfExists('player_states');

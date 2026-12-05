@@ -19,6 +19,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the column; every account then reads in the app's default locale. */
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {

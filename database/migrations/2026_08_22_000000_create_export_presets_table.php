@@ -96,6 +96,7 @@ return new class extends Migration
         }
     }
 
+    /** Drop every saved export preset. */
     public function down(): void
     {
         Schema::dropIfExists('export_presets');

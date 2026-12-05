@@ -86,6 +86,7 @@ return new class extends Migration
         }
     }
 
+    /** Drop the table, and with it every link anybody has sent: each one stops working. */
     public function down(): void
     {
         Schema::dropIfExists('shares');

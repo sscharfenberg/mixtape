@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /** Add the file's own year, nullable and without a default, so it costs no table rewrite. */
     public function up(): void
     {
         Schema::table('tracks', function (Blueprint $table) {
@@ -38,6 +39,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the file's year; the record's year on `collections` is untouched. */
     public function down(): void
     {
         Schema::table('tracks', function (Blueprint $table) {

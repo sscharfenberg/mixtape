@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /** Replace the never-written flag with the image's path, which the next scan fills in. */
     public function up(): void
     {
         Schema::table('collections', function (Blueprint $table) {
@@ -48,6 +49,10 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Back to the flag, every collection reading as coverless — a path cannot be folded into a
+     * yes/no.
+     */
     public function down(): void
     {
         Schema::table('collections', function (Blueprint $table) {

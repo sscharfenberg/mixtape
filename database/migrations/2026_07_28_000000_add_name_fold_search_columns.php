@@ -24,6 +24,10 @@ return new class extends Migration
      */
     private const TABLES = ['tracks', 'collections', 'artists', 'authors', 'narrators', 'genres'];
 
+    /**
+     * Add each table's folded name, backfill it, and on Postgres index it by trigram — the column
+     * accent-insensitive search matches.
+     */
     public function up(): void
     {
         foreach (self::TABLES as $table) {
@@ -53,6 +57,10 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Drop the folded columns, their trigram indexes going with them; pg_trgm stays, since other
+     * objects may use it.
+     */
     public function down(): void
     {
         // Dropping the column takes its trigram index with it. `pg_trgm` itself

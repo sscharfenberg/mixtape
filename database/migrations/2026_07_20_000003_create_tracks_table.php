@@ -99,6 +99,9 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Drop the table; everything that points at a track is a later migration and rolls back first.
+     */
     public function down(): void
     {
         Schema::dropIfExists('tracks');

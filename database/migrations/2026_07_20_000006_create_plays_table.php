@@ -38,6 +38,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the listening history, which every play count and the /history page are read from. */
     public function down(): void
     {
         Schema::dropIfExists('plays');

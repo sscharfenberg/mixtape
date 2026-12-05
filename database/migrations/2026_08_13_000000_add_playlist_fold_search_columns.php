@@ -55,6 +55,7 @@ return new class extends Migration
         }
     }
 
+    /** Drop both folded columns; playlist search then has nothing to match against. */
     public function down(): void
     {
         // Dropping the columns takes their trigram indexes with them. `pg_trgm` stays

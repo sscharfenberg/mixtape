@@ -54,6 +54,10 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Drop the four name tables — after the tracks migration's own rollback, so nothing points at
+     * them any more.
+     */
     public function down(): void
     {
         // Reverse of the create order; nothing references these yet at down()-time

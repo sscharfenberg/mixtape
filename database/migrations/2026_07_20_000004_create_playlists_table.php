@@ -34,6 +34,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the table; its entries are the next migration and roll back first. */
     public function down(): void
     {
         Schema::dropIfExists('playlists');

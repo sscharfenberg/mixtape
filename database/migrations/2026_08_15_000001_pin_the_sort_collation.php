@@ -55,6 +55,10 @@ return new class extends Migration
     /** The collation production already sorts in. */
     private const COLLATION = 'en_GB.utf8';
 
+    /**
+     * Restate each sorted column with the pinned collation, once the locale is known to exist
+     * (Postgres only).
+     */
     public function up(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {

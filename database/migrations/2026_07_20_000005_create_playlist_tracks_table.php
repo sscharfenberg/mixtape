@@ -35,6 +35,7 @@ return new class extends Migration
         });
     }
 
+    /** Drop the entries; the playlists and tracks they joined stay. */
     public function down(): void
     {
         Schema::dropIfExists('playlist_tracks');
