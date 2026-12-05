@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Player;
 
+use App\Enums\TrackType;
 use App\Models\Track;
 use App\Models\User;
+use App\Services\Ratings\Ratings;
 
 /**
  * Everything the Now Playing page shows that the play queue does not carry.
@@ -20,7 +22,8 @@ use App\Models\User;
  *   - the three URLs that make artist, album and genre LINKS — the queue holds those names as
  *     plain strings, and the server is what owns which pages exist;
  *   - the YEAR;
- *   - the PLAY COUNTS, which are not a property of the track at all but of the listening.
+ *   - the PLAY COUNTS, which are not a property of the track at all but of the listening;
+ *   - the STAR RATING, the reader's own and everybody's average — again a fact about people.
  *
  * So the page asks for exactly the tracks it is drawing — the loaded one and its two neighbours —
  * and re-asks when they change.
@@ -50,6 +53,7 @@ final class NowPlayingFacts
      * that, because "mine" and "everybody else's" are counted over the `plays` table against a
      * content hash rather than a track id (PlayCounts explains why a re-rip keeps its history).
      * Three tracks is a fixed, small bound on that, which is what {@see MAX_TRACKS} is protecting.
+     * The star ratings, by contrast, key on the track id and come in two queries for all three.
      *
      * @param  list<string>  $trackIds
      * @return array<string, array<string, mixed>>
@@ -60,10 +64,19 @@ final class NowPlayingFacts
             return [];
         }
 
-        return Track::query()
+        $tracks = Track::query()
             ->whereIn('id', $trackIds)
             ->with(['genre:id,name', 'collection:id,year'])
-            ->get(['id', 'content_hash', 'genre_id', 'artist_id', 'collection_id'])
+            ->get(['id', 'type', 'content_hash', 'genre_id', 'artist_id', 'collection_id']);
+
+        // Songs only: a chapter is a slice of a book, and the book is what carries the stars
+        // (App\Enums\RatingSubject). One batched read for all of them.
+        $ratings = Ratings::forTracks(
+            $tracks->filter(fn (Track $track): bool => $track->type === TrackType::Music)->pluck('id')->values()->all(),
+            $user,
+        );
+
+        return $tracks
             ->mapWithKeys(fn (Track $track): array => [
                 $track->id => [
                     'genre' => $track->genre?->name,
@@ -86,6 +99,8 @@ final class NowPlayingFacts
                     // Raw counts, as everywhere else: a zero is something the page decides to
                     // leave unsaid rather than a "0" the server insists on.
                     'plays' => PlayCounts::forTrack($track, $user),
+                    // Null for a chapter, which the page reads as "no stars to show here".
+                    'rating' => $ratings[$track->id] ?? null,
                 ],
             ])
             ->all();

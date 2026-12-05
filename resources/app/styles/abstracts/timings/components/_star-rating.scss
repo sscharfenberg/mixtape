@@ -1,0 +1,11 @@
+/******************************************************************************
+ * contextual timing token — component:StarRating
+ * @type {Sass}
+ * How fast a star lights up under the pointer. `fast`, like every pointer affordance here: the
+ * preview has to follow the pointer along the row or it reads as lag.
+ * Consumed as ti.$c-star-rating via `@use "Abstracts/timings" as ti;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-timing-tokens" as ti;
+
+$star-rating: map.get(ti.$timings, "fast") !default;

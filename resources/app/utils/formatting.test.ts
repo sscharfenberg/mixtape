@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DurationUnit } from "Utils/formatting";
 import {
+    formatAverageRating,
     formatClock,
     formatDateTime,
     formatDay,
@@ -305,6 +306,22 @@ describe("formatPosition", () => {
     it("returns null without an index, so the cell drops instead of reading 0", () => {
         expect(formatPosition(null, 8)).toBeNull();
         expect(formatPosition(null, null)).toBeNull();
+    });
+});
+
+describe("formatAverageRating", () => {
+    it("writes one decimal place in the reader's locale", () => {
+        expect(formatAverageRating(10 / 3, "de")).toBe("3,3");
+        expect(formatAverageRating(10 / 3, "en")).toBe("3.3");
+    });
+
+    it("pads a whole average, so it does not read as a count", () => {
+        expect(formatAverageRating(4, "de")).toBe("4,0");
+        expect(formatAverageRating(5, "en")).toBe("5.0");
+    });
+
+    it("rounds rather than truncates", () => {
+        expect(formatAverageRating(4.66, "en")).toBe("4.7");
     });
 });
 

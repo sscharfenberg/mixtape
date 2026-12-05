@@ -61,7 +61,16 @@ const page = (
     overrides: Partial<SongDetail> = {},
     locale: "de" | "en" = "de",
     plays: { own: number; others: number } = { own: 0, others: 0 }
-) => mountApp(SongPage, { props: { song: song(overrides), plays, addablePlaylists: [] }, locale });
+) =>
+    mountApp(SongPage, {
+        props: {
+            song: song(overrides),
+            plays,
+            rating: { mine: null, average: null, count: 0 },
+            addablePlaylists: []
+        },
+        locale
+    });
 
 /** The rendered value sitting next to `label`, or undefined when the row is absent. */
 const factValue = (wrapper: ReturnType<typeof page>, label: string): string | undefined =>
@@ -216,7 +225,9 @@ describe("SongPage", () => {
          * hero index against a card index and pass whatever the card's own order was.
          */
         const albumCard = (wrapper: ReturnType<typeof page>) =>
-            wrapper.findAll(".card").find(card => card.find(".card__title").text() === translate("music.song.groups.album"))!;
+            wrapper
+                .findAll(".card")
+                .find(card => card.find(".card__title").text() === translate("music.song.groups.album"))!;
 
         /** The card's fact labels, in the order they are read. */
         const cardLabels = (wrapper: ReturnType<typeof page>): string[] =>

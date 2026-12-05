@@ -11,6 +11,7 @@ use App\Models\Genre;
 use App\Models\Narrator;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
+use App\Models\Rating;
 use App\Models\Track;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Media\CoverService;
@@ -675,10 +676,15 @@ final class LibraryScanService
     }
 
     /**
-     * Before hard-deleting an orphaned track, repoint its playlist entries and
-     * plays to a surviving clone (another row with the same audio) so a curated
-     * playlist survives culling one of two identical files. With no clone, the FK
-     * `cascade` drops them when the row is deleted (data-model.md → "Foreign keys").
+     * Before hard-deleting an orphaned track, repoint its playlist entries, plays and
+     * star ratings to a surviving clone (another row with the same audio) so a curated
+     * playlist — or a listener's verdict — survives culling one of two identical files.
+     * With no clone, the FK `cascade` drops them when the row is deleted (data-model.md
+     * → "Foreign keys").
+     *
+     * Ratings are one row per listener per track (a unique index), so a listener who
+     * already rated the survivor keeps the stars they gave THAT row and the orphan's are
+     * dropped: the survivor is the copy they will meet from now on.
      */
     private function relinkThenDelete(Track $row): void
     {
@@ -690,6 +696,11 @@ final class LibraryScanService
         if ($survivor !== null) {
             PlaylistTrack::query()->where('track_id', $row->getKey())->update(['track_id' => $survivor->getKey()]);
             Play::query()->where('track_id', $row->getKey())->update(['track_id' => $survivor->getKey()]);
+            Rating::query()
+                ->where('track_id', $row->getKey())
+                ->whereIn('user_id', Rating::query()->where('track_id', $survivor->getKey())->select('user_id'))
+                ->delete();
+            Rating::query()->where('track_id', $row->getKey())->update(['track_id' => $survivor->getKey()]);
         }
 
         // The row is going, so its cached cover is dead weight — nothing will ever ask

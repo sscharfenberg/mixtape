@@ -10,6 +10,7 @@ use App\Models\Collection;
 use App\Models\Genre;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
+use App\Models\Rating;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\Library\Contracts\TagReader;
@@ -376,6 +377,33 @@ class LibraryScanServiceTest extends TestCase
         $this->assertSame($survivor->id, PlaylistTrack::first()->track_id);
         $this->assertSame(1, Play::count());
         $this->assertSame($survivor->id, Play::first()->track_id);
+    }
+
+    public function test_orphan_hands_its_ratings_to_a_surviving_clone_unless_the_listener_rated_that_too(): void
+    {
+        $doomed = $this->media('a/01.mp3', ['hash' => 'dup', 'title' => 'Song', 'artist' => 'A', 'album' => 'Album']);
+        $this->media('b/01.mp3', ['hash' => 'dup', 'title' => 'Song', 'artist' => 'A', 'album' => 'Best Of']);
+        $this->scan();
+
+        $doomedRow = Track::where('path', 'a/01.mp3')->firstOrFail();
+        $survivor = Track::where('path', 'b/01.mp3')->firstOrFail();
+
+        // One listener rated only the doomed copy; another rated both, differently.
+        $onlyDoomed = User::factory()->create();
+        $both = User::factory()->create();
+        Rating::create(['user_id' => $onlyDoomed->id, 'track_id' => $doomedRow->id, 'stars' => 4]);
+        Rating::create(['user_id' => $both->id, 'track_id' => $doomedRow->id, 'stars' => 1]);
+        Rating::create(['user_id' => $both->id, 'track_id' => $survivor->id, 'stars' => 5]);
+
+        unlink($doomed);
+        $this->scanner->scan([TrackType::Music]);
+
+        $this->assertNull(Track::find($doomedRow->id));
+        // The verdict moved with the audio, and the unique index held: the stars a listener gave
+        // the surviving copy are the ones they keep.
+        $this->assertSame(2, Rating::count());
+        $this->assertSame(4, Rating::where('user_id', $onlyDoomed->id)->where('track_id', $survivor->id)->value('stars'));
+        $this->assertSame(5, Rating::where('user_id', $both->id)->where('track_id', $survivor->id)->value('stars'));
     }
 
     public function test_unreadable_file_is_skipped_and_does_not_abort_the_scan(): void

@@ -56,6 +56,7 @@ const page = (albumOverrides: Record<string, unknown> = {}, rows = [row()]) =>
         props: {
             album: album(albumOverrides),
             plays: { own: 0, others: 0 },
+            rating: { mine: null, average: null, count: 0 },
             // Not what these tests are about; the hero's add-to-playlist area draws nothing
             // for a reader with no offer, which keeps it out of the assertions below.
             addablePlaylists: [],

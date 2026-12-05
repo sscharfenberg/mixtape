@@ -33,6 +33,7 @@ import { useI18n } from "vue-i18n";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
 import DownloadButton from "Components/Music/DownloadButton.vue";
 import PlayCountFacts from "Components/Music/PlayCountFacts.vue";
+import RatingFacts from "Components/Music/RatingFacts.vue";
 import ShareButton from "Components/Music/ShareButton.vue";
 import SubjectActions from "Components/Music/SubjectActions.vue";
 import AddToPlaylist from "Components/Playlists/AddToPlaylist.vue";
@@ -45,6 +46,7 @@ import HeroSection from "Components/UI/HeroSection.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import type { SongDetail } from "Types/music";
+import type { RatingSummary } from "Types/ratings";
 import { formatClock, formatDateTime, formatDecimals, formatFileSize, formatPosition } from "Utils/formatting";
 
 const props = defineProps<{
@@ -57,6 +59,11 @@ const props = defineProps<{
      * page leaves unsaid, which is a decision about display and so belongs here.
      */
     plays: { own: number; others: number };
+    /**
+     * The reader's own stars and everybody's average with its count (App\Services\Ratings\Ratings),
+     * raw. RatingFacts draws them and writes a change through its own JSON route.
+     */
+    rating: RatingSummary;
     /**
      * The ids of the reader's playlists that do NOT already hold this song — what the hero's
      * "add to playlist" block may offer. Ids only: the names and the reader's own ordering
@@ -353,6 +360,8 @@ const songFacts = computed<Fact[]>(() => {
                          the zero rule, the tooltips and the live refresh all live in
                          PlayCountFacts, shared with the artist / genre / album heroes. -->
                     <play-count-facts :plays="plays" subject="song" />
+                    <!-- After the listening, because stars are what a listener makes of it. -->
+                    <rating-facts subject="song" :subject-id="song.id" :name="song.name" :rating="rating" />
                 </template>
                 <!-- Under the facts, because everything here acts on the thing those facts
                      have just identified. TWO ROWS, split by how likely a reader is to press

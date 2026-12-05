@@ -415,7 +415,12 @@ export const SPEC_USERS = {
      * session nobody else writes, for the flash its withdraw lands, and invites that are its own,
      * so nothing another spec does can move the rows it counts.
      */
-    invites: "spec-invites"
+    invites: "spec-invites",
+    /*
+     * Ratings are user-scoped rows, and a reader's own stars are exactly what its spec asserts —
+     * on an account shared with another worker, that worker's press would be the "mine" read back.
+     */
+    ratings: "spec-ratings"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */

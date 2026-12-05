@@ -34,6 +34,18 @@ export const formatDecimals = (
 const SIZE_DECIMALS = 2;
 
 /**
+ * An average star rating, to ONE decimal place in the reader's locale — "4,3" / "4.3".
+ *
+ * Always one place, padded: "4,0" beside "3,7" reads as the same kind of number, where a bare "4"
+ * looks like a count of something. Server-side the average is sent raw (Ratings::summary), so the
+ * rounding happens here and only here — the hero tile and Now Playing cannot disagree.
+ *
+ * @param average the mean of everybody's stars, unrounded (1–5)
+ * @param locale  BCP-47 locale tag (the app's active locale)
+ */
+export const formatAverageRating = (average: number, locale: string): string => formatDecimals(average, locale, 1, 1);
+
+/**
  * Humanise a byte count to a locale-formatted size string: GB at or above 1 GiB,
  * otherwise MB — both binary (1024-based) units, always to two decimals.
  *

@@ -1,0 +1,18 @@
+/******************************************************************************
+ * contextual size tokens — component:StarRating
+ * @type {Sass}
+ * Each star is a button, padded so the target is bigger than the glyph — five 1rem glyphs side
+ * by side are five small targets on a phone, and a miss rates the neighbour. The gap is zero on
+ * purpose: the padding already separates the glyphs, and a gap between targets is a dead strip
+ * where a press does nothing.
+ * Consumed as s.$c-star-rating via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$star-rating: (
+    "control-padding": 0.2rem,
+    "control-radius": map.get(s.$radius, "base"),
+    // between the last star and the clear button, which is a different act
+    "clear-gap": 0.5ch
+);

@@ -232,6 +232,8 @@ class E2ESeeder extends Seeder
      * - it leaves a QUEUE — most of them, including `spec-search` (its spec proves that typing in
      *   the search overlay does not drive the player, so it needs something playing);
      * - it leaves PLAYLISTS — `spec-playlist-detail`, `spec-add-to-playlist`;
+     * - it leaves RATINGS — `spec-ratings`, whose stars are part of every reader's average, so
+     *   the spec rates rows nothing else reads and asserts only the stars that are its own;
      * - it needs a session nobody else writes — `spec-playlists`, `spec-presets`.
      *
      * `spec-selection` is on the list twice over: its spec plays what it ticks and adds what it
@@ -252,7 +254,7 @@ class E2ESeeder extends Seeder
      */
     private function seedSpecUsers(): void
     {
-        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout'];
+        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout', 'spec-ratings'];
 
         // ADMINS are listed apart, because the role is the thing their spec tests: invites.spec
         // mints from the dashboard, which a listener may not. Every other account stays a

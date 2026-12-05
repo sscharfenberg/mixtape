@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RatingSubject;
 use App\Http\Controllers\Audiobooks\AudiobookController;
 use App\Http\Controllers\Audiobooks\AudiobookCoverController;
 use App\Http\Controllers\Audiobooks\AudiobookDownloadController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\Playlists\PlaylistTrackDeleteController;
 use App\Http\Controllers\Playlists\PlaylistTrackOrderController;
 use App\Http\Controllers\Playlists\PlaylistTracksController;
 use App\Http\Controllers\PlaylistsController;
+use App\Http\Controllers\Ratings\RatingController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Shares\ShareController;
 use App\Http\Controllers\Shares\ShareCoverController;
@@ -514,6 +516,28 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
             ->whereUuid('invite')
             ->middleware('throttle:30,1,invite-revoke')
             ->name('invites.destroy');
+
+        // Give a song, an album or an audiobook stars, or take them back. JSON both ways: a
+        // press changes three numbers on a page, and an Inertia visit would re-render the whole
+        // detail page to deliver them (RatingController). `{subject}` is narrowed to the kinds
+        // App\Enums\RatingSubject knows, so a genre or a chapter is a 404 at the router, and the
+        // request classes check that the id names a row of that kind.
+        //
+        // A PUT because the same stars twice leave the same row, and a DELETE because clearing is
+        // removing the row. The client writes only the value the stars come to rest on, so 60 a
+        // minute is far above a reader rating as they listen. Each verb its own bucket, per the
+        // note at the top of this file.
+        Route::put('/ratings/{subject}/{id}', [RatingController::class, 'update'])
+            ->whereIn('subject', array_column(RatingSubject::cases(), 'value'))
+            ->whereUuid('id')
+            ->middleware('throttle:60,1,rating-update')
+            ->name('ratings.update');
+
+        Route::delete('/ratings/{subject}/{id}', [RatingController::class, 'destroy'])
+            ->whereIn('subject', array_column(RatingSubject::cases(), 'value'))
+            ->whereUuid('id')
+            ->middleware('throttle:60,1,rating-clear')
+            ->name('ratings.destroy');
 
         // The play queue, synced up from the browser. A PUT rather than a POST because it
         // REPLACES one row that is read and written wholesale — the same request twice

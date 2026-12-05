@@ -14,8 +14,8 @@
  * ```
  *
  * The exports below mirror everything the app actually imports from the real
- * package — Link, Head, usePage, router, Form and setLayoutProps (verified by
- * grepping resources/app). Anything else a component reaches for will fail loudly as an
+ * package — Link, Head, usePage, router, Form, useRemember, useHttp and setLayoutProps
+ * (verified by grepping resources/app). Anything else a component reaches for will fail loudly as an
  * undefined import rather than silently rendering nothing, which is the intent:
  * a new Inertia dependency should force a decision here.
  *****************************************************************************/
@@ -87,8 +87,57 @@ export const resetInertia = (): void => {
     page.url = "/";
     page.component = "";
     routerCalls.length = 0;
+    httpCalls.length = 0;
     listeners.clear();
     remembered.clear();
+};
+
+/** One request a `useHttp` form sent, held open until a test settles it. */
+export type HttpCall = {
+    /** The verb, lower-case — "put", "delete", … */
+    method: string;
+    /** Where it was sent. */
+    url: string;
+    /** The form's data at the moment it was sent — what the real one would have serialised. */
+    data: Record<string, unknown>;
+    /**
+     * Answer it, as a 2xx with this JSON would. Pass `undefined` to play a 422: the real `useHttp`
+     * fills the form's errors and RESOLVES with nothing rather than throwing.
+     */
+    resolve: (answer: unknown) => void;
+    /** Fail it — pass `{ response: { status } }` to play an HttpResponseError. */
+    reject: (error: unknown) => void;
+};
+
+/** Every `useHttp` request since the last reset, oldest first. */
+export const httpCalls: HttpCall[] = [];
+
+/**
+ * `useHttp()` — a form object holding the data's fields, whose verbs record a request and return
+ * a promise that stays OPEN until the test settles it through {@link httpCalls}.
+ *
+ * Open by default, because the order answers arrive in is usually what a test is about (a slow
+ * answer to an old write must not paint over a newer one), and only the test knows that order.
+ * A component that merely mounts one, without its test caring, sends nothing and waits on nothing.
+ */
+export const useHttp = <T extends Record<string, unknown>>(data: T) => {
+    const form = reactive({ ...data, processing: false }) as T & { processing: boolean } & Record<string, unknown>;
+    /** A verb: record the request with the form's data as it stands, and hand back an open promise. */
+    const send =
+        (method: string) =>
+        (url: string): Promise<unknown> =>
+            new Promise((resolve, reject) => {
+                const snapshot = Object.fromEntries(Object.keys(data).map(key => [key, form[key]]));
+                httpCalls.push({ method, url, data: snapshot, resolve, reject });
+            });
+
+    return Object.assign(form, {
+        get: send("get"),
+        post: send("post"),
+        put: send("put"),
+        patch: send("patch"),
+        delete: send("delete")
+    });
 };
 
 /**
@@ -164,6 +213,12 @@ export const router = {
     delete: (url: string, options?: Record<string, unknown>) => record("delete", url, options),
     reload: (options?: Record<string, unknown>) => record("reload", undefined, options),
     prefetch: (url: string, options?: Record<string, unknown>) => record("prefetch", url, options),
+    /** Store `data` under `key` in the history entry — the same store {@link useRemember} reads. */
+    remember: (data: unknown, key: string): void => {
+        remembered.set(key, data);
+    },
+    /** What was remembered under `key`, or undefined — as the real one answers for a fresh entry. */
+    restore: (key: string): unknown => remembered.get(key),
     on: (event: RouterEvent, handler: (payload?: unknown) => void): (() => void) => {
         if (!listeners.has(event)) listeners.set(event, new Set());
         listeners.get(event)!.add(handler);

@@ -11,6 +11,7 @@ use App\Services\DataTableService;
 use App\Services\Media\CoverService;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -87,6 +88,9 @@ class AudiobookController extends Controller
             // album-grain call, which passes `musicOnly: false`, so it counts chapters:
             // PlayCounts has never been music-only and says so.
             'plays' => PlayCounts::forAlbum($audiobook, $request->user()),
+            // Stars for the BOOK, never for a chapter (App\Enums\RatingSubject says why).
+            // SongController's copy says why it is a closure.
+            'rating' => fn (): array => Ratings::forCollection($audiobook, $request->user()),
             'audiobook' => [
                 'id' => $audiobook->id,
                 'name' => $audiobook->name,

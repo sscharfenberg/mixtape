@@ -41,6 +41,7 @@ import Button from "Components/Form/Button.vue";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
 import DownloadButton from "Components/Music/DownloadButton.vue";
 import PlayCountFacts from "Components/Music/PlayCountFacts.vue";
+import RatingFacts from "Components/Music/RatingFacts.vue";
 import SelectionActions from "Components/Music/SelectionActions.vue";
 import ShareButton from "Components/Music/ShareButton.vue";
 import ActionPanel from "Components/UI/ActionPanel.vue";
@@ -54,6 +55,7 @@ import { useAudiobookBookmark } from "Composables/useAudiobookBookmark";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { useSubjectTracks } from "Composables/useSubjectTracks";
 import type { ColumnDef, TableResponse } from "Types/dataTable";
+import type { RatingSummary } from "Types/ratings";
 import { formatClock, formatDateTime, formatDecimals, formatFileSize, formatPosition } from "Utils/formatting";
 
 /** One book as AudiobookController shaped it — every value raw. */
@@ -109,6 +111,11 @@ const props = defineProps<{
     table: TableResponse<ChapterRow>;
     /** Listening events on this book: the reader's own, and everybody else's. */
     plays: { own: number; others: number };
+    /**
+     * The reader's own stars and everybody's average with its count (App\Services\Ratings\Ratings),
+     * raw. RatingFacts draws them and writes a change through its own JSON route.
+     */
+    rating: RatingSummary;
     /** Where this reader left off, or null for a book they have not started. */
     bookmark: AudiobookBookmark | null;
 }>();
@@ -263,6 +270,13 @@ const columns = computed<ColumnDef<ChapterRow>[]>(() => [
                     <!-- Last, and only when there is something to say: what has actually been
                          listened to comes after what the book IS. -->
                     <play-count-facts :plays="plays" subject="album" />
+                    <!-- Stars for the book as a whole; a chapter has none of its own. -->
+                    <rating-facts
+                        subject="audiobook"
+                        :subject-id="audiobook.id"
+                        :name="audiobook.name"
+                        :rating="rating"
+                    />
                 </template>
                 <!-- The tinted ActionPanel for what a reader came for, and under it the two
                      actions that take the book somewhere else: onto a disk, or to somebody

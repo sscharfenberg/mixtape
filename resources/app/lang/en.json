@@ -852,6 +852,17 @@
         },
         "cover": {
             "empty": "No cover available"
+        },
+        "rating": {
+            "mine": "Your rating",
+            "average": "Average rating",
+            "averageHint": "The average of every rating, yours included, and how many listeners it is over.",
+            "count": "{n} rating | {n} ratings",
+            "stars": "{n} star | {n} stars",
+            "clear": "Remove rating",
+            "clearNamed": "Remove your rating of “{name}”",
+            "failed": "The rating could not be saved.",
+            "tooMany": "Too many ratings in a short time. Try again in a moment."
         }
     },
     "player": {

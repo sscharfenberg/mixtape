@@ -481,6 +481,15 @@ instance, written for someone else's server.
   so the loose form reads 5,708 faults on a library with none), and **`--quiet` is not available to
   any command** — Symfony defines `-q|--quiet` globally and registering it again throws.
 
+- [`docs/ratings.md`](docs/ratings.md) — star ratings for a song, an album or an audiobook: one row
+  per listener per subject (two nullable FKs + a CHECK, the `shares` shape), the average over
+  EVERYBODY with its count beside it, and no zero (clearing is the DELETE). **`App\Services\Ratings\Ratings`
+  owns the three facts** (`mine`, `average`, `count`) for every page, Now Playing and the write's
+  answer. `useRating` debounces writes, drops stale answers, resets on a new SUBJECT only, and adopts a
+  changed summary for the same subject only while no write is pending. **Inertia v3 keeps an
+  unchanged TOP-LEVEL prop's identity** (`preserveEqualProps`), so a watcher on one never fires
+  for a mere re-send — but a prop NESTED in a larger one (Now Playing's `facts[id].rating`) is a
+  new object whenever its parent changes, so compare those by value.
 - [`docs/search.md`](docs/search.md) — search (designed **and built** 2026-08-13): one engine, a
   header overlay and a field on the Music page, and no per-widget boxes. The rule everything turns on
   is that **a row matches its OWN name** — measured: "black" is 77 songs by title against 1,238 once

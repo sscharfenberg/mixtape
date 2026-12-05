@@ -13,6 +13,7 @@ use App\Services\Music\DominantGenre;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
 use App\Services\Playlists\PlaylistAdditions;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -77,6 +78,10 @@ class AlbumController extends Controller
             // Its own prop rather than a member of `album`, so the player can refresh just
             // this figure when a track finishes without dragging the whole hero back with it.
             'plays' => PlayCounts::forAlbum($album, $request->user()),
+            // Stars for the RECORD, which are not the average of its songs' stars: a listener
+            // who loves one track of an album and skips the rest rates the two differently.
+            // SongController's copy says why it is a closure.
+            'rating' => fn (): array => Ratings::forCollection($album, $request->user()),
             'album' => [
                 'id' => $album->id,
                 'name' => $album->name,

@@ -36,6 +36,7 @@ import DataTable from "Components/DataTable/DataTable.vue";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
 import DownloadButton from "Components/Music/DownloadButton.vue";
 import PlayCountFacts from "Components/Music/PlayCountFacts.vue";
+import RatingFacts from "Components/Music/RatingFacts.vue";
 import SelectionActions from "Components/Music/SelectionActions.vue";
 import ShareButton from "Components/Music/ShareButton.vue";
 import SubjectActions from "Components/Music/SubjectActions.vue";
@@ -48,6 +49,7 @@ import HeroSection from "Components/UI/HeroSection.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import type { ColumnDef, TableResponse } from "Types/dataTable";
+import type { RatingSummary } from "Types/ratings";
 import { formatClock, formatDateTime, formatFileSize, formatPosition } from "Utils/formatting";
 
 /** One album as AlbumController shaped it — every value raw. */
@@ -131,6 +133,11 @@ const props = defineProps<{
      * place when a track finishes. Raw counts — a zero is something the tiles leave unsaid.
      */
     plays: { own: number; others: number };
+    /**
+     * The reader's own stars and everybody's average with its count (App\Services\Ratings\Ratings),
+     * raw. RatingFacts draws them and writes a change through its own JSON route.
+     */
+    rating: RatingSummary;
     /**
      * The ids of the reader's playlists that do NOT already hold every one of this record's
      * tracks — what the hero's "add to playlist" block may offer. Ids only: the names and the
@@ -260,6 +267,8 @@ const columns = computed<ColumnDef<TrackRow>[]>(() => [
                     <!-- Last, and only when there is something to say: what has actually been
                          listened to comes after what the record IS. See PlayCountFacts. -->
                     <play-count-facts :plays="plays" subject="album" />
+                    <!-- The record's own stars — not an average of its songs' (AlbumController). -->
+                    <rating-facts subject="album" :subject-id="album.id" :name="album.name" :rating="rating" />
                 </template>
                 <!-- Two rows, as on the song page: the tinted ActionPanel for what a reader
                      came for — play it, queue it, file it in a playlist — and under it the two

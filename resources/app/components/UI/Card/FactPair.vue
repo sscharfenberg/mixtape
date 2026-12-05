@@ -36,8 +36,12 @@ import Icon from "Components/UI/Icon.vue";
 defineProps<{
     /** Already translated. Rendered in small caps as the quiet half of the tile. */
     label: string;
-    /** Display-ready text. A caller that might have nothing should not render the pair at all. */
-    value: string;
+    /**
+     * Display-ready text. A caller that might have nothing should not render the pair at all.
+     * Omitted only when the `#value` slot fills the tile instead — a control rather than a fact
+     * (the reader's own stars), which keeps the tile's frame and label and swaps what sits in it.
+     */
+    value?: string;
     /** Sprite symbol id for the kind of fact this is, shown before the label. */
     icon?: string;
     /** Render the value monospaced — for values read character by character (paths, hashes). */
@@ -84,7 +88,9 @@ const descriptionId = useId();
             prefetch
             >{{ value }}</Link
         >
-        <span v-else class="fact-pair__value" :class="{ 'fact-pair__value--mono': mono }">{{ value }}</span>
+        <span v-else class="fact-pair__value" :class="{ 'fact-pair__value--mono': mono }"
+            ><slot name="value">{{ value }}</slot></span
+        >
         <!-- Inside the <li>, not after it: the tile's host is a <ul>, where a stray <p>
              between items is invalid markup and a `role="list"` browsers may then drop. -->
         <span v-if="description" :id="descriptionId" class="sr-only">{{ description }}</span>

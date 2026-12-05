@@ -86,8 +86,10 @@ This is the one place the page takes a prop, and it earns it: the payload is one
 exists while somebody is actually looking at the page, and `SongController` already shapes every one of
 those facts.
 
-`App\Services\Player\NowPlayingFacts` returns, per track id: the genre, three URLs, the year and the play
-counts. Every one of them is missing from `QueueTrack` for the same reason, and **the links are the
+`App\Services\Player\NowPlayingFacts` returns, per track id: the genre, three URLs, the year, the play
+counts and the star rating (null for a chapter, whose book carries the stars — [`ratings.md`](ratings.md)).
+The hero draws the rating as the song page does, keyed by the track, so the next song never inherits a
+write still waiting for this one. Every one of them is missing from `QueueTrack` for the same reason, and **the links are the
 interesting case** — the queue holds artist and album as plain strings, and which pages exist is the
 server's to know. Absent ids and nulls read the same way: the line is dropped, and never a dead link.
 

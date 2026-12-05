@@ -10,6 +10,7 @@ use App\Services\Media\CoverService;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
 use App\Services\Playlists\PlaylistAdditions;
+use App\Services\Ratings\Ratings;
 use Illuminate\Database\Eloquent\Builder;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,6 +90,11 @@ class SongController extends Controller
             // PlayCounts). Both are plain integers; the page decides that a zero is
             // something to leave unsaid rather than a "0" to show.
             'plays' => PlayCounts::forTrack($song, $request->user()),
+            // The reader's own stars and everybody's average with its count (Ratings). A closure,
+            // so the partial reloads this page makes for `plays` and `queueTracks` skip its two
+            // queries; the hero's star control writes through its own JSON route and redraws
+            // from that answer, never from a reload of this prop.
+            'rating' => fn (): array => Ratings::forTrack($song, $request->user()),
             'song' => [
                 'id' => $song->id,
                 'name' => $song->name,

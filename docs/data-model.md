@@ -73,7 +73,8 @@ A scan needs exactly one column the naive schema would not have — `content_has
 5. **Gone files → hard delete, relink first:** unclaimed rows still absent from disk are gone, so the
    row is deleted outright (no soft-delete flag). Before deleting, the scan runs
    *relink-then-cascade* — if a surviving **clone** shares the row's `content_hash`, its
-   `playlist_tracks` and `plays` are repointed to the clone; otherwise the FK cascade drops them.
+   `playlist_tracks`, `plays` and `ratings` are repointed to the clone (a listener who rated both
+   copies keeps the stars they gave the clone); otherwise the FK cascade drops them.
 6. **Prune orphan taxonomy** (below).
 
 Trace the two feared mutations: a **rename** misses the fast-path → hashes → matches → updates the
@@ -102,8 +103,8 @@ compilation are both legitimate library entries, each with its own album and tra
   into one row.
 - **Clones:** `WHERE content_hash = ? AND id <> ?` — cheap and indexed — lets a track page say *"also
   appears in 2 other places"*. The same lookup powers **self-healing playlists**: when a file is
-  deleted but a clone survives, the scan repoints that track's `playlist_tracks` and `plays` to the
-  surviving copy before removing the row. Automatic, no dead entries.
+  deleted but a clone survives, the scan repoints that track's `playlist_tracks`, `plays` and
+  `ratings` to the surviving copy before removing the row. Automatic, no dead entries.
 
 **A known limit, gracefully handled:** if two clones are moved *in the same scan*, two unclaimed rows
 share a hash and step 4 cannot tell which new file was which old row. It disambiguates on directory and
@@ -255,7 +256,8 @@ it — and it turns any *accidental* delete of a still-referenced taxonomy row i
 than a silent cascade or a stray null.
 
 `cascade` is reserved for true ownership: `users → playlists → playlist_tracks`, `users →
-player_states`, `tracks → plays`, and the four subject FKs on `shares`.
+player_states`, `tracks → plays`, the four subject FKs on `shares`, and both the listener and
+the two subject FKs on `ratings` ([`ratings.md`](ratings.md)).
 
 **Every name column is unique, on an ICU case-insensitive collation.** Postgres is case-sensitive by
 default, so without this a scanner creates `Rock` *and* `rock`, `Beatles` *and* `beatles`. The

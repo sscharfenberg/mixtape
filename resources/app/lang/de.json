@@ -852,6 +852,17 @@
         },
         "cover": {
             "empty": "Kein Cover vorhanden"
+        },
+        "rating": {
+            "mine": "Deine Bewertung",
+            "average": "Durchschnitt",
+            "averageHint": "Der Durchschnitt aller Bewertungen, deine eingeschlossen, und von wie vielen Hörern er stammt.",
+            "count": "{n} Bewertung | {n} Bewertungen",
+            "stars": "{n} Stern | {n} Sterne",
+            "clear": "Bewertung entfernen",
+            "clearNamed": "Bewertung von „{name}“ entfernen",
+            "failed": "Die Bewertung konnte nicht gespeichert werden.",
+            "tooMany": "Zu viele Bewertungen in kurzer Zeit. Versuch es gleich noch einmal."
         }
     },
     "player": {

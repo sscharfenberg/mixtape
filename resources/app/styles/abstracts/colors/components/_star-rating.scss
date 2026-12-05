@@ -1,0 +1,22 @@
+/******************************************************************************
+ * contextual color tokens — component:StarRating
+ * @type {Sass}
+ * The five-star control on a song, album or audiobook (and on Now Playing's current track).
+ *
+ * A given star takes the retro MAGENTA (`c6`), not the cyan every other control glows in, and
+ * not a gold: the control has to read as "your verdict" rather than "a button", and a lit row of
+ * the app's own neon accent does that without importing a colour the palette does not have. Both
+ * halves clear 3:1 against their background, the bar a non-text graphic is held to.
+ * An empty star is the facts tile's muted label grey, so an unrated subject reads as quiet rather
+ * than as five warnings. The clear button borrows the same grey and lights up on aim.
+ * Consumed as c.$c-star-rating via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-color-tokens" as c;
+
+$star-rating: (
+    "filled": light-dark(map.get(c.$retro, "c6", "light"), map.get(c.$retro, "c6", "dark")),
+    "empty": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    "clear": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    "clear-active": light-dark(map.get(c.$retro, "c3", "light"), map.get(c.$retro, "c3", "dark"))
+);

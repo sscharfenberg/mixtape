@@ -47,6 +47,7 @@ import { useI18n } from "vue-i18n";
 import Button from "Components/Form/Button.vue";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
 import PlayCountFacts from "Components/Music/PlayCountFacts.vue";
+import RatingFacts from "Components/Music/RatingFacts.vue";
 import NowPlayingSection from "Components/Player/NowPlayingSection.vue";
 import FactPair from "Components/UI/Card/FactPair.vue";
 import Container from "Components/UI/Container.vue";
@@ -55,14 +56,15 @@ import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { usePlayerAudio } from "Composables/usePlayerAudio";
 import { usePlayerQueue } from "Composables/usePlayerQueue";
+import type { RatingSummary } from "Types/ratings";
 import { formatClock } from "Utils/formatting";
 import PartyMode from "./PartyMode/PartyMode.vue";
 
 const props = defineProps<{
     /**
      * Everything the queue does not carry, keyed by track id, for the three tracks this page
-     * draws: the genre, the URLs that make artist / album / genre into links, the year and the
-     * play counts.
+     * draws: the genre, the URLs that make artist / album / genre into links, the year, the
+     * play counts and the star rating.
      *
      * An absent id and a null field read the same way — the line is simply dropped — because
      * "this rip carried no genre frame" and "the scanner has since removed this file" are not a
@@ -86,6 +88,8 @@ type TrackFacts = {
     year: number | null;
     /** The reader's own listens and everybody else's, raw. */
     plays: { own: number; others: number };
+    /** The reader's stars and everybody's average — null for a chapter, whose book carries them. */
+    rating: RatingSummary | null;
 };
 
 const { t } = useI18n();
@@ -248,6 +252,17 @@ watch(
                          component, the same zero rule and the same live refresh the four Music
                          detail pages use. -->
                     <play-count-facts v-if="playing" :plays="playing.plays" subject="song" />
+                    <!-- Rate what is playing without leaving it — the same tiles as the song's
+                         own page. Keyed by the track, so the next song never inherits a write
+                         still waiting for this one. -->
+                    <rating-facts
+                        v-if="current && playing?.rating"
+                        :key="current.id"
+                        subject="song"
+                        :subject-id="current.id"
+                        :name="current.name"
+                        :rating="playing.rating"
+                    />
                 </template>
                 <!-- Under the facts, because it acts on the thing they have just identified. The
                      song's own page is the one place every remaining fact about it lives — the

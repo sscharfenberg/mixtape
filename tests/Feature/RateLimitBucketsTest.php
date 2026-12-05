@@ -101,6 +101,8 @@ class RateLimitBucketsTest extends TestCase
             'playlists.tracks.store' => 'throttle:30,1,playlist-tracks',
             'playlists.update' => 'throttle:30,1,playlist-update',
             'queue.tracks' => 'throttle:20,1,queue-tracks',
+            'ratings.destroy' => 'throttle:60,1,rating-clear',
+            'ratings.update' => 'throttle:60,1,rating-update',
             'register.store' => 'throttle:30,1,register',
             'search' => 'throttle:60,1,search',
             'shares.cover' => 'throttle:60,1,share-cover',
