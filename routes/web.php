@@ -105,8 +105,9 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
 
         // The registration invites this account minted, and where an admin mints another
         // (docs/architecture.md → Access model). A dashboard subpage for the share list's reason;
-        // the dashboard draws its way in only for an account whose role may invite, and the page
-        // itself refuses anybody else (ShowInvitesRequest).
+        // the dashboard draws its way in for an account that can invite or still owns invites — a
+        // former admin withdrawing what they sent — and the page refuses anybody else
+        // (ShowInvitesRequest, User::mayOpenInvites).
         Route::get('/dashboard/invites', InvitesController::class)->name('dashboard.invites');
 
         /*

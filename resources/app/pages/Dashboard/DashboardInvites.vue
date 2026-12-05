@@ -7,9 +7,10 @@
  * A SIGNPOST, NOT A LIST, for the reason DashboardShares is one: a list of unknown length has no
  * business in the middle of a settings page.
  *
- * DRAWN ONLY FOR AN ACCOUNT WHOSE ROLE MAY INVITE (DashboardPage decides, off `auth.user.role`).
- * A listener has nothing to do on the page at the other end, and the server would refuse them
- * there anyway (ShowInvitesRequest).
+ * DRAWN FOR AN ACCOUNT THAT CAN INVITE, OR STILL OWNS INVITES (DashboardPage decides, off
+ * the `auth.user.canInvite` capability and the `hasInvites` prop — never off the role). The
+ * second half is a former admin with links still out, who withdraws them on that page. Anybody
+ * else has nothing to do there, and the server refuses them anyway (ShowInvitesRequest).
  *
  * The link does NOT warm on hover, unlike the shares one: the page at the other end holds the
  * mint form (in a dialog), and a prefetch that lands after the click re-creates the page and

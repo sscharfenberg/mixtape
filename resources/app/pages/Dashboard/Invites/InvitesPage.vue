@@ -2,8 +2,9 @@
 /******************************************************************************
  * InvitesPage
  * The registration invites this account minted, at /dashboard/invites (route
- * `dashboard.invites`, behind auth and the admin role, rendered by Dashboard\InvitesController)
- * — and where an admin mints the next one.
+ * `dashboard.invites`, rendered by Dashboard\InvitesController) — and where an admin mints the
+ * next one. Open to an account that can invite or still owns invites (User::mayOpenInvites): a
+ * former admin keeps it, without the mint button, to withdraw what they sent.
  *
  * SHAPED LIKE THE SHARE-LINKS PAGE ON PURPOSE: two lists under two headings, the outstanding
  * invites first and the lapsed ones below their own right-aligned heading. Both pages list a

@@ -21,6 +21,12 @@ const props = withDefaults(
          * mint returns the one copy of a link, and a dialog closed mid-request would create the
          * invite and drop its link on a component that no longer exists. Cancelling the request
          * instead would not help — the row may already be written by the time the abort lands.
+         *
+         * Escape needs two guards, because preventing `cancel` is not enough on its own: a
+         * browser with close watchers makes a second Escape's `cancel` non-cancelable unless the
+         * reader has clicked or typed in between, and closes the dialog regardless. So while
+         * locked the dialog is `closedby="none"` (no close request at all where that is
+         * supported), and a close the browser forces anyway is undone by re-opening it.
          */
         locked?: boolean;
     }>(),
@@ -61,7 +67,8 @@ const openModal = () => {
  * If motion isn't explicitly allowed (reduced, or the preference is
  * unknown/unsupported) or the content node is unavailable, the dialog closes
  * immediately. Otherwise, it applies the `is-closing` state and waits for the
- * content animation to finish before calling `close()`.
+ * content animation to finish before calling `close()`. Either way the parent
+ * hears of it from the native `close` event (onDialogClose), not from here.
  */
 const closeModal = () => {
     const modal = modalRef.value;
@@ -69,17 +76,33 @@ const closeModal = () => {
     if (!modal?.open || isClosing.value || props.locked) return;
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches || !content) {
         modal.close();
-        emit("close");
         return;
     }
     isClosing.value = true;
     const handleAnimationEnd = (event: AnimationEvent) => {
         if (event.target !== content) return;
-        isClosing.value = false;
-        modal.close();
-        emit("close");
+        if (modal.open) modal.close();
     };
     content.addEventListener("animationend", handleAnimationEnd, { once: true });
+};
+
+/**
+ * The dialog has closed — through the exit path above, or because the BROWSER closed it on its
+ * own (a second Escape during the fade, which a close watcher may refuse to let us cancel).
+ *
+ * The one place `close` is emitted, so a consumer hears about every way the dialog can go: a
+ * native close the component did not start would otherwise leave the parent believing it is still
+ * open, with nothing on screen to press. While locked the close is undone instead, by opening the
+ * dialog again.
+ */
+const onDialogClose = () => {
+    isClosing.value = false;
+    const modal = modalRef.value;
+    if (props.locked && modal) {
+        modal.showModal();
+        return;
+    }
+    emit("close");
 };
 
 /**
@@ -132,9 +155,10 @@ onMounted(() => {
             ref="modalRef"
             class="modal-dialog"
             :class="{ 'is-closing': isClosing }"
-            closedby="closerequest"
+            :closedby="locked ? 'none' : 'closerequest'"
             :aria-labelledby="titleId"
             @cancel="onDialogCancel"
+            @close="onDialogClose"
             @click="onDialogClick"
         >
             <div ref="contentRef" class="modal-dialog__content">

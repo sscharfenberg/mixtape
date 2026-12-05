@@ -123,6 +123,19 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * Whether this account may open its invites page: it can mint, or it still owns invites to
+     * withdraw (an admin made a listener again — ShowInvitesRequest says why that half exists).
+     *
+     * On the model because two places ask it and must agree: the request that guards the page,
+     * and the withdraw action deciding whether to send the reader back to that page or to the
+     * dashboard once their last invite is gone.
+     */
+    public function mayOpenInvites(): bool
+    {
+        return $this->canInvite() || $this->invites()->exists();
+    }
+
+    /**
      * The registration invites this account minted — what its dashboard lists.
      *
      * @return HasMany<Invite, $this>

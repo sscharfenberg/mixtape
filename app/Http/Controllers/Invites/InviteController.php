@@ -55,12 +55,18 @@ class InviteController extends Controller
      * Nothing else has to happen: redemption looks the code's hash up (ValidInvite,
      * CreateNewUser), so a deleted row is a link that bounces to the login page with the same
      * "invalid invite" a made-up code gets. Who may press it is the request's.
+     *
+     * Back to the invites page — unless that page is now closed to the reader: a former admin who
+     * has just withdrawn their last invite would be sent to a 403 that swallows the flash, so they
+     * land on the dashboard instead (User::mayOpenInvites is the page's own rule).
      */
     public function destroy(DestroyInviteRequest $request, Invite $invite): RedirectResponse
     {
         $invite->delete();
 
-        return back()->with([
+        $to = $request->user()->mayOpenInvites() ? back() : redirect()->route('dashboard');
+
+        return $to->with([
             'message' => __('flash.invite.revoked'),
             'type' => 'success',
         ]);

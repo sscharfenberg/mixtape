@@ -220,10 +220,15 @@ class InvitesTest extends TestCase
             );
 
         $this->actingAs($former)->postJson('/invites', ['note' => 'more'])->assertForbidden();
-        $this->actingAs($former)->delete("/invites/{$invite->id}")->assertRedirect();
+        // Their LAST invite gone, the page they pressed it on is closed to them — so the redirect
+        // goes to the dashboard rather than back into a 403 that would swallow the flash.
+        $this->actingAs($former)
+            ->from('/dashboard/invites')
+            ->delete("/invites/{$invite->id}")
+            ->assertRedirect('/dashboard')
+            ->assertSessionHas('type', 'success');
 
         $this->assertModelMissing($invite);
-        // With nothing left to tidy, the page is closed to them like to any listener.
         $this->actingAs($former)->get('/dashboard/invites')->assertForbidden();
     }
 

@@ -166,6 +166,40 @@ describe("Modal", () => {
         expect(wrapper.emitted("close")).toHaveLength(1);
     });
 
+    it("offers the browser no close request at all while locked", async () => {
+        const wrapper = modal(false, true);
+        expect(dialog().getAttribute("closedby")).toBe("none");
+
+        await wrapper.setProps({ locked: false });
+        expect(dialog().getAttribute("closedby")).toBe("closerequest");
+    });
+
+    it("re-opens a close the browser forces while locked, and tells the parent nothing", async () => {
+        // A second Escape: a close watcher may refuse to let `cancel` be prevented and close the
+        // dialog natively. While a mint is in flight that would drop the only copy of its link.
+        const wrapper = modal(false, true);
+
+        dialog().close();
+        await nextTick();
+
+        expect(dialog().open).toBe(true);
+        expect(wrapper.emitted("close")).toBeUndefined();
+    });
+
+    it("tells the parent about a close the browser made on its own, once, even mid-fade", async () => {
+        // Without hearing the native close, the parent would think a dialog that is gone is still
+        // open — and the fade's `animationend` never comes from content that is no longer drawn.
+        const wrapper = modal();
+
+        await wrapper.findComponent({ name: "ModalHeader" }).find("button").trigger("click");
+        dialog().close();
+        await nextTick();
+        expect(wrapper.emitted("close")).toHaveLength(1);
+
+        await finishExitAnimation();
+        expect(wrapper.emitted("close")).toHaveLength(1);
+    });
+
     it("closes on the backdrop but not on the content, which share one handler", async () => {
         stubMotion(false);
         const wrapper = modal();

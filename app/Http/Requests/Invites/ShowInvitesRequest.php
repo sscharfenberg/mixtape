@@ -24,8 +24,6 @@ class ShowInvitesRequest extends FormRequest
     /** Whether the reader may mint invites, or owns any still on record to withdraw. */
     public function authorize(): bool
     {
-        $user = $this->user();
-
-        return $user !== null && ($user->canInvite() || $user->invites()->exists());
+        return $this->user()?->mayOpenInvites() ?? false;
     }
 }
