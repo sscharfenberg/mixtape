@@ -75,7 +75,13 @@ A scan needs exactly one column the naive schema would not have — `content_has
    *relink-then-cascade* — if a surviving **clone** shares the row's `content_hash`, its
    `playlist_tracks`, `plays` and `ratings` are repointed to the clone (a listener who rated both
    copies keeps the stars they gave the clone); otherwise the FK cascade drops them.
-6. **Prune orphan taxonomy** (below).
+6. **Carry an emptied container's ratings:** a container is keyed on its type, name and owner, so a
+   corrected ALBUM, album-artist or book-title tag files the same tracks under a NEW collection and
+   leaves the old one empty. An album's or a book's `ratings` hang off the container rather than a
+   track, so before the prune they move to the container the old one's tracks went to — only when
+   they all went to ONE (an album split in two, or one whose files are gone, keeps the cascade). A
+   listener who rated both keeps the stars they gave the survivor, as with a clone.
+7. **Prune orphan taxonomy** (below).
 
 Trace the two feared mutations: a **rename** misses the fast-path → hashes → matches → updates the
 path, **id preserved**; a **re-tag** trips size/mtime → matched by `path` → updates the tags, **id

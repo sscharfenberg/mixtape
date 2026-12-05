@@ -110,4 +110,19 @@ describe("StarRating", () => {
         await clear.trigger("click");
         expect(wrapper.emitted("clear")).toHaveLength(1);
     });
+
+    it("hands focus to the first star when the clear button takes itself away", async () => {
+        const wrapper = stars(4, document.body);
+        const clear = wrapper.get(".star-rating__clear");
+        (clear.element as HTMLButtonElement).focus();
+
+        await clear.trigger("click");
+        // The parent takes the stars back, and the button goes with them.
+        await wrapper.setProps({ modelValue: null });
+
+        expect(wrapper.find(".star-rating__clear").exists()).toBe(false);
+        // The first star is the group's tab stop once nothing is chosen — not <body>.
+        expect(document.activeElement).toBe(radios(wrapper)[0].element);
+        wrapper.unmount();
+    });
 });

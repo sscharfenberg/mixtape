@@ -2,9 +2,9 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, nextTick, ref } from "vue";
 import type { UseRatingReturn } from "Composables/useRating";
-import { RATING_WRITE_DELAY_MS, useRating } from "Composables/useRating";
+import { RATING_WRITE_DELAY_MS, resetRatingAnswersForTests, useRating } from "Composables/useRating";
 import { resetToastsForTests, useToast } from "Composables/useToast";
-import { httpCalls, resetInertia, router } from "Testing/inertia";
+import { enterNewHistoryEntry, httpCalls, resetInertia, router, setPage } from "Testing/inertia";
 import { mountApp, translate } from "Testing/mount";
 import type { RatingSubject, RatingSummary } from "Types/ratings";
 
@@ -13,9 +13,10 @@ import type { RatingSubject, RatingSummary } from "Types/ratings";
  * and what wins when answers and props arrive out of order.
  *
  * None of it is visible from PHP — the server sees one request at a time and answers it — so this
- * is the layer that can say the sweep of an arrow key is ONE write, that a slow answer cannot
- * paint over a newer choice, and that a DataTable re-sending the same prop does not throw away a
- * choice still waiting to be written.
+ * is the layer that can say the sweep of an arrow key is ONE write, that writes go out one at a
+ * time, that a slow answer cannot paint over a newer choice, that a DataTable re-sending the same
+ * prop does not throw away a choice still waiting to be written, and that Back draws the stars
+ * just given even when their answer landed mid-navigation.
  *
  * The stub's `useHttp` holds every request open until a test settles it (`httpCalls`), which is
  * what makes the order of answers the test's to choose.
@@ -75,6 +76,7 @@ describe("useRating", () => {
         // The address bar and the page agree, as they do whenever no navigation is in flight.
         window.history.replaceState({}, "", "/");
         resetToastsForTests();
+        resetRatingAnswersForTests();
         subject.value = "song";
         id.value = "song-1";
         initial.value = summaryOf();
@@ -124,7 +126,7 @@ describe("useRating", () => {
         expect(httpCalls[0]).toMatchObject({ method: "delete", url: "/ratings/song/song-1" });
     });
 
-    it("drops an answer to an older write than the latest", async () => {
+    it("sends one write at a time, the next choice only once the first is answered", async () => {
         const { api } = rating();
 
         api.rate(2);
@@ -132,13 +134,50 @@ describe("useRating", () => {
         api.rate(5);
         await settle();
 
-        httpCalls[1].resolve(summaryOf({ mine: 5, average: 5, count: 1 }));
-        await flushPromises();
-        // The first write's answer lands last, and must not paint "2" over the reader's "5".
+        // Two writes in flight could commit in either order; the second waits for the first.
+        expect(httpCalls).toHaveLength(1);
         httpCalls[0].resolve(summaryOf({ mine: 2, average: 2, count: 1 }));
         await flushPromises();
 
+        // The first answer is not drawn — "5" is the reader's newer word — and 5 goes out now.
         expect(api.summary.value.mine).toBe(5);
+        expect(httpCalls).toHaveLength(2);
+        expect(httpCalls[1]).toMatchObject({ data: { stars: 5 } });
+
+        httpCalls[1].resolve(summaryOf({ mine: 5, average: 5, count: 1 }));
+        await flushPromises();
+        expect(api.summary.value).toEqual({ mine: 5, average: 5, count: 1 });
+    });
+
+    it("queues only the newest of the choices that came to rest behind a travelling write", async () => {
+        const { api } = rating();
+
+        api.rate(2);
+        await settle();
+        api.rate(4);
+        await settle();
+        api.rate(5);
+        await settle();
+        httpCalls[0].resolve(summaryOf({ mine: 2, average: 2, count: 1 }));
+        await flushPromises();
+
+        expect(httpCalls).toHaveLength(2);
+        expect(httpCalls[1]).toMatchObject({ data: { stars: 5 } });
+    });
+
+    it("does not draw an answer over a choice still waiting out its delay, and writes that choice", async () => {
+        const { api } = rating();
+
+        api.rate(3);
+        await settle();
+        // Chosen while 3 travels, and not yet at rest.
+        api.rate(5);
+        httpCalls[0].resolve(summaryOf({ mine: 3, average: 3, count: 1 }));
+        await flushPromises();
+
+        expect(api.summary.value.mine).toBe(5);
+        await settle();
+        expect(httpCalls[1]).toMatchObject({ data: { stars: 5 } });
     });
 
     it("puts back the last confirmed stars when a write fails, and says which failure it was", async () => {
@@ -221,7 +260,7 @@ describe("useRating", () => {
         api.rate(5);
         await settle();
 
-        // The server stored 3 — its answer is not drawn, because 5 is already on the way…
+        // The server stored 3 — its answer is not drawn, because 5 is next in line…
         httpCalls[0].resolve(summaryOf({ mine: 3, average: 3, count: 1 }));
         await flushPromises();
         expect(api.summary.value.mine).toBe(5);
@@ -272,6 +311,53 @@ describe("useRating", () => {
         await flushPromises();
 
         expect(router.restore("rating:song:song-1")).toBeUndefined();
+    });
+
+    it("still draws the stars on Back when their answer landed in the middle of a navigation", async () => {
+        const first = rating();
+        first.api.rate(4);
+        await settle();
+        window.history.pushState({}, "", "/music/albums/elsewhere");
+        httpCalls[0].resolve(summaryOf({ mine: 4, average: 4, count: 1 }));
+        await flushPromises();
+        first.unmount();
+
+        // Back: the page arrives with the very summary it showed before the stars were given.
+        initial.value = summaryOf();
+        const back = rating();
+        expect(back.api.summary.value).toEqual({ mine: 4, average: 4, count: 1 });
+    });
+
+    it("lets a fresh summary from a later visit win over the answer it kept", async () => {
+        const first = rating();
+        first.api.rate(4);
+        await settle();
+        httpCalls[0].resolve(summaryOf({ mine: 4, average: 4, count: 1 }));
+        await flushPromises();
+        first.unmount();
+
+        // A forward visit, later: a new history entry, and another listener has rated since — this
+        // summary is newer than anything the tab was told.
+        enterNewHistoryEntry();
+        initial.value = summaryOf({ mine: 4, average: 4.5, count: 2 });
+        const later = rating();
+        expect(later.api.summary.value).toEqual({ mine: 4, average: 4.5, count: 2 });
+    });
+
+    it("keeps one reader's answer away from the next reader in the same tab", async () => {
+        setPage({ props: { auth: { user: { id: "user-a" } } } });
+        const first = rating();
+        first.api.rate(4);
+        await settle();
+        window.history.pushState({}, "", "/music/albums/elsewhere");
+        httpCalls[0].resolve(summaryOf({ mine: 4, average: 4, count: 1 }));
+        await flushPromises();
+        first.unmount();
+
+        // Signed out and in as somebody else: the persistent layout — and this module — lived on.
+        setPage({ props: { auth: { user: { id: "user-b" } } } });
+        initial.value = summaryOf();
+        expect(rating().api.summary.value).toEqual(summaryOf());
     });
 
     it("neither draws nor remembers an answer that arrives after the component is gone", async () => {

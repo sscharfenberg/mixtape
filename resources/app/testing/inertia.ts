@@ -151,6 +151,13 @@ export const useHttp = <T extends Record<string, unknown>>(data: T) => {
 const remembered = new Map<string, unknown>();
 
 /**
+ * Stand on a NEW history entry, as a forward visit does: the real store is per entry, so what an
+ * earlier entry remembered is not there to restore. The single Map above cannot tell entries
+ * apart, so a test that visits forward says so with this.
+ */
+export const enterNewHistoryEntry = (): void => remembered.clear();
+
+/**
  * `useRemember()` — a ref that survives being re-created, keyed as the real one is.
  *
  * Restores from the store when the key is known, seeds from `initial` otherwise, and writes every

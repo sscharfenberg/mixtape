@@ -406,6 +406,52 @@ class LibraryScanServiceTest extends TestCase
         $this->assertSame(5, Rating::where('user_id', $both->id)->where('track_id', $survivor->id)->value('stars'));
     }
 
+    public function test_correcting_an_album_tag_carries_its_ratings_to_the_album_it_becomes(): void
+    {
+        // A container is keyed on its name, so a corrected ALBUM tag files the same tracks under
+        // a NEW collection and empties the old one, which the prune then deletes.
+        $one = $this->media('a/01.mp3', ['hash' => 'r1', 'title' => 'One', 'artist' => 'A', 'album' => 'Chek Your Head', 'track' => 1]);
+        $two = $this->media('a/02.mp3', ['hash' => 'r2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Chek Your Head', 'track' => 2]);
+        $this->media('b/01.mp3', ['hash' => 'r3', 'title' => 'Other', 'artist' => 'A', 'album' => 'Check Your Head', 'track' => 9]);
+        $this->scan();
+
+        $typo = Collection::where('name', 'Chek Your Head')->sole();
+        $right = Collection::where('name', 'Check Your Head')->sole();
+        $onlyTypo = User::factory()->create();
+        $both = User::factory()->create();
+        Rating::create(['user_id' => $onlyTypo->id, 'collection_id' => $typo->id, 'stars' => 4]);
+        Rating::create(['user_id' => $both->id, 'collection_id' => $typo->id, 'stars' => 1]);
+        Rating::create(['user_id' => $both->id, 'collection_id' => $right->id, 'stars' => 5]);
+
+        $this->retag($one, ['hash' => 'r1', 'title' => 'One', 'artist' => 'A', 'album' => 'Check Your Head', 'track' => 1]);
+        $this->retag($two, ['hash' => 'r2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Check Your Head', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Collection::find($typo->id), 'the emptied container is still pruned');
+        // The verdicts followed the tracks; a listener who rated both keeps the one they gave
+        // the album that remains.
+        $this->assertSame(2, Rating::count());
+        $this->assertSame(4, Rating::where('user_id', $onlyTypo->id)->where('collection_id', $right->id)->value('stars'));
+        $this->assertSame(5, Rating::where('user_id', $both->id)->where('collection_id', $right->id)->value('stars'));
+    }
+
+    public function test_an_album_split_in_two_by_a_retag_lets_its_ratings_go(): void
+    {
+        $one = $this->media('a/01.mp3', ['hash' => 's1', 'title' => 'One', 'artist' => 'A', 'album' => 'Both', 'track' => 1]);
+        $two = $this->media('a/02.mp3', ['hash' => 's2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Both', 'track' => 2]);
+        $this->scan();
+        $both = Collection::where('name', 'Both')->sole();
+        Rating::create(['user_id' => User::factory()->create()->id, 'collection_id' => $both->id, 'stars' => 3]);
+
+        // Half to one album, half to another: neither is obviously the record that was rated.
+        $this->retag($one, ['hash' => 's1', 'title' => 'One', 'artist' => 'A', 'album' => 'Left', 'track' => 1]);
+        $this->retag($two, ['hash' => 's2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Right', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Collection::find($both->id));
+        $this->assertSame(0, Rating::count());
+    }
+
     public function test_unreadable_file_is_skipped_and_does_not_abort_the_scan(): void
     {
         $this->media('a/good.mp3', ['hash' => 'h1', 'title' => 'Good', 'artist' => 'A', 'album' => 'Alb']);

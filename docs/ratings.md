@@ -40,6 +40,12 @@ and 5. They are real foreign keys rather than a polymorphic pair, so a rescan th
 an album cascades its ratings away instead of leaving stars that point at nothing. Deleting an
 account removes its ratings too.
 
+**A re-tag does not lose them.** The scan keeps a track's id through a same-path re-tag, so a
+song's stars stay put; and a corrected album or book title — which files the tracks under a new
+collection and empties the old one — hands that collection's ratings to the new one before the
+prune ([`data-model.md`](data-model.md) → the scan's steps). A deleted file's stars move to a
+surviving clone when there is one.
+
 **One row per listener per subject**, enforced by two unique indexes that lead with `user_id`.
 Writes are an upsert against them, so two presses racing on a slow connection end as one row
 holding whichever arrived last, never as a unique-violation 500. NULLs are distinct in a unique
@@ -79,30 +85,43 @@ appear with the reader's own. Each verb has its own throttle bucket of 60 a minu
 There is **no zero stars**. Clearing is the DELETE, behind its own button, which appears only when
 there is something to clear. "Unrated" must never be confused with "rated badly" in the average.
 
-`useRating` owns the client state, under five rules:
+`useRating` owns the client state, under six rules:
 
 - **The stars move at once; the write waits** for them to settle (`RATING_WRITE_DELAY_MS`). A
   keyboard sweep from one star to five is one write, not five, and holding an arrow key down
-  cannot run into the throttle.
-- **Only the newest write's answer is drawn.** A slow answer to an older write is not drawn, but
-  it still counts as what the server last confirmed. A failed write, including a 422 (which
-  `useHttp` resolves with nothing rather than throwing), restores that summary and shows a toast.
+  cannot run into the throttle. The delayed write carries the stars chosen, not whatever is drawn
+  when its timer fires.
+- **One write at a time.** A choice that settles while a write is travelling waits for its answer
+  and then goes out; a second choice waiting beside it replaces the first. Two writes in flight
+  would reach php-fpm in parallel and could commit in either order — the stars drawn and the row
+  stored disagreeing until the next reload.
+- **An answer is drawn only while it is the newest word on the stars** — not while a later choice
+  waits out its delay or queues behind it. It still counts as what the server last confirmed. A
+  failed write, including a 422 (which `useHttp` resolves with nothing rather than throwing),
+  restores that summary and shows a toast.
 - **Only a new subject resets it.** The same subject's summary arrives again without the reader
   moving on: a DataTable visit re-sends every prop, and Now Playing rebuilds its `facts` map
   whenever one of its tracks changes. The summary is compared by value, because Inertia keeps the
   identity of an unchanged top-level prop but not of one nested in a larger prop. A summary that
-  really changed (another listener rated in between) is adopted only while no write is waiting or
-  in flight, because the reader's newer choice is what that write is about to make true.
-- **The answer is remembered in the history entry** (`router.remember`), keyed by subject. Back
-  restores a page from its history entry with the props it first arrived with, so without this
-  the stars just given would vanish on the way back. The remembered summary wins over the prop on
-  mount, and Inertia clears it on a full reload, where the server's prop is fresher. It is written
-  only while the address bar still shows the page Inertia has on screen. During a navigation the
-  two briefly disagree, and a remember in that gap would write this page over the entry just
-  pushed.
+  really changed (another listener rated in between) is adopted only while no choice is waiting,
+  queued or travelling, because the reader's newer choice is what that write is about to make true.
+- **Back draws the stars just given**, though Back restores a page with the props it first arrived
+  with. Two stores carry the answer across, and the freshest that applies wins on mount:
+  - the **history entry** (`router.remember`), which survives a reload of a later page — written
+    only while the address bar still shows the page Inertia has on screen, because Inertia pushes
+    the next entry BEFORE it swaps the page out, and a remember in that gap would land on the wrong
+    entry;
+  - an **in-memory answer per reader and subject**, which covers exactly that gap (an answer
+    landing mid-navigation is what a loaded machine produces). It is used only when the page comes
+    back with a summary the tab had already shown before that answer, so a genuinely fresh prop
+    from a later visit wins; and it is keyed by the reader, because the persistent layout — and
+    the module — outlive a logout.
+
+  After a full reload both are empty, and the server's prop is the fresher anyway.
 - **Leaving is not taking the stars back.** A write still waiting when the component unmounts,
-  or when the props move to a different subject, is sent at once for the subject it was chosen on.
-  Its answer is not drawn over whatever is showing now.
+  or when the props move to a different subject, is sent for the subject it was chosen on — at
+  once, or behind the write already travelling. Its answer is not drawn over whatever is showing
+  now.
 
 ## The control
 

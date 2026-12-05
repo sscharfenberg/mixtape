@@ -84,6 +84,16 @@ const onKeydown = (event: KeyboardEvent, current: number): void => {
     choose(next);
     starButtons.value[next - 1]?.focus();
 };
+
+/**
+ * Take the stars back, and move focus to the first star — the roving tab stop once nothing is
+ * chosen. The clear button leaves with the choice (`v-if`), and a focused element that is removed
+ * drops focus to `<body>`, which would send a keyboard reader back to the top of the page.
+ */
+const onClear = (): void => {
+    emit("clear");
+    starButtons.value[0]?.focus();
+};
 </script>
 
 <template>
@@ -113,7 +123,7 @@ const onKeydown = (event: KeyboardEvent, current: number): void => {
             class="star-rating__clear"
             v-tooltip="t('components.rating.clear')"
             :aria-label="name ? t('components.rating.clearNamed', { name }) : t('components.rating.clear')"
-            @click="emit('clear')"
+            @click="onClear"
         >
             <icon name="close" :size="1" />
         </button>

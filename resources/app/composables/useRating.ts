@@ -19,6 +19,19 @@ export type UseRatingReturn = {
 };
 
 /**
+ * The newest answer this tab has had for each reader's rating of each subject, with every
+ * summary of that subject the page had shown BEFORE it — the summaries the answer supersedes.
+ * Keyed `<user id>|<subject>:<id>`. See {@link useRating} → "Back draws the stars just given".
+ */
+const answers = new Map<string, { superseded: Set<string>; summary: RatingSummary }>();
+
+/**
+ * Forget every kept answer. For tests only: the map is module state, so it outlives a test case
+ * exactly as it outlives a page (docs/testing.md → module-singleton leakage).
+ */
+export const resetRatingAnswersForTests = (): void => answers.clear();
+
+/**
  * One subject's star rating, as the reader changes it — the state behind StarRating wherever it
  * appears (a detail page's hero, Now Playing's current track).
  *
@@ -28,18 +41,37 @@ export type UseRatingReturn = {
  * star to five would send five writes, and holding the key down would run into the route's
  * throttle — a rating control that answers 429 to being used.
  *
+ * ONE WRITE AT A TIME. A choice that comes to rest while an earlier write is still travelling
+ * waits for that write's answer and then goes out — only the newest such choice, an older one
+ * waiting beside it is simply replaced. Two writes in flight at once would reach php-fpm in
+ * parallel and could COMMIT in either order, leaving the stars drawn here and the row stored
+ * there disagreeing until the next reload.
+ *
  * THE AVERAGE IS THE SERVER'S. It is never recomputed here: the answer to each write carries the
  * fresh summary — other listeners' latest stars included — and that is what replaces the local
- * one. An answer to an OLDER write than the latest is not drawn, so a slow response cannot paint a
- * choice the reader has already moved past — but it still counts as what the server last
- * confirmed, which is what a failed write falls back to, with a toast saying so. A 422 is a
- * failure too: `useHttp` resolves it with nothing rather than throwing.
+ * one. An answer is drawn only while it is the newest word on the stars: not while a later
+ * choice is waiting out its delay or queued behind it, which the stars already show. It still
+ * counts as what the server last confirmed, which is what a failed write falls back to, with a
+ * toast saying so. A 422 is a failure too: `useHttp` resolves it with nothing rather than
+ * throwing.
  *
- * THE ANSWER IS REMEMBERED IN THE HISTORY ENTRY (`router.remember`). The page's own `rating`
- * prop is what it arrived with, and Back restores a page from its history entry, props and all —
- * so without this, stars given a minute ago vanish on the way back to the page they were given
- * on. The remembered summary wins over the prop on mount; Inertia clears it on a full reload,
- * where the server's prop is the fresher of the two.
+ * BACK DRAWS THE STARS JUST GIVEN. The page's own `rating` prop is what it arrived with, and Back
+ * restores a page from its history entry, props and all — so without help, stars given a minute
+ * ago vanish on the way back to the page they were given on. Two things carry the answer across:
+ *
+ *   - THE HISTORY ENTRY (`router.remember`), which survives a reload of a later page. It can only
+ *     be written while the address bar still shows this page: Inertia pushes the next page's entry
+ *     BEFORE it swaps the page component out, and a remember in that gap would write onto the
+ *     wrong entry.
+ *   - AN IN-MEMORY ANSWER per reader and subject ({@link answers}), which covers that gap — an
+ *     answer landing mid-navigation is exactly what a loaded machine produces. It is used only
+ *     when the page comes back with a summary this tab has already SEEN BEFORE that answer, so a
+ *     genuinely fresh prop from a later visit — another listener rated in between — always wins.
+ *     Keyed by the reader, because the persistent layout outlives a logout and a module-level map
+ *     with it.
+ *
+ * Inertia clears remembered state on a full reload, and the module starts empty, so after one the
+ * server's prop is all there is — and the fresher of the three anyway.
  *
  * ONLY A NEW SUBJECT RESETS IT. The same subject's summary arrives again without the reader
  * having moved on: a detail page's DataTable visit re-sends every prop, and Now Playing rebuilds
@@ -47,8 +79,8 @@ export type UseRatingReturn = {
  * another listener rated in between — is adopted only while no write is waiting or travelling,
  * because the reader's newer choice is what that write is about to make true. When the page
  * moves to a DIFFERENT subject (a reused component on the next song), a write still waiting is
- * sent at once for the subject it was chosen on — moving on is not taking the stars back — and
- * its answer is not drawn.
+ * sent for the subject it was chosen on — at once, or behind the write already travelling —
+ * because moving on is not taking the stars back, and its answer is not drawn.
  *
  * @param subject which kind of thing this is — part of the URL
  * @param id      the subject's id, read through a getter so a reused component follows the props
@@ -70,10 +102,24 @@ export const useRating = (
     /** The key the subject's latest confirmed summary is remembered under in the history entry. */
     const rememberKey = (): string => `rating:${subject()}:${id()}`;
 
-    /** What to start from: the summary remembered for this subject on Back, else the page's prop. */
-    const arrived = (): RatingSummary => ({
-        ...((router.restore(rememberKey()) as RatingSummary | undefined) ?? initial())
-    });
+    /** Where this reader's newest answer for the subject is kept in {@link answers}. */
+    const answerKey = (): string => {
+        const user = (page.props as { auth?: { user?: { id?: string } | null } }).auth?.user;
+
+        return `${user?.id ?? ""}|${subject()}:${id()}`;
+    };
+
+    /**
+     * What to start from, freshest first: this tab's newest answer if the page came back with a
+     * summary that answer already superseded, else the summary remembered in the history entry,
+     * else the page's prop.
+     */
+    const arrived = (): RatingSummary => {
+        const answer = answers.get(answerKey());
+        if (answer?.superseded.has(JSON.stringify(initial()))) return { ...answer.summary };
+
+        return { ...((router.restore(rememberKey()) as RatingSummary | undefined) ?? initial()) };
+    };
 
     /**
      * Whether the address bar still shows the page Inertia has on screen. Between a navigation's
@@ -92,14 +138,18 @@ export const useRating = (
     let confirmed: RatingSummary = arrived();
     /** The ticket of the write that produced `confirmed`; an older answer never replaces it. */
     let confirmedTicket = 0;
-    /** The waiting write — its timer and the URL it was chosen on — while the stars settle. */
-    let pending: { timer: ReturnType<typeof setTimeout>; url: string } | null = null;
-    /** Writes sent and not yet answered; while any is out, a refreshed prop is not drawn. */
-    let inFlight = 0;
-    /** Counts writes, so only the newest one's answer is drawn. */
+    /** The choice waiting out its delay — its timer, the URL and the stars chosen. */
+    let pending: { timer: ReturnType<typeof setTimeout>; url: string; stars: number | null } | null = null;
+    /** Whether a write is travelling; the next one waits for its answer (see "One write at a time"). */
+    let sending = false;
+    /** The newest choice that came to rest while a write was travelling, sent when it answers. */
+    let queued: { url: string; stars: number | null; ticket: number } | null = null;
+    /** Counts writes and subject changes, so only the newest write's answer is drawn. */
     let sequence = 0;
     /** Set once the component is gone, after which nothing is drawn or remembered. */
     let disposed = false;
+    /** Every summary of the current subject the page has shown — what a new answer supersedes. */
+    let seen = new Set<string>([JSON.stringify(initial())]);
 
     /** Put back the last confirmed summary and say the choice was not saved. */
     const fail = (status: number | undefined): void => {
@@ -108,14 +158,14 @@ export const useRating = (
     };
 
     /**
-     * Send `stars` to `url`, record the answer as confirmed unless a newer one already is, and
-     * draw and remember it if it is still the newest write.
+     * Send `stars` to `url` as write number `ticket`, record the answer as confirmed unless a
+     * newer one already is, draw and keep it if it is still the newest word on the stars — and
+     * then send whatever choice queued up behind it.
      *
      * `stars === null` means the reader took their stars back, which is the DELETE.
      */
-    const write = async (url: string, stars: number | null): Promise<void> => {
-        const ticket = ++sequence;
-        inFlight++;
+    const write = async (url: string, stars: number | null, ticket: number): Promise<void> => {
+        sending = true;
 
         try {
             let answer: RatingSummary | undefined;
@@ -125,7 +175,8 @@ export const useRating = (
                 http.stars = stars;
                 answer = await http.put(url);
             }
-            const current = ticket === sequence && !disposed;
+            // The newest word on the stars: no later write, no later choice still waiting.
+            const current = ticket === sequence && pending === null && !disposed;
             if (answer === undefined) {
                 if (current) fail(422);
                 return;
@@ -136,29 +187,38 @@ export const useRating = (
             }
             if (!current) return;
             summary.value = { ...answer };
+            answers.set(answerKey(), { superseded: new Set(seen), summary: { ...answer } });
             if (historySettled()) router.remember(answer, rememberKey());
         } catch (error) {
-            if (ticket !== sequence || disposed) return;
+            if (ticket !== sequence || pending !== null || disposed) return;
             fail((error as { response?: { status?: number } }).response?.status);
         } finally {
-            inFlight--;
+            sending = false;
+            const next = queued;
+            queued = null;
+            if (next !== null) void write(next.url, next.stars, next.ticket);
         }
     };
 
-    /** Send the waiting write now rather than when its timer runs out. */
+    /**
+     * Send the waiting choice now rather than when its timer runs out — or, while a write is
+     * travelling, queue it behind that write in place of anything queued before it.
+     */
     const flush = (): void => {
         if (pending === null) return;
-        const { timer, url } = pending;
+        const { timer, url, stars } = pending;
         clearTimeout(timer);
         pending = null;
-        void write(url, summary.value.mine);
+        const ticket = ++sequence;
+        if (sending) queued = { url, stars, ticket };
+        else void write(url, stars, ticket);
     };
 
     /** Show `mine` at once and (re)start the wait before writing it. */
     const choose = (mine: number | null): void => {
         summary.value = { ...summary.value, mine };
         if (pending !== null) clearTimeout(pending.timer);
-        pending = { timer: setTimeout(flush, RATING_WRITE_DELAY_MS), url: urlOf() };
+        pending = { timer: setTimeout(flush, RATING_WRITE_DELAY_MS), url: urlOf(), stars: mine };
     };
 
     /** Give the subject `stars` — the public name for a choice of one to five. */
@@ -171,6 +231,7 @@ export const useRating = (
     watch(urlOf, () => {
         flush();
         sequence++;
+        seen = new Set([JSON.stringify(initial())]);
         confirmed = arrived();
         confirmedTicket = sequence;
         summary.value = arrived();
@@ -178,12 +239,16 @@ export const useRating = (
 
     // The same subject, re-sent. Compared by value: Inertia keeps an unchanged TOP-LEVEL prop's
     // identity (preserveEqualProps), but a summary nested in a larger prop — Now Playing's
-    // `facts[id].rating` — is a new object whenever anything else in that map changes. Ignored
-    // while a write is waiting or out: its answer is the fresher word, other listeners included.
+    // `facts[id].rating` — is a new object whenever anything else in that map changes. Every
+    // summary shown joins `seen`, so a later answer knows it supersedes it. Not adopted while a
+    // choice is waiting, queued or travelling: its answer is the fresher word, other listeners
+    // included.
     watch(
         () => JSON.stringify(initial()),
         (next, previous) => {
-            if (next === previous || pending !== null || inFlight > 0) return;
+            if (next === previous) return;
+            seen.add(next);
+            if (pending !== null || sending || queued !== null) return;
             confirmed = { ...initial() };
             summary.value = { ...initial() };
         }

@@ -136,7 +136,7 @@ Never imported by the app, so it never reaches a bundle.
 | File | What it gives you |
 | --- | --- |
 | `mount.ts` | `mountApp()` — mounts with the **real** de/en catalogs and the global `v-tooltip` directive. Plus `translate()` and `iconNames()`. |
-| `inertia.ts` | A stand-in for `@inertiajs/vue3`: `setPage`, `resetInertia`, `routerCalls`, `emitRouterEvent`, `httpCalls`, and stubs for `Link` / `Head` / `Form` / `router` / `usePage` / `useRemember` / `useHttp`. A `useHttp` request stays **open** until the test settles it through `httpCalls` (`resolve(answer)` / `reject({ response: { status } })`), so the order answers arrive in is the test's to choose. |
+| `inertia.ts` | A stand-in for `@inertiajs/vue3`: `setPage`, `resetInertia`, `routerCalls`, `emitRouterEvent`, `httpCalls`, and stubs for `Link` / `Head` / `Form` / `router` / `usePage` / `useRemember` / `useHttp`. A `useHttp` request stays **open** until the test settles it through `httpCalls` (`resolve(answer)` / `reject({ response: { status } })`), so the order answers arrive in is the test's to choose. `router.remember` / `restore` share one store, where the real ones keep a store per history entry — a test that visits FORWARD calls `enterNewHistoryEntry()` to stand on a fresh one. |
 | `setup.ts` | Auto-unmount and the happy-dom polyfills. |
 
 The catalogs are the real ones on purpose: a stub `t()` that echoes its key would sail straight past a

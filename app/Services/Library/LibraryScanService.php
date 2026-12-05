@@ -168,6 +168,10 @@ final class LibraryScanService
              */
             $yearsSeen = [];
 
+            // Each track's container BEFORE this scan, so a container a re-tag empties can hand
+            // its ratings to the one its tracks moved to (relinkCollectionRatings).
+            $formerCollection = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->collection_id])->all();
+
             $claimed = []; // [track id => true] — rows matched to a file this scan
             $newFiles = []; // files whose path isn't in the DB → pass 2
 
@@ -270,6 +274,10 @@ final class LibraryScanService
                 $this->relinkThenDelete($row);
                 $result->deleted++;
             }
+
+            // --- Carry the ratings of a container the diff emptied --------------
+            // Before the prune, whose cascade would otherwise take them.
+            $this->relinkCollectionRatings($type, $formerCollection);
 
             // --- Prune taxonomy/collections the diff orphaned -----------------
             $this->pruneOrphans($type);
@@ -709,6 +717,49 @@ final class LibraryScanService
         $this->covers->forget($row);
 
         $row->delete();
+    }
+
+    /**
+     * Hand the star ratings of every rated container this scan EMPTIED to the container its
+     * tracks moved to, before the prune deletes it and the FK cascade takes them.
+     *
+     * A container is keyed on its type, name and owner (`collection()`), so correcting an ALBUM
+     * tag, an album-artist tag or a book title does not rename the row — it files the same
+     * tracks under a new one and leaves the old one empty. Track-grain data (plays, playlist
+     * entries, track ratings) follows the track ids, which a same-path re-tag keeps; an album's
+     * or a book's ratings hang off the container and would be lost with it.
+     *
+     * Only when the emptied container's surviving tracks ALL went to one container: an album
+     * split across two by the re-tag, or one whose files are simply gone, has nowhere obvious to
+     * send a verdict, and the cascade is the honest answer. A listener who already rated the new
+     * container keeps the stars they gave THAT one (the unique index allows one per listener),
+     * the same rule relinkThenDelete applies to a track's clone.
+     *
+     * @param  array<string, string|null>  $formerCollection  track id => its container before this scan
+     */
+    private function relinkCollectionRatings(TrackType $type, array $formerCollection): void
+    {
+        $emptied = MediaCollection::query()
+            ->where('type', $type->collectionType())
+            ->whereDoesntHave('tracks')
+            ->whereIn('id', Rating::query()->whereNotNull('collection_id')->select('collection_id'))
+            ->pluck('id');
+
+        foreach ($emptied as $from) {
+            $moved = array_keys(array_filter($formerCollection, fn (?string $was): bool => $was === $from));
+            $targets = Track::query()->whereKey($moved)->whereNotNull('collection_id')->distinct()->pluck('collection_id');
+
+            if ($targets->count() !== 1) {
+                continue;
+            }
+
+            $to = $targets->first();
+            Rating::query()
+                ->where('collection_id', $from)
+                ->whereIn('user_id', Rating::query()->where('collection_id', $to)->select('user_id'))
+                ->delete();
+            Rating::query()->where('collection_id', $from)->update(['collection_id' => $to]);
+        }
     }
 
     /**

@@ -485,8 +485,12 @@ instance, written for someone else's server.
   per listener per subject (two nullable FKs + a CHECK, the `shares` shape), the average over
   EVERYBODY with its count beside it, and no zero (clearing is the DELETE). **`App\Services\Ratings\Ratings`
   owns the three facts** (`mine`, `average`, `count`) for every page, Now Playing and the write's
-  answer. `useRating` debounces writes, drops stale answers, resets on a new SUBJECT only, and adopts a
-  changed summary for the same subject only while no write is pending. **Inertia v3 keeps an
+  answer. `useRating` debounces writes, sends ONE AT A TIME (parallel PUTs can commit out of
+  order), draws an answer only while no newer choice exists, resets on a new SUBJECT only, and
+  adopts a changed summary for the same subject only while nothing is pending. **Back** reads a
+  per-reader in-memory answer as well as `router.remember`: Inertia pushes the next entry before
+  swapping the page out, so an answer landing in that gap cannot be remembered — the
+  `ratings.spec` Back test caught it once in a full parallel run. **Inertia v3 keeps an
   unchanged TOP-LEVEL prop's identity** (`preserveEqualProps`), so a watcher on one never fires
   for a mere re-send — but a prop NESTED in a larger one (Now Playing's `facts[id].rating`) is a
   new object whenever its parent changes, so compare those by value.
