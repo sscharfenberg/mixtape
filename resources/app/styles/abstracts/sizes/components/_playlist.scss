@@ -33,6 +33,11 @@ $playlist: (
     // Between entries in the list. The panel's own inset, so the space BETWEEN two
     // entries matches the space inside one and the column reads as evenly spaced.
     "list-gap": map.get(s.$padding, "portrait"),
+    // Above each later list of the listing (shared with you, mixes): the air between the last
+    // panel of one list and the glowing heading that opens the next. Well over `list-gap`, or
+    // the heading reads as one more entry; the halo round that heading needs the room too.
+    // A literal, like the dashboard's block margin, which answers the same question there.
+    "section-gap": 3rem,
     // Down the entry: title → description → facts. The tight rung, so the three read as
     // one block hanging off the title rather than as three stacked things.
     "row-gap": map.get(s.$padding, "base"),

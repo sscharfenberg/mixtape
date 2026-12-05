@@ -259,7 +259,7 @@ describe("PlaylistsPage", () => {
             const wrapper = page([playlist({ id: "mine" })], "de", undefined, [shared()]);
             const section = wrapper.find("section.playlists__shared");
 
-            expect(section.find("h3").text()).toContain("Mit dir geteilt");
+            expect(section.find("h2").text()).toContain("Mit dir geteilt");
             expect(section.findAll("li.playlist")).toHaveLength(1);
             expect(section.find(".playlist__handle").exists()).toBe(false);
             expect(section.find("li.playlist").classes()).toContain("playlist--static");
@@ -310,7 +310,7 @@ describe("PlaylistsPage", () => {
             const wrapper = page([playlist()], "de", undefined, [], [mix()]);
             const section = wrapper.find("section.playlists__mixes");
 
-            expect(section.find("h3").text()).toContain("Mixe");
+            expect(section.find("h2").text()).toContain("Mixe");
             expect(section.find("a.playlist__link").attributes("href")).toBe("/mixes/mix-1");
             // Not reorderable: a mix's place is its name, and a playlist's grip would move nothing.
             expect(section.find(".playlist__handle").exists()).toBe(false);
@@ -339,6 +339,17 @@ describe("PlaylistsPage", () => {
 
             expect(menu.find('a[href="/mixes/mix-1/edit"]').exists()).toBe(true);
             expect(menu.text()).not.toContain(translate("playlists.menu.export"));
+        });
+
+        it("alternates the headings' tabs down the page, whichever lists are there", () => {
+            /** Whether each glowing heading on the page hugs the right edge, top to bottom. */
+            const sides = (wrapper: ReturnType<typeof page>): boolean[] =>
+                wrapper.findAll("h2.glowing-border").map(heading => heading.classes("glowing-border--right"));
+
+            // Own, shared, mixes: left, right, left.
+            expect(sides(page([playlist()], "de", undefined, [shared()], [mix()]))).toStrictEqual([false, true, false]);
+            // No shared list: the mixes take the right, rather than stacking a second tab on the left.
+            expect(sides(page([playlist()], "de", undefined, [], [mix()]))).toStrictEqual([false, true]);
         });
 
         it("draws no mixes section for a reader with none, and still offers to make one", () => {

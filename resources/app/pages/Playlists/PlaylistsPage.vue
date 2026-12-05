@@ -151,6 +151,13 @@ const exportingTracks = computed<{ name: string; path: string }[]>(() => {
 const exportEndpoint = computed<string>(() =>
     exporting.value?.length === 1 ? `/playlists/${exporting.value[0].id}/export` : "/playlists/export"
 );
+
+/**
+ * Which edge the mixes heading's tab hugs. The page's headings alternate, starting on the left
+ * with the reader's own playlists, so the mixes take the left again under a shared list (the
+ * right-hand one) and the right when there is none — otherwise two tabs on one side would stack.
+ */
+const mixesAlign = computed<"left" | "right">(() => (props.sharedPlaylists.length ? "left" : "right"));
 </script>
 
 <template>
@@ -202,16 +209,24 @@ const exportEndpoint = computed<string>(() =>
             <headline :size="3">{{ t("playlists.empty.headline") }}</headline>
             <p>{{ t("playlists.empty.text") }}</p>
         </template>
+    </container>
 
-        <!-- Somebody else's playlists the reader may edit. Absent entirely for a reader with
-             none, which is most of them — an empty "shared with you" heading would announce a
-             feature by its emptiness. No `ref` and no keydown: nothing here is the reader's to
-             put in order. -->
-        <section v-if="sharedPlaylists.length" class="playlists__shared" aria-labelledby="playlists-shared">
-            <headline :size="3" anchor-id="playlists-shared">
-                <icon name="group" />
-                {{ t("playlists.sharedList.headline") }}
-            </headline>
+    <!-- THE TWO LISTS BELOW ARE SECTIONS OF THE PAGE, so they open with the page's own heading:
+         the glowing h2 the reader's playlists start under, OUTSIDE a container of its own because
+         its border has to reach the window edge (see Container). Each section is a full-width
+         block, so the heading inside it still does. The tabs alternate down the page, the run of
+         headings the shares page has too — which side a heading takes depends on what is above
+         it, so the mixes heading asks whether the shared list is there (`mixesAlign`). -->
+
+    <!-- Somebody else's playlists the reader may edit. Absent entirely for a reader with none,
+         which is most of them — an empty "shared with you" heading would announce a feature by
+         its emptiness. No `ref` and no keydown: nothing here is the reader's to put in order. -->
+    <section v-if="sharedPlaylists.length" class="playlists__shared" aria-labelledby="playlists-shared">
+        <headline glow align="right" anchor-id="playlists-shared">
+            <icon name="group" :size="3" />
+            {{ t("playlists.sharedList.headline") }}
+        </headline>
+        <container>
             <p>{{ t("playlists.sharedList.text") }}</p>
             <ul class="playlist__list">
                 <playlist-entry
@@ -223,17 +238,19 @@ const exportEndpoint = computed<string>(() =>
                     @export="openExport([playlist])"
                 />
             </ul>
-        </section>
+        </container>
+    </section>
 
-        <!-- The reader's mixes: playlists that fill themselves from rules. Absent for a reader with
-             none, like the shared list — "new mix" above is the way in. Not reorderable: a mix is
-             found by its name, and its songs are ordered by its rules. The ring phase carries on
-             from the lists above so the panels keep drifting rather than restarting. -->
-        <section v-if="mixes.length" class="playlists__mixes" aria-labelledby="playlists-mixes">
-            <headline :size="3" anchor-id="playlists-mixes">
-                <icon name="mix" />
-                {{ t("mixes.listHeadline") }}
-            </headline>
+    <!-- The reader's mixes: playlists that fill themselves from rules. Absent for a reader with
+         none, like the shared list — "new mix" above is the way in. Not reorderable: a mix is
+         found by its name, and its songs are ordered by its rules. The ring phase carries on
+         from the lists above so the panels keep drifting rather than restarting. -->
+    <section v-if="mixes.length" class="playlists__mixes" aria-labelledby="playlists-mixes">
+        <headline glow :align="mixesAlign" anchor-id="playlists-mixes">
+            <icon name="mix" :size="3" />
+            {{ t("mixes.listHeadline") }}
+        </headline>
+        <container>
             <p>{{ t("mixes.listText") }}</p>
             <ul class="playlist__list">
                 <playlist-entry
@@ -244,8 +261,8 @@ const exportEndpoint = computed<string>(() =>
                     :reorderable="false"
                 />
             </ul>
-        </section>
-    </container>
+        </container>
+    </section>
 
     <!-- Mounted only while open, like the dashboard's modals: the three fields then start from
          the reader's default preset every time rather than remembering the last export. -->
@@ -296,10 +313,10 @@ const exportEndpoint = computed<string>(() =>
     list-style: none;
 }
 
-/* The second list sits one block below the first — the gap two cards keep (s.$c-card "gap"),
-   read rather than minted, as a page does. */
+/* A later list starts well clear of the panels above it, so its glowing heading reads as the
+   start of a new list rather than as one more entry — the listing's own section gap. */
 .playlists__shared,
 .playlists__mixes {
-    margin-block-start: map.get(s.$c-card, "gap");
+    margin-block-start: map.get(s.$c-playlist, "section-gap");
 }
 </style>
