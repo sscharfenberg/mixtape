@@ -38,7 +38,9 @@ set -Eeuo pipefail
 
 SITE=/var/www/mixtape.dev
 NVM_DIR="$HOME/.nvm"
-LOCKFILE=/tmp/mixtape-dev-deploy.lock
+# In the admin's own home, which no other account can write to — see
+# *Concurrency* below for why not /tmp.
+LOCKFILE="$HOME/.mixtape-dev-deploy.lock"
 # NOTE the quotes: unquoted, the angle brackets in the placeholder are parsed as
 # shell redirections, and an unedited copy dies with a baffling "No such file or
 # directory" instead of saying what is wrong. The guard further down says it.
@@ -68,18 +70,27 @@ case "${1:-}" in
     *)        fail "unknown argument '$1' (only --fresh is supported)" ;;
 esac
 
-# --- Concurrency ---------------------------------------------------------
-# Two overlapping runs would interleave builds and migrations.
-if [[ -z ${_MIXTAPE_DEV_DEPLOY_LOCKED:-} ]]; then
-    export _MIXTAPE_DEV_DEPLOY_LOCKED=1
-    exec flock -n "$LOCKFILE" "$0" "$@" \
-        || fail "another dev deploy is already running (lock: $LOCKFILE)"
-fi
-
 # Running as root would create root-owned files that neither you nor www-data
 # can fix, and would run composer/npm install hooks — a large amount of
 # third-party code — with full privileges. Refuse.
 [[ $(id -u) -ne 0 ]] || fail "do not run as root; run as your own admin user"
+
+# --- Concurrency ---------------------------------------------------------
+# Two overlapping runs would interleave builds and migrations, so the whole run
+# holds an exclusive lock on descriptor 9. The kernel drops it when the script
+# exits, however it exits.
+#
+# Taken in this process, not by re-executing the script under `flock FILE cmd`:
+# after an `exec`, nothing written after it in this script runs, so a second run
+# could only exit 1 without saying why. And the file is in your home rather than
+# /tmp: in a sticky, world-writable directory any local account can create the
+# file first, and under fs.protected_regular (1 from systemd's defaults, 2 in
+# 99-hardening.sysctl.conf) you are then refused when you open someone else's
+# file there — every rebuild fails. A lock in a home serialises that one
+# account's runs, which is the overlap that happens: a second terminal, or
+# `mt deploy` while a rebuild is still going.
+exec 9>"$LOCKFILE" || fail "cannot open the lock file $LOCKFILE"
+flock -n 9 || fail "another dev deploy is already running (lock: $LOCKFILE)"
 
 DEV_USER=$(id -un)
 [[ -f $SITE/artisan ]] || fail "$SITE does not look like a Laravel app (no artisan)"

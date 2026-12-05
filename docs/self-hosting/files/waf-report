@@ -16,24 +16,36 @@
 #
 # A refusal counts as a VISITOR'S when the request carried the app's session
 # cookie AND at least one rule besides the scanner rules matched AND its client
-# made no scanner-only refusal in the same window. The cookie alone is not
-# enough: a scanner keeps a cookie from its first response, and its probes for
-# backup files and dotfiles (920440, 930130, 920500 — rules that fire on file
-# NAMES no app serves) then carry it — measured on one app, 20 of 383 refusals
-# in two weeks, every one of them a scanner. The same scanner's PAYLOADS (a
-# shell expression POSTed to /, say) trip ordinary rules, so its client gives
-# it away instead: no visitor's browser asks for /phpinfo.php.bak, and a client
-# that did is a scanner for the whole window. Only when an app has
-# at least one visitor refusal in the window does its report go out, through
-# that app's channels (notify sends each on its own, so one failing does not
-# cost the others). Everything else is only counted. The full list, with times and
-# clients, goes to the journal:
+# made no scanner-only refusal in the same window.
+#
+# THE COOKIE TEST IS PRESENCE ONLY: a cookie of that NAME, which any client can
+# send with any value — the value is the app's encrypted session, and nothing
+# here can check it. So a report is a lead, not a verdict: before loosening an
+# exclusion over one, find the same client (the journal has its address) in the
+# app's own access log, making signed-in requests the app answered around that
+# time. A WAF refusal itself never reaches the app, so its log holds only the
+# requests around it.
+#
+# Nor is the cookie enough on its own: a scanner keeps a cookie from its first
+# response, and its probes for backup files and dotfiles (920440, 930130,
+# 920500 — rules that fire on file NAMES no app serves) then carry it — measured
+# on one app, 20 of 383 refusals in two weeks, every one of them a scanner. The
+# same scanner's PAYLOADS (a shell expression POSTed to /, say) trip ordinary
+# rules, so its client gives it away instead: no visitor's browser asks for
+# /phpinfo.php.bak, and a client that did is a scanner for the whole window.
+#
+# Only when an app has at least one visitor refusal in the window does its
+# report go out, through that app's channels (notify sends each on its own, so
+# one failing does not cost the others). Everything else is only counted. The
+# full list, with times and clients, goes to the journal:
 #   journalctl -u waf-report
 #
 # The report names the path (ids folded to {id}), the rules and the request
 # field each rule matched in. It never names the matched value, the query
 # string or the client address: those are the visitor's, and every channel is a
-# third party.
+# third party. The path and the field are the requester's own words, so both are
+# percent-encoded down to characters that mean nothing to Markdown before they
+# go into the report's code spans (see markdown_safe).
 #
 # Each app has its own window, from the end of its previous successful run's
 # window to one second ago; the first run looks back a day. An app whose report
@@ -62,6 +74,7 @@ import re
 import subprocess
 import sys
 import traceback
+import urllib.parse
 
 DEFAULT_CONFIG = "/etc/waf-report/apps.json"
 NOTIFY = os.environ.get("WAF_REPORT_NOTIFY", "/usr/local/sbin/notify")
@@ -84,6 +97,9 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 # "Matched Data: … found within ARGS:json.text: <value>" -> ARGS:json.text
 MATCHED_IN = re.compile(r"within ([A-Z_]+(?::[^\s:]+)?)")
+# What a path or a field name keeps as it is in a report; everything else is
+# percent-encoded. Letters, digits and `_.~-` are always kept (urllib's own set).
+MARKDOWN_SAFE = "/{}%=&?:+,"
 
 
 def deliver(app, title, text, failed=False):
@@ -97,6 +113,15 @@ def deliver(app, title, text, failed=False):
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"{app['name']}: notify did not run ({type(error).__name__}: {error})", file=sys.stderr)
         return -1
+
+
+def markdown_safe(value):
+    """Percent-encodes every character of a requester's string except letters, digits and
+    `/._~{}%=&?:+,-`, for a report rendered as Markdown. The path and the argument name are chosen
+    by whoever sent the request: a backtick would close the code span around them and let the rest
+    render as Markdown — a link, a mention, bold text — in the owner's channel. What is kept here is
+    inert there, and `%` is kept so a path that arrived encoded reads as it was sent."""
+    return urllib.parse.quote(value, safe=MARKDOWN_SAFE)
 
 
 def audit_timestamp(value):
@@ -131,8 +156,9 @@ def app_for(transaction, hosts, all_apps, apps):
 
 
 def is_visitor(app, headers, findings):
-    """The app's session cookie AND a rule that is not a scanner's: see the header comment.
-    The third condition, the client's other refusals, needs the whole window (see collect)."""
+    """A cookie named like the app's session AND a rule that is not a scanner's: see the header
+    comment. Only the cookie's presence can be checked, never its value. The third condition, the
+    client's other refusals, needs the whole window (see collect)."""
     cookies = headers.get("cookie", "")
     has_session = re.search(rf"(?:^|;\s*){re.escape(app['session_cookie'])}=", cookies) is not None
     return has_session and any(rule not in SCANNER_RULES for rule, _, _ in findings)
@@ -175,14 +201,15 @@ def collect(config, apps, since):
             if rule in VERDICT_RULES:
                 continue
             matched_in = MATCHED_IN.search(details.get("data", ""))
-            findings.append((rule, message.get("message", ""), matched_in.group(1) if matched_in else ""))
+            findings.append((rule, message.get("message", ""), markdown_safe(matched_in.group(1)) if matched_in else ""))
         request = transaction["request"]
         result["refusals"].append({
             "when": when,
             "client": transaction.get("client_ip", "?"),
             "id": transaction.get("unique_id", "?"),
             "status": transaction["response"]["http_code"],
-            "request": f"{request.get('method', '?')} {UUID.sub('{id}', request.get('uri', '').split('?')[0])}",
+            "request": (f"{markdown_safe(str(request.get('method', '?')))} "
+                        f"{markdown_safe(UUID.sub('{id}', str(request.get('uri', '')).split('?')[0]))}"),
             "findings": findings,
             "visitor": is_visitor(app, headers, findings),
         })
@@ -207,9 +234,11 @@ def report_text(app, since, until, visitors, others, zone):
             rule_messages.setdefault(rule, text)
 
     lines = [
-        f"{since:%Y-%m-%d %H:%M} – {until:%Y-%m-%d %H:%M} {zone}. These requests carried {app['label']}'s "
-        "session cookie and tripped more than a scanner's file-name rules, so they were most likely the "
-        f"app's own: a false positive in the WAF exclusions (`{app['exclusions']}`) looks like this.",
+        f"{since:%Y-%m-%d %H:%M} – {until:%Y-%m-%d %H:%M} {zone}. These requests carried a cookie named "
+        f"like {app['label']}'s session and tripped more than a scanner's file-name rules, so they may "
+        f"have been the app's own: a false positive in the WAF exclusions (`{app['exclusions']}`) looks "
+        "like this. Only the cookie's name was checked, and any client can send one — find the same "
+        "client in the app's own access log, making signed-in requests, before loosening an exclusion.",
         "",
     ]
     for (request, findings), group in groups.items():

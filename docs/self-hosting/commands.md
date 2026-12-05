@@ -36,8 +36,21 @@ argument to roll back to a known-good commit.
 
 The script puts the site into maintenance mode first and **deliberately leaves it there if the deploy
 fails** — serving new code against a half-applied migration is worse than showing a maintenance page.
-It also refuses to run if the working tree is dirty, on the grounds that someone hand-patched the box
-and `git reset --hard` would silently destroy their work.
+It also refuses to run if the working tree is dirty, staged changes included, on the grounds that
+someone hand-patched the box and `git reset --hard` would silently destroy their work, and refuses a
+second run while one is going (the lock is in `mixtape-deploy`'s home, not in `/tmp`, where any
+account could create the file first).
+
+**The health check fetches the real page, past the maintenance page.** While the site is down,
+`public/index.php` answers with the pre-rendered 503 before it loads a single class, so a 503 says
+nothing about the new code. Every artisan step runs under the CLI's `php.ini`, which is not the pool's:
+an `open_basedir`, a `disable_functions` entry or an extension only the CLI loads passes all of them
+and breaks every request. So the script puts the site down with a secret made for that deploy, asks
+`HEALTH_URL`'s host for `/<secret>` — the framework answers `302` with a bypass cookie — and then
+requires `200` for `HEALTH_URL` itself, carrying that cookie. Anything else leaves the site in
+maintenance. `HEALTH_URL` must therefore be a page a guest can open, on the canonical host. If lifting
+maintenance at the end fails, the script says so and exits non-zero rather than reporting a deploy
+that left production down.
 
 ### Rebuilding the dev site — `mixtape-dev-deploy`
 
@@ -85,11 +98,19 @@ sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan <command>
 Always as `www-data`, so anything artisan writes is owned by the runtime user.
 
 > `artisan tinker` fails with `Writing to directory /var/www/.config/psysh is not allowed` — www-data's
-> home is deploy-owned by design. Give it a writable home for the one command:
+> home is deploy-owned by design. Give it a home of its own for the one command, made by www-data, so
+> nobody else can enter it:
 >
 > ```bash
-> sudo -u www-data env HOME=/tmp /usr/bin/php /var/www/mixtape.prod/artisan tinker --execute='...'
+> H=$(sudo -u www-data mktemp -d)
+> sudo -u www-data env HOME="$H" XDG_RUNTIME_DIR="$H" /usr/bin/php /var/www/mixtape.prod/artisan tinker --execute='...'
+> sudo -u www-data rm -rf "$H"
 > ```
+>
+> **Not `HOME=/tmp`.** psysh then reads `/tmp/.config/psysh/config.php` and keeps its history beside
+> it — a fixed path in a directory every local account can write to, so whoever creates it first runs
+> code as `www-data` the next time anyone opens tinker. `XDG_RUNTIME_DIR` too, because without it
+> psysh falls back to a fixed `/tmp/psysh`. `mt tinker --prod` does all of this for you.
 
 `artisan about` is the fastest way to see what the application actually believes about its
 configuration — particularly the mail and database drivers, which is where a stale config cache shows
@@ -270,9 +291,18 @@ the prompt as a feature: one more beat of friction between a typo and production
 
 **Destructive migrations against prod require typing `PRODUCTION` first.** `migrate:fresh`,
 `migrate:refresh`, `migrate:reset`, `migrate:rollback` and `db:wipe` are one fumbled flag away from
-their harmless dev equivalents. Laravel's own `--force` confirmation is no help here: artisan runs
-non-interactively on the far side of an ssh pipe, where that prompt never fires. The wrapper therefore
-asks on the *workstation* side, reading from `/dev/tty` so a piped stdin cannot answer for you.
+their harmless dev equivalents. Laravel asks as well — prod always gets `ssh -tt`, so artisan has a
+terminal and its own "Are you sure?" fires — but that is a yes/no on the far side of the connection,
+after the command was sent, and a habitual `--force` skips it. The wrapper therefore asks on the
+*workstation* side, before anything is sent, reading from `/dev/tty` so a piped stdin cannot answer for
+you; with no terminal at all, the answer is no.
+
+It recognises the commands the way artisan does, not by exact spelling: Symfony's console runs any
+unambiguous abbreviation, segment by segment, and ignores case when nothing matches exactly — so
+`migrate:fr`, `mig:fresh`, `db:w` and `DB:WIPE` are asked about too. Leading options do not hide the
+command (`--no-interaction migrate:fresh`), nor does an option's value written with a space
+(`--env production db:wipe`). A plain `migrate` is never asked about: one segment never resolves to a
+two-segment command, and it is the forward migration every deploy runs.
 
 **`mt deploy` only starts the server's deploy script.** Maintenance-mode handling, the dirty-tree
 refusal and the health check stay in `mixtape-prod-deploy` / `mixtape-dev-deploy`; the wrapper
@@ -293,8 +323,10 @@ rollback) there is nothing to compare, and the check is skipped.
   shell — it has to happen *inside* the sudo.
 - **`sudo -u www-data -s` exits immediately.** `-s` runs the target user's login shell, and
   `www-data`'s is `/usr/sbin/nologin` by design, so you get "This account is currently not available"
-  rather than a shell. Name the shell explicitly (`sudo -u www-data bash`), and give it `HOME=/tmp`
-  so it is not trying to write history into `/var/www`.
+  rather than a shell. Name the shell explicitly (`sudo -u www-data bash`), and give it a private
+  `HOME` (as for tinker, above) so it is not trying to write history into `/var/www` — never
+  `HOME=/tmp`, where an interactive bash would run whatever `/tmp/.bashrc` somebody left there.
+  `mt shell --prod` does.
 - **`storage/logs/laravel.log` does not exist on prod.** The two sites run different log drivers: dev
   is `single`, which writes exactly that file, while prod's `.env` sets `LOG_CHANNEL=stack` and
   `LOG_STACK=daily`, and Laravel's **daily** driver writes `laravel-YYYY-MM-DD.log` instead. Anything
@@ -302,9 +334,12 @@ rollback) there is nothing to compare, and the check is skipped.
   Resolve the newest `laravel*.log` at read time instead — that is right under either driver, and
   survives the date rolling over. Note the auth channel is a *separate* `single` file,
   `storage/logs/auth.log`, which is what the fail2ban jail reads.
-- **`artisan tinker` on prod needs `HOME=/tmp`** — the psysh problem noted above. The wrapper applies
-  it to both `mt tinker --prod` and `mt artisan tinker --prod`, since they are the same underlying
-  command.
+- **`artisan tinker` on prod needs a `HOME` of its own** — the psysh problem noted above. The wrapper
+  gives every prod session a fresh one: a `mktemp -d` run *as* `www-data` inside the remote command,
+  so the directory is `0700` and only `www-data` can enter it, with `HOME` and the XDG directories
+  pointing into it and an `EXIT` trap removing it when the session ends. It applies to both
+  `mt tinker --prod` and `mt artisan tinker --prod`, since they are the same underlying command, and
+  to `mt shell --prod`.
 - **macOS ships bash 3.2**, where expanding an *empty* array under `set -u` is an "unbound variable"
   abort, not an empty expansion. `"${ARGS[@]}"` therefore breaks the commonest call of all —
   `mt tinker --dev`, which has no remaining arguments. Every such expansion needs the
@@ -457,7 +492,7 @@ answer to a dropped connection is to run it again — `--partial-dir` keeps the 
 and the loop re-runs up to `--attempts` times with a backoff. What makes that work is `--timeout`: an
 interrupted transfer has to *fail* before it can be retried, and without an I/O timeout a stalled
 connection simply hangs. Exit codes that mean the invocation is wrong (`1`, `2`, `4`) are not retried,
-because they will fail identically five times.
+because they will fail identically five times; nor is `25`, the deletion cap below.
 
 **`--mirror` is refused where the filesystem renames what you write.** macOS writes a filename to FAT
 in *decomposed* form — `é` becomes `e` plus a combining accent — while the server stores whatever the
@@ -485,6 +520,22 @@ migration because that data exists nowhere else. Here everything on the destinat
 something the server still has, so a wrong answer costs a re-run — the question exists only so a
 `--mirror` that would empty the disk cannot pass unnoticed, and it is asked only when the plan
 actually contains deletions.
+
+**With no terminal to ask on, the answer is no — unless `--yes` gave it in advance.** A run from
+launchd, over `ssh` without a TTY or with stdin from `/dev/null` has nobody to answer, and deleting
+unasked there is exactly the unnoticed `--mirror` the question exists for. So such a run refuses,
+having copied and deleted nothing, and says to add `--yes`:
+
+```bash
+mt sync music /Volumes/<usb-label>/ --mirror --yes   # unattended: agree to the plan's deletions
+```
+
+**The real run never deletes more than the plan showed**, asked or not. The plan's count goes to
+rsync as `--max-delete`, so a library that lost files between the plan and the copy cannot turn an
+approved "delete 3" into "delete 3,000": rsync stops at the count and exits `25`, which is never
+retried, and the next run shows the new plan. The cap counts down across retries, so deletions an
+interrupted attempt already made come off it. With nothing left to delete, `--delete` is not passed
+at all, because openrsync reads `--max-delete=0` as *no limit*.
 
 **The AppleDouble sweep is not optional.** macOS stamps a file it creates with an extended attribute,
 and FAT cannot store one — so the volume driver spills each into a 4 KB `._<name>` sidecar beside the
@@ -656,6 +707,7 @@ make a recipe copied from anywhere else fail on the first line.
 | Flag | | Consequence |
 | --- | --- | --- |
 | `--modify-window`, `--partial-dir`, `--timeout`, `--contimeout`, `--include`, `--prune-empty-dirs`, `--delete`, `--bwlimit`, `--itemize-changes`, `--stats` | present | nothing to work around |
+| `--max-delete` | present, **`0` means unlimited** | rsync 3.x reads `0` as "delete nothing"; openrsync deletes everything. Leave `--delete` off instead of passing a zero cap. Reaching a cap exits `25`, as in rsync 3.x |
 | `--no-perms`, `--no-owner`, `--no-group` | **missing** | nothing to subtract from `-a`, so build up from `-rt` instead |
 | `--info=progress2` | **missing** | `--progress` reports per *file*; an overall figure has to be counted |
 | `--dry-run` | **missing** | `-n` works; only the long spelling is absent |

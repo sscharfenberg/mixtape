@@ -288,7 +288,7 @@ run_sweep() {
     [ "$TRANSPORT" = adb ]
     [ "$DEVICE_DIR" = /sdcard/Music ]
     [ "$DRY" = 1 ]
-    parse_args audiobooks /Volumes/CAR-AUDIO/
+    parse_args audiobooks /Volumes/MIXSTICK/
     [ "$TRANSPORT" = disk ]
     [ "$SRC" = /var/media/audiobooks ]
 }
@@ -369,7 +369,7 @@ installed_pair() {
         run bash "$MT_SCRIPT" sync music adb: "$flag" < /dev/null
         [ "$status" -eq 1 ]
         output_has "$flag means nothing to sync"
-        run bash "$MT_SCRIPT" sync "$flag" music /Volumes/CAR-AUDIO/ < /dev/null
+        run bash "$MT_SCRIPT" sync "$flag" music /Volumes/MIXSTICK/ < /dev/null
         [ "$status" -eq 1 ]
         output_has "$flag means nothing to sync"
     done

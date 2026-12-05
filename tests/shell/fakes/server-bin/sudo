@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A stand-in for the server's `sudo -u USER command…`: drops the `-u USER` and
+# runs the command as whoever is running the test. What a test can still see
+# through it is everything `mt` itself decides — the command line, the
+# environment the command is given, the directories it makes.
+
+set -euo pipefail
+
+if [[ ${1:-} == -u ]]; then
+    shift 2
+fi
+exec "$@"

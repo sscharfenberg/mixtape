@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The server's PHP as far as `mt` can tell: mt.bats points `mt`'s PHP at this
+# file. It runs nothing; it prints the environment the session was given and the
+# words it was called with, one `key=value` per line, for a test to read back.
+
+set -euo pipefail
+
+printf 'HOME=%s\n' "$HOME"
+printf 'HOME_MODE=%s\n' "$(stat -f %Lp "$HOME" 2>/dev/null || echo none)"
+printf 'XDG_CONFIG_HOME=%s\n' "${XDG_CONFIG_HOME:-}"
+printf 'XDG_DATA_HOME=%s\n' "${XDG_DATA_HOME:-}"
+printf 'XDG_RUNTIME_DIR=%s\n' "${XDG_RUNTIME_DIR:-}"
+printf 'ARGS=%s\n' "$*"

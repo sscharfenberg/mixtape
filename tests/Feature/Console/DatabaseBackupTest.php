@@ -106,6 +106,47 @@ class DatabaseBackupTest extends TestCase
         $this->assertFileDoesNotExist($drop);
     }
 
+    /**
+     * A RETENTION THAT IS NOT A POSITIVE WHOLE NUMBER REFUSES THE RUN. Cast with `(int)`, a blank
+     * `MIXTAPE_DB_BACKUP_RETENTION_DAYS=` and `--retention-days=thirty` are both 0, which prunes
+     * every dump older than today — and a negative window deletes the dump this run just wrote.
+     * Nothing may run and nothing may go.
+     */
+    public function test_a_retention_window_that_is_not_a_positive_whole_number_refuses_the_run(): void
+    {
+        $drive = $this->drive();
+        $yesterday = $drive.'/mixtape-db-'.CarbonImmutable::today()->subDay()->format('Y-m-d').'.dump';
+        File::put($yesterday, 'yesterday');
+
+        Process::fake();
+
+        foreach (['thirty', '0', '-1', '7.5', ''] as $days) {
+            $this->artisan('app:db-backup', ['--path' => $drive, '--retention-days' => $days])->assertExitCode(1);
+        }
+
+        // The config's own value goes through the same check: a blank env var arrives cast to 0.
+        config(['mixtape.backup.retention_days' => 0]);
+        $this->artisan('app:db-backup', ['--path' => $drive])->assertExitCode(1);
+
+        Process::assertNothingRan();
+        $this->assertFileExists($yesterday);
+    }
+
+    /** `--keep-all` prunes nothing, so a broken window is no reason to refuse it. */
+    public function test_keep_all_needs_no_retention_window(): void
+    {
+        $drive = $this->drive();
+        File::put($drive.'/mixtape-db-'.CarbonImmutable::now()->format('Y-m-d').'.dump.partial', 'archive bytes');
+        config(['mixtape.backup.retention_days' => 0]);
+
+        Process::fake([
+            '*pg_dump*' => Process::result(''),
+            '*pg_restore*' => Process::result('123; TABLE users'),
+        ]);
+
+        $this->artisan('app:db-backup', ['--path' => $drive, '--keep-all' => true])->assertExitCode(0);
+    }
+
     public function test_keep_all_writes_the_dump_and_prunes_nothing(): void
     {
         $drive = $this->drive();

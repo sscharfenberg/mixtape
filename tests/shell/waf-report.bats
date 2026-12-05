@@ -62,8 +62,9 @@ EOF
 }
 
 # One audit-log line: refusal HOST COOKIE STATUS URI RULE [HTTP_VERSION] [CLIENT]
-# [TRANSACTION_ID] — an empty HOST leaves the header out, as nginx does over
-# HTTP/3, and an empty CLIENT keeps the default.
+# [TRANSACTION_ID] [FIELD] — an empty HOST leaves the header out, as nginx does
+# over HTTP/3, an empty CLIENT keeps the default, and FIELD is where the rule
+# matched (default ARGS:q).
 # The timestamp is ten minutes ago in server time, the shape ModSecurity writes;
 # the matched value is a script tag, which a report must never repeat.
 refusal() {
@@ -72,7 +73,8 @@ import datetime, json, sys
 host, cookie, status, uri, rule = sys.argv[1:6]
 version = float(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] else 2.0
 client = sys.argv[7] if len(sys.argv) > 7 and sys.argv[7] else "203.0.113.7"
-unique_id = sys.argv[8] if len(sys.argv) > 8 else "test-1"
+unique_id = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] else "test-1"
+field = sys.argv[9] if len(sys.argv) > 9 else "ARGS:q"
 headers = {"Cookie": cookie} if cookie else {}
 if host:
     headers["Host"] = host
@@ -83,7 +85,7 @@ print(json.dumps({"transaction": {
     "response": {"http_code": int(status)},
     "messages": [
         {"message": "a rule", "details": {"ruleId": rule,
-         "data": "Matched Data: <script> found within ARGS:q: <script>alert(1)</script>"}},
+         "data": f"Matched Data: <script> found within {field}: <script>alert(1)</script>"}},
         {"message": "Inbound Anomaly Score Exceeded", "details": {"ruleId": "949110", "data": ""}},
     ],
 }}))
@@ -120,6 +122,33 @@ waf_report() {
     output_lacks "alert(1)"
     output_lacks "secret-term"
     output_lacks "203.0.113.7"
+}
+
+@test "a path and a field name cannot break out of their code spans into Markdown" {
+    # Both are the requester's own words. A backtick would close the span, and the
+    # rest would render in the owner's channel as a link and a mention.
+    # Read off a dry run, which prints the Markdown itself: the file channel the
+    # other tests read strips backticks and asterisks, as every channel but
+    # Discord's does, and would hide the very thing under test.
+    refusal mix.example "mix-session=abc" 403 '/x`](https://evil.example)**@everyone**`?q=1' 941100 "" "" "" 'ARGS:a`b'
+
+    waf_report --dry-run
+    [ "$status" -eq 0 ]
+    output_has '`GET /x%60%5D%28https://evil.example%29%2A%2A%40everyone%2A%2A%60`'
+    output_has 'in `ARGS:a%60b`'
+    output_lacks '](https://evil'
+    output_lacks '**@everyone'
+    output_lacks 'a`b'
+}
+
+@test "a report says the cookie was only seen by name, and to confirm in the app's own log" {
+    refusal mix.example "mix-session=abc" 403 "/?q=<script>" 941100
+
+    waf_report
+    [ "$status" -eq 0 ]
+    run cat "$MIX_OUT"
+    output_has "Only the cookie's name was checked"
+    output_has "app's own access log"
 }
 
 @test "a scanner's file-name probe is not a visitor's, even carrying the session cookie" {

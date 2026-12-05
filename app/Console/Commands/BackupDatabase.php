@@ -66,7 +66,14 @@ class BackupDatabase extends Command
         }
 
         $directory = (string) ($this->option('path') ?? config('mixtape.backup.path'));
-        $retention = (int) ($this->option('retention-days') ?? config('mixtape.backup.retention_days', 30));
+        $keepAll = (bool) $this->option('keep-all');
+        $retention = $keepAll ? null : $this->retentionDays();
+
+        // Refused before anything runs, like the unmounted drive below: a run that cannot be
+        // trusted to prune is not one to start. `--keep-all` prunes nothing, so it needs no window.
+        if (! $keepAll && $retention === null) {
+            return self::FAILURE;
+        }
 
         if (! $this->ensureDirectory($directory)) {
             return self::FAILURE;
@@ -100,11 +107,36 @@ class BackupDatabase extends Command
         chmod($final, 0640);
         $this->info('Wrote '.$this->human((int) filesize($final)).' to '.basename($final));
 
-        if (! $this->option('keep-all')) {
+        if ($retention !== null) {
             $this->prune($directory, $retention);
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The retention window in whole days, or null — with the failure reported — when it is not one.
+     *
+     * VALIDATED, NEVER CAST, because the cast is what makes a typo destructive. `(int)` turns a
+     * blank `MIXTAPE_DB_BACKUP_RETENTION_DAYS=` (which the config file has already cast to 0) and a
+     * `--retention-days=thirty` into 0, and a window of 0 days prunes every dump older than today;
+     * a negative one reaches into the future and deletes the dump this run just wrote. The backup
+     * drive is the copy that exists to survive the other one, so anything but a positive whole
+     * number refuses the run rather than guessing.
+     */
+    private function retentionDays(): ?int
+    {
+        $raw = $this->option('retention-days') ?? config('mixtape.backup.retention_days', 30);
+        $days = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($days === false) {
+            $this->reportFailure('the retention window must be a whole number of days, at least 1 — got "'
+                .(is_scalar($raw) ? (string) $raw : get_debug_type($raw)).'"; nothing was dumped or pruned');
+
+            return null;
+        }
+
+        return $days;
     }
 
     /**

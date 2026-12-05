@@ -298,7 +298,10 @@ reads like SQL, a playlist name with a `<` — is invisible: the visitor gets a 
 learns of it. [`files/waf-report`](files/waf-report) reads the audit log once a day and sends a report
 **only when a refusal looks like a real visitor's**. That needs all three of:
 
-- the app's **session cookie** on the request — a real page sets it, most scanners never keep it;
+- the app's **session cookie** on the request — a real page sets it, most scanners never keep it. Only
+  its *name* can be checked, never its value, and any client can send one, so a report is a lead to
+  confirm rather than a verdict: find the same client in the site's access log, making signed-in
+  requests around that time, before loosening an exclusion;
 - a rule **beyond the file-name rules** (920440 backup files, 930130 restricted files, 920500
   restricted extensions) — a scanner that did keep the cookie still trips only those on its probes
   for `/.env` and `/index.php.bak`;
@@ -308,7 +311,10 @@ learns of it. [`files/waf-report`](files/waf-report) reads the audit log once a 
 Measured on a public instance: of 437 refusals in two weeks, 20 carried the session cookie and **none**
 passed all three, so a quiet day sends nothing. A report names the path (ids folded), the rules and the
 request field each one matched in — **never the value, the query or the client address**, since the
-channel is a third party. Everything else, with times and clients, goes to the journal.
+channel is a third party. The path and the field name are whatever the requester sent, so both are
+percent-encoded down to characters Markdown gives no meaning to: a backtick in a path would otherwise
+close its code span and render the rest — a link, a mention — in the channel. Everything else, with
+times and clients, goes to the journal.
 
 ```bash
 sudo install -m 750 $SRC/waf-report /usr/local/sbin/waf-report

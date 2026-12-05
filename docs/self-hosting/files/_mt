@@ -149,6 +149,7 @@ _mt() {
         local -a opts
         opts=(
             '--mirror[also delete files the library no longer has (local disks only)]'
+            '--yes[agree to the deletions in advance, for a run with no terminal to ask on]'
             '--all[carry every file, not just audio and cover images]'
             '-n[show the plan and exit without writing]'
             '--attempts[retries on a dropped connection]:attempts:(3 5 10)'
@@ -207,9 +208,10 @@ _mt() {
                 # for the reason _mt_target_flags gives.
                 local expl
                 local -a flags descs
-                flags=(--mirror --all -n --attempts --bwlimit= --stats)
+                flags=(--mirror --yes --all -n --attempts --bwlimit= --stats)
                 descs=(
                     '--mirror    -- also delete files the library no longer has'
+                    '--yes       -- agree to the deletions in advance (no terminal to ask on)'
                     '--all       -- carry every file, not just audio and cover images'
                     '-n          -- show the plan and exit without writing'
                     '--attempts  -- retries on a dropped connection'

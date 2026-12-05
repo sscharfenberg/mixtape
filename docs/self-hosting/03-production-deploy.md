@@ -200,6 +200,20 @@ block references it. `mixtape-hardening.conf` is there for the same reason. It h
 prod vhost uses to refuse multipart bodies with a 415 (the app takes no uploads, so only an attack
 sends one), plus the TLS cipher and session settings every vhost inherits.
 
+**Stop nginx naming its version.** The `Server` header and nginx's own error pages carry it,
+which tells a scanner which advisories to try and nobody else anything. The switch is already in
+Debian's `/etc/nginx/nginx.conf`, commented out — uncomment it there rather than adding it to a
+`conf.d/` file, because a second `server_tokens` in the `http` context is a duplicate-directive
+error:
+
+```bash
+sudo sed -i 's/^\(\s*\)# *server_tokens off;/\1server_tokens off;/' /etc/nginx/nginx.conf
+grep -n 'server_tokens' /etc/nginx/nginx.conf    # one line, not commented out
+```
+
+After the reload at the end of this step, `curl -sI https://<your-domain>/ | grep -i '^server:'`
+answers `server: nginx` with no version.
+
 > ⚠️ **The `default_server` swap.** The **catch-all** takes the `default_server` flag, so it must come
 > **off the dev vhost in the same change**. Two `default_server` blocks on one port is a hard nginx
 > error and `nginx -t` will refuse to reload, leaving you with neither site updated. Production never
@@ -384,6 +398,7 @@ R="--resolve <your-domain>:443:<server-lan-ip> --resolve <your-domain>:80:<serve
 curl -skI $R https://<your-domain>/ | head -1                   # 200
 curl -sI  $R http://<your-domain>/  | head -1                   # 301 -> https
 curl -skI $R https://<your-domain>/ | grep -iE 'content-security|x-frame|x-content|referrer'
+curl -skI $R https://<your-domain>/ | grep -i '^server:'        # "nginx", no version
 curl -sk  $R -o /dev/null -w '%{http_code}\n' -F probe=1 https://<your-domain>/   # 415
 sudo tail -n 40 /var/log/nginx/mixtape.prod.error.log
 sudo tail -n 40 /var/log/php/mixtape-prod.error.log
@@ -587,8 +602,11 @@ sudo systemctl enable --now mixtape-library-scan.timer
 
 Verify: `systemctl list-timers mixtape-library-scan.timer` shows the next run;
 `journalctl -u mixtape-library-scan.service` and `storage/logs/library.log` show
-what happened. `app:update` alerts on its own (fatal / empty-area / skipped-files
-→ e-mail + non-zero exit), so no `OnFailure=` reporter is wired to the unit.
+what happened. `app:update` alerts on its own (fatal / empty-area / withheld-deletions /
+skipped-files → e-mail, and a non-zero exit for all but skipped files), so no `OnFailure=`
+reporter is wired to the unit. The timer never passes `--allow-mass-delete`: a nightly scan that
+finds a large part of an area gone keeps those rows and asks a person first
+([`../artisan-commands.md`](../artisan-commands.md) → *Mass-delete guard*).
 
 > **Adjust the cadence** in `mixtape-library-scan.timer` (`OnCalendar=`). Nightly
 > suits a collection that changes occasionally; steady-state re-scans are
@@ -631,12 +649,18 @@ Verify: `systemctl list-timers mixtape-replaygain.timer` shows the next Saturday
 Share links expire after seven days, and a dead row is kept for a while after that
 on purpose — the owner's list at `/dashboard/shared` shows it, so a link a friend
 opens on day nine can be re-sent in one press rather than having vanished. What
-sweeps them eventually is a **weekly** timer running Laravel's own prune command
-against one model:
+sweeps them eventually is a **weekly** timer running Laravel's own prune command:
 
 ```
-php artisan model:prune --model="App\Models\Share"
+php artisan model:prune
 ```
+
+**No `--model`, deliberately.** The command discovers every model using `Prunable` or
+`MassPrunable`, and `Share` is the only one, so naming it buys nothing — while passing a
+backslashed class name through a unit file costs a silent failure mode: `model:prune`
+filters `--model` by `class_exists` alone, so a name mangled by systemd's own unescaping
+prints "No prunable models found." and exits 0. That is a green weekly timer that prunes
+nothing, forever.
 
 The window is `App\Models\Share::PRUNE_AFTER_DAYS` (30) past `valid_until`, so the
 command is idempotent and a missed week costs nothing — the next run deletes
@@ -652,35 +676,33 @@ honest way to find out that a fresh instance has nothing to sweep — or that a
 long-running one has more than expected:
 
 ```bash
-sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan model:prune --model="App\Models\Share" --pretend
+sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan model:prune --pretend
 ```
 
 | File | Destination | Purpose |
 | --- | --- | --- |
 | [`files/mixtape-share-prune.service`](files/mixtape-share-prune.service) | `/etc/systemd/system/…` | the oneshot unit (www-data) |
-| [`files/mixtape-share-prune.timer`](files/mixtape-share-prune.timer) | `/etc/systemd/system/…` | Mondays `05:30`, `Persistent=true` |
+| [`files/mixtape-share-prune.timer`](files/mixtape-share-prune.timer) | `/etc/systemd/system/…` | Mondays `03:30`, `Persistent=true` |
 
 ```bash
 sudo install -m 0644 -o root -g root mixtape-share-prune.service mixtape-share-prune.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-**Check what systemd parsed, before running anything.** This unit's `ExecStart` carries a
-class name full of backslashes (`--model="App\\Models\\Share"`), and systemd does its own
-unescaping — so what the *file* says and what PHP actually receives are two different
-questions. `systemctl cat` answers the first. Only this answers the second:
+**Check what systemd parsed, before running anything.** What the unit *file* says and what
+PHP actually receives are two different questions whenever a command line holds escaping,
+quoting or `%` specifiers. `systemctl cat` answers the first; only this answers the second:
 
 ```bash
 systemctl show mixtape-share-prune.service -p ExecStart
 ```
 
 ```
-ExecStart={ path=/usr/bin/php ; argv[]=/usr/bin/php /var/www/mixtape.prod/artisan model:prune --model=App\Models\Share ; … }
+ExecStart={ path=/usr/bin/php ; argv[]=/usr/bin/php /var/www/mixtape.prod/artisan model:prune ; … }
 ```
 
-Single backslashes in `argv[]` is the answer you want. It is read-only and needs no run, which
-makes it the cheapest way to settle any unit whose command line contains escaping, quoting or
-`%` specifiers — not just this one.
+It is read-only and needs no run, which makes it the cheapest way to settle any unit's command
+line — not just this one.
 
 **Then run it once by hand** and read the journal, before arming the timer:
 
@@ -691,7 +713,8 @@ systemctl status mixtape-share-prune.service --no-pager
 
 `Type=oneshot`, so `start` blocks until it finishes. What proves the install is
 `status=0/SUCCESS` together with artisan's own line — `No prunable [App\Models\Share] records
-found.` is a *success*: it means the class resolved and the database answered. A fresh instance
+found.` is a *success*: it means discovery found the model and the database answered, where
+`No prunable models found.` would mean it found nothing to look at. A fresh instance
 has nothing old enough to sweep for weeks, so zero is the expected count, and the run is still
 worth making: it is the only check that the unit executes as **www-data under systemd**, whose
 environment is not the one `sudo -u www-data` from your shell gives it.
@@ -710,7 +733,7 @@ failure here leaves a few stale rows in one table, not a broken instance or a lo
 backup, and the next week's run picks them up.
 
 > **It cannot delete a live link.** The window is a column comparison against a
-> fixed grace period and `--model` pins the command to one model, so the blast
+> fixed grace period and `Share` is the app's only prunable model, so the blast
 > radius is one table and one `WHERE` clause. `PruneSharesTest` asserts both edges
 > of that window and that a live link survives.
 

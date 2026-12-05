@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# A stand-in for `ssh`, first on PATH for mt.bats. Every call is appended to
+# FAKE_SSH_LOG as one line — its words, then the remote command — which is how a
+# test proves that nothing reached the server. With FAKE_SSH_RUN=1 the remote
+# command is also run, by a shell on THIS machine, the way the server's login
+# shell would run it: the one string, re-split. Options (-tt, -o …) and the host
+# are skipped; the remote command is the last word, as `mt` always sends it.
+#
+# Knobs, all environment variables:
+#   FAKE_SSH_LOG   where the calls go (default: /dev/null)
+#   FAKE_SSH_RUN   1 to run the remote command here as well
+
+set -euo pipefail
+
+printf '%s\n' "$*" >> "${FAKE_SSH_LOG:-/dev/null}"
+
+if [[ ${FAKE_SSH_RUN:-0} == 1 ]]; then
+    exec bash -c "${!#}"
+fi

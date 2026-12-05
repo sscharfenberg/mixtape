@@ -10,7 +10,7 @@ Description=Daily MixTape database backup
 # for how much listening history a restore can cost: one day.
 #
 # 02:30 comes before the 04:00 restic run, which takes the dumps off-site, and is
-# clear of the 05:30 library scan and the Monday 05:30 share prune, so a slow
+# clear of the Monday 03:30 share prune and the 05:30 library scan, so a slow
 # night never has two of them contending for the same disk.
 OnCalendar=*-*-* 02:30:00
 

@@ -162,9 +162,9 @@ changes.
 > a 301 (the optional block in the vhost) so share links already sent keep working. Three things
 > come with it:
 >
-> - **Point the deploy script's `HEALTH_URL` at the new host first.** It does not follow redirects and
->   accepts only 200 or 503, so once the old name answers 301, every deploy fails — and a failed
->   deploy deliberately leaves production in maintenance mode.
+> - **Point the deploy script's `HEALTH_URL` at the new host first.** It does not follow redirects —
+>   it asks that host for the maintenance bypass and then for the page — so once the old name answers
+>   301, every deploy fails, and a failed deploy deliberately leaves production in maintenance mode.
 > - **Everyone signs in once more.** With `SESSION_DOMAIN=null` the session and remember-me cookies
 >   belong to the host that set them, and the new host never receives the old ones.
 > - **Per-device player settings reset once** (theme, volume, speed, visualiser): `localStorage` is
@@ -268,8 +268,10 @@ Then `optimize:clear` + `config:cache`, and confirm *Drivers → Mail* reads `sm
 ### Verify
 
 ```bash
-sudo -u www-data env HOME=/tmp /usr/bin/php /var/www/mixtape.prod/artisan tinker \
+H=$(sudo -u www-data mktemp -d)     # a home for psysh only www-data can enter — see commands.md
+sudo -u www-data env HOME="$H" XDG_RUNTIME_DIR="$H" /usr/bin/php /var/www/mixtape.prod/artisan tinker \
   --execute='Mail::raw("test", fn($m) => $m->to("you@example.com")->subject("test"));'
+sudo -u www-data rm -rf "$H"
 ```
 
 Then send one to [mail-tester.com](https://mail-tester.com) and check the **authentication** section —

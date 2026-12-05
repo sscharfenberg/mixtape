@@ -13,7 +13,7 @@
 #   mt logs -f --dev
 #   mt deploy                        # rebuild the dev site
 #   mt deploy --prod                 # deploy origin/main to production
-#   mt sync music /Volumes/CAR-AUDIO/  # copy the music onto a USB stick
+#   mt sync music /Volumes/<usb-label>/  # copy the music onto a USB stick
 #   mt sync audiobooks adb:          # …or onto a phone over USB
 #
 # The target flag may appear ANYWHERE in the line — `mt artisan down --dev` and
@@ -148,7 +148,7 @@ EXAMPLES
   mt artisan route:list --dev | grep song
   mt logs -f --prod
   mt deploy --prod
-  mt sync music /Volumes/CAR-AUDIO/
+  mt sync music /Volumes/<usb-label>/
   mt sync audiobooks adb: -n
 EOF
 }
@@ -194,16 +194,33 @@ else
     RUN_ARTISAN=("$PHP" "$SITE/artisan")
 fi
 
-# `artisan tinker` on prod needs a writable HOME. www-data's home is /var/www,
-# which is deploy-owned by design, and psysh refuses to start with "Writing to
-# directory /var/www/.config/psysh is not allowed". /tmp for the lifetime of the
-# one command is enough; nothing about the site is changed. Applied to BOTH
-# entry points — `mt tinker --prod` and `mt artisan tinker --prod` — because it
-# is the same underlying command either way. Dev is unaffected: it runs as you,
-# with your own home.
+# `artisan tinker` and `shell` on prod need a HOME of their own. www-data's home
+# is /var/www, which is deploy-owned by design, so psysh refuses to start
+# ("Writing to directory /var/www/.config/psysh is not allowed") and bash cannot
+# keep a history there.
+#
+# A FRESH PRIVATE DIRECTORY PER SESSION, not /tmp. With HOME=/tmp, psysh reads
+# and writes /tmp/.config/psysh and bash reads /tmp/.bashrc — fixed names in a
+# directory every local account can write to. Whoever creates them first can
+# read the session's history, or plant a config.php that psysh loads, or a
+# .bashrc that bash runs: code running as www-data, next to the app's secrets.
+# So the remote command makes its own: `mktemp -d`, run AS www-data, creates a
+# 0700 directory under an unguessable name that only www-data can enter, and the
+# EXIT trap removes it when the session ends. HOME and the XDG directories all
+# point into it, the runtime one too — unset, psysh would fall back to a fixed
+# /tmp/psysh. Written without newlines and quoted by remote_cmd's `printf %q`
+# like every other word, so any remote login shell reads it back unchanged.
+# Not run with `exec`, or the trap would never get its turn.
+PRIVATE_HOME='h=$(mktemp -d) || exit 1; trap "rm -rf -- \"\$h\"" EXIT; '
+PRIVATE_HOME+='HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" XDG_RUNTIME_DIR="$h" "$@"'
+
+# Points prod tinker's artisan at the private home above. Applied to BOTH entry
+# points — `mt tinker --prod` and `mt artisan tinker --prod` — because it is the
+# same underlying command either way. Dev is unaffected: it runs as you, with
+# your own home.
 prod_tinker_env() {
     if [[ $TARGET == prod ]]; then
-        RUN_ARTISAN=(sudo -u www-data env HOME=/tmp "$PHP" "$SITE/artisan")
+        RUN_ARTISAN=(sudo -u www-data bash -c "$PRIVATE_HOME" mt-tinker "$PHP" "$SITE/artisan")
     fi
 }
 
@@ -213,26 +230,82 @@ prod_tinker_env() {
 # remotely comparable: dev is reseeded in seconds, prod is user accounts,
 # playlists and listen history that exist nowhere else.
 #
-# Laravel's own --force confirmation does NOT protect you here: artisan is
-# running non-interactively on the far side of an ssh pipe, where that prompt
-# never fires. So the question has to be asked on THIS side, before anything is
-# sent.
+# Laravel asks too — prod always gets `ssh -tt`, so artisan has a terminal and
+# its own "Are you sure?" fires — but that is a yes/no on the far side of the
+# connection, after the command has been sent, and a habitual `--force` skips it.
+# This one is asked on THIS side, before anything is sent, wants a typed word,
+# and no flag answers it.
+DESTRUCTIVE_COMMANDS=(migrate:fresh migrate:refresh migrate:reset migrate:rollback db:wipe)
+
+# Whether a word names one of DESTRUCTIVE_COMMANDS the way artisan resolves it.
+# Symfony's console takes any unambiguous abbreviation, segment by segment
+# (`migrate:fr`, `mig:fresh`, `db:w`), and falls back to ignoring case, so an
+# exact comparison lets every one of those through. Matched as artisan matches:
+# the same number of `:`-segments, each a prefix of the command's, in any case.
+# A word ambiguous between two of them (`migrate:re`) is asked about as well,
+# although artisan would refuse it; one segment (`migrate`) never matches, as it
+# never resolves to a two-segment command.
+is_destructive() {
+    local word cmd i
+    local -a typed parts
+    word=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    IFS=: read -r -a typed <<< "$word" || true
+    for cmd in "${DESTRUCTIVE_COMMANDS[@]}"; do
+        IFS=: read -r -a parts <<< "$cmd" || true
+        if [[ ${#typed[@]} -ne ${#parts[@]} ]]; then
+            continue
+        fi
+        for (( i = 0; i < ${#parts[@]}; i++ )); do
+            if [[ ${parts[i]} != "${typed[i]}"* ]]; then
+                continue 2
+            fi
+        done
+        return 0
+    done
+    return 1
+}
+
+# Prints the word of an artisan command line that names a destructive command,
+# if one does. The command is not always the first word: leading options are
+# skipped (`--no-interaction migrate:fresh`), and so is the word after an option
+# written with a space rather than `=` (`--env production migrate:fresh`), since
+# that word may be the option's value rather than the command. Generous on
+# purpose: a word that only looks like the command costs a question, a command
+# that slipped past costs the database.
+destructive_word() {
+    local a after_option=0
+    for a in "$@"; do
+        case "$a" in
+            -*=*) after_option=0; continue ;;
+            -*)   after_option=1; continue ;;
+        esac
+        if is_destructive "$a"; then
+            printf '%s' "$a"
+            return 0
+        fi
+        if [[ $after_option == 0 ]]; then
+            return 1
+        fi
+        after_option=0
+    done
+    return 1
+}
+
+# On prod, demands the typed word PRODUCTION before a destructive artisan
+# command is sent; anywhere else, or for any other command, it returns at once.
+# Reads the terminal rather than stdin, which may be a pipe, so nothing piped in
+# can answer for you — and with no terminal at all, the answer is no.
 confirm_destructive() {
-    local sub="$1"
-    case "$sub" in
-        migrate:fresh|migrate:refresh|migrate:reset|migrate:rollback|db:wipe)
-            [[ $TARGET == prod ]] || return 0
-            warn ""
-            warn "  You are about to run '$sub' against PRODUCTION."
-            warn "  This destroys or rewinds live data: users, playlists, history."
-            warn ""
-            printf 'Type the word PRODUCTION to continue: '
-            local reply
-            # Read from the terminal, not stdin — stdin may be a pipe.
-            read -r reply < /dev/tty || fail "no terminal to confirm on; aborted"
-            [[ $reply == PRODUCTION ]] || fail "aborted"
-            ;;
-    esac
+    local sub reply
+    [[ $TARGET == prod ]] || return 0
+    sub=$(destructive_word "$@") || return 0
+    warn ""
+    warn "  You are about to run '$sub' against PRODUCTION."
+    warn "  This destroys or rewinds live data: users, playlists, history."
+    warn ""
+    printf 'Type the word PRODUCTION to continue: '
+    read -r reply < /dev/tty || fail "no terminal to confirm on; aborted"
+    [[ $reply == PRODUCTION ]] || fail "aborted"
 }
 
 # --- Build the remote command ---------------------------------------------
@@ -302,7 +375,7 @@ run_remote() {
 case "$CMD" in
     artisan)
         [[ ${#ARGS[@]} -gt 0 ]] || fail "artisan needs a command, e.g. mt artisan down --dev"
-        confirm_destructive "${ARGS[0]}"
+        confirm_destructive "${ARGS[@]}"
         if [[ ${ARGS[0]} == tinker ]]; then prod_tinker_env; fi
         run_remote "$(remote_cmd "${RUN_ARTISAN[@]}" "${ARGS[@]}")"
         ;;
@@ -360,11 +433,13 @@ exec tail ${tail_args} \"\$f\""
         # Not `sudo -u www-data -s`: `-s` runs the target user's login shell,
         # and www-data's is /usr/sbin/nologin by design, so that exits
         # immediately with "This account is currently not available". Name bash
-        # explicitly instead. HOME=/tmp keeps bash from trying to write history
-        # into /var/www, which it cannot.
+        # explicitly instead, inside PRIVATE_HOME (see prod_tinker_env): its
+        # .bashrc and history are then the session's own, never /var/www's —
+        # which it cannot write — nor a shared /tmp's.
         if [[ $TARGET == prod ]]; then
             exec ssh -tt "$HOST" \
-                "sudo -u www-data env HOME=/tmp bash -c $(printf '%q' "cd $SITE && exec bash -i")"
+                "$(remote_cmd sudo -u www-data bash -c "$PRIVATE_HOME" mt-shell \
+                    bash -c "cd $(printf '%q' "$SITE") && exec bash -i")"
         else
             exec ssh -tt "$HOST" "cd $(printf '%q' "$SITE") && exec \$SHELL -l"
         fi

@@ -4,10 +4,10 @@
 #              case that started it: filling a USB stick that gets plugged into
 #              a car.
 #
-#   mt sync music /Volumes/CAR-AUDIO/               # add what is missing, update what changed
-#   mt sync music /Volumes/CAR-AUDIO/ --mirror      # …and delete what the library no longer has
-#   mt sync music /Volumes/CAR-AUDIO/ -n            # show the plan, write nothing
-#   mt sync audiobooks /Volumes/CAR-AUDIO/Books/
+#   mt sync music /Volumes/<usb-label>/             # add what is missing, update what changed
+#   mt sync music /Volumes/<usb-label>/ --mirror    # …and delete what the library no longer has
+#   mt sync music /Volumes/<usb-label>/ -n          # show the plan, write nothing
+#   mt sync audiobooks /Volumes/<usb-label>/Books/
 #   mt sync music adb:                              # …or onto the phone, over USB
 #   mt sync audiobooks adb:/storage/emulated/0/Audiobooks
 #
@@ -57,8 +57,8 @@
 # macOS indexing a disk that a head unit has to read, or it writes a Spotlight
 # index and an FSEvents log onto it.
 #
-#   sudo mdutil -i off /Volumes/CAR-AUDIO && sudo rm -rf /Volumes/CAR-AUDIO/.Spotlight-V100
-#   touch /Volumes/CAR-AUDIO/.fseventsd/no_log
+#   sudo mdutil -i off /Volumes/<usb-label> && sudo rm -rf /Volumes/<usb-label>/.Spotlight-V100
+#   touch /Volumes/<usb-label>/.fseventsd/no_log
 #
 # This does NOT scan the library or touch the database. If files changed on the
 # server, `mt artisan app:update` is what tells the app about them; this only
@@ -171,9 +171,11 @@ if [[ -t 1 ]]; then
 fi
 
 # Bytes as a person reads them. Decimal units, because that is what the disk's
-# own capacity is quoted in, so 85 GB here matches 85 GB in Finder.
+# own capacity is quoted in, so 85 GB here matches 85 GB in Finder. A point for
+# the decimal whatever the locale (LC_ALL=C): awk follows LC_NUMERIC, so a German
+# Mac would print "1,5 KB" in a summary whose other numbers are not localised.
 human_bytes() {
-    awk -v b="${1:-0}" 'BEGIN {
+    LC_ALL=C awk -v b="${1:-0}" 'BEGIN {
         split("B KB MB GB TB", u, " ")
         i = 1
         while (b >= 1000 && i < 5) { b /= 1000; i++ }
@@ -201,6 +203,9 @@ DESTINATIONS
 
 OPTIONS
   --mirror                  also delete files the library no longer has (disks only)
+  --yes                     agree to those deletions in advance, for a run with no
+                            terminal to ask on (launchd, ssh); never more than the
+                            plan lists
   --all                     carry every file, not just audio and cover images
   -n                        show the plan and exit without writing
   --attempts N              retries after a dropped connection (default $MAX_ATTEMPTS)
@@ -211,9 +216,9 @@ transport has no use for and refuses rather than ignoring. --dev and --prod are
 refused too: the library belongs to neither site.
 
 EXAMPLES
-  mt sync music /Volumes/CAR-AUDIO/
-  mt sync music /Volumes/CAR-AUDIO/ --mirror
-  mt sync audiobooks /Volumes/CAR-AUDIO/Books/ --bwlimit=20m
+  mt sync music /Volumes/<usb-label>/
+  mt sync music /Volumes/<usb-label>/ --mirror
+  mt sync audiobooks /Volumes/<usb-label>/Books/ --bwlimit=20m
   mt sync music adb:
   mt sync audiobooks adb: -n
 EOF
@@ -226,7 +231,7 @@ EOF
 # --dev / --prod are refused rather than forwarded.
 #
 # Everything it decides is a GLOBAL that both transports read — AREA, DEST,
-# MIRROR, ALL, DRY, PASSTHROUGH, SRC, DEVICE_DEFAULT, TRANSPORT, DEVICE_DIR. A
+# MIRROR, YES, ALL, DRY, PASSTHROUGH, SRC, DEVICE_DEFAULT, TRANSPORT, DEVICE_DIR. A
 # function rather than code at the top level so the test suite can source this
 # file without arguments and then hand it arguments of its own.
 parse_args() {
@@ -236,6 +241,7 @@ parse_args() {
     AREA=""
     DEST=""
     MIRROR=0
+    YES=0
     ALL=0
     DRY=0
     PASSTHROUGH=()
@@ -248,6 +254,7 @@ parse_args() {
         fi
         case "$arg" in
             --mirror)        MIRROR=1 ;;
+            --yes)           YES=1 ;;
             --all)           ALL=1 ;;
             -n|--dry-run)    DRY=1 ;;
             --attempts)      expect_attempts=1 ;;
@@ -829,6 +836,11 @@ run_adb() {
     if [[ $MIRROR == 1 ]]; then
         fail "--mirror is a disk-only option: nothing in a phone's media folder is safe to call extraneous"
     fi
+    # --yes answers --mirror's question, which a phone sync never asks — accepted
+    # here it would be the inert flag parse_args refuses `--prod` for being.
+    if [[ $YES == 1 ]]; then
+        fail "--yes answers --mirror's question, and a phone sync never asks it"
+    fi
 
     # An rsync flag would be accepted by the parser above and then do nothing,
     # which is precisely the failure parse_args refuses for `mt sync … --prod`.
@@ -1332,14 +1344,19 @@ run_disk() {
         RSYNC_ARGS+=(--exclude='*' --prune-empty-dirs)
     fi
 
-    if [[ $MIRROR == 1 ]]; then
-        # --delete only, never --delete-excluded: excluded means "not my business",
-        # and on a shared stick that covers the owner's own files. It would also
-        # delete the partial directory mid-transfer.
-        RSYNC_ARGS+=(--delete)
-    fi
-
     RSYNC_ARGS+=(${PASSTHROUGH[@]+"${PASSTHROUGH[@]}"})
+
+    # --delete only, never --delete-excluded: excluded means "not my business",
+    # and on a shared stick that covers the owner's own files. It would also
+    # delete the partial directory mid-transfer.
+    #
+    # Kept apart from RSYNC_ARGS because the plan and the real run pass it
+    # differently: the plan asks for every deletion, to count them, while each
+    # real attempt passes it with a cap, or not at all (see the transfer loop).
+    DELETE_ARGS=()
+    if [[ $MIRROR == 1 ]]; then
+        DELETE_ARGS=(--delete)
+    fi
 
     # A trailing slash on both sides: copy the CONTENTS of the area into the
     # destination, rather than nesting an "music" directory inside it.
@@ -1434,7 +1451,7 @@ run_disk() {
         fi
     fi
 
-    if ! rsync -n "${RSYNC_ARGS[@]}" "$SOURCE" "$TARGET" > "$PLAN" 2>&1; then
+    if ! rsync -n "${RSYNC_ARGS[@]}" ${DELETE_ARGS[@]+"${DELETE_ARGS[@]}"} "$SOURCE" "$TARGET" > "$PLAN" 2>&1; then
         cat "$PLAN" >&2
         fail "could not read the plan — is '$HOST' reachable?"
     fi
@@ -1461,7 +1478,13 @@ run_disk() {
     # comparable: everything on this disk is a copy of something the server still
     # has, and a wrong answer costs a re-run rather than data. The question exists
     # so a --mirror that would empty the disk cannot pass unnoticed.
-    if [[ $TO_DELETE -gt 0 && -t 0 ]]; then
+    #
+    # WITHOUT A TERMINAL THE ANSWER IS NO, unless --yes gave it in advance. A run
+    # from launchd, over `ssh <mac> mt sync …` or with stdin from /dev/null has
+    # nobody to ask, and going ahead unasked is exactly the unnoticed --mirror the
+    # question exists for. --yes agrees to the plan listed here and to nothing
+    # more: the real run is capped at that many deletions (see the transfer loop).
+    if [[ $TO_DELETE -gt 0 ]]; then
         warn ""
         warn "  --mirror will DELETE $TO_DELETE file(s) from $TARGET"
         grep '^\*deleting' "$PLAN" | head -5 | sed 's/^/    /' >&2
@@ -1469,13 +1492,21 @@ run_disk() {
             warn "    … and $((TO_DELETE - 5)) more"
         fi
         warn ""
-        printf 'Continue? [y/N] '
-        reply=""
-        read -r reply < /dev/tty || fail "no terminal to confirm on; aborted"
-        case "$reply" in
-            y|Y|yes|YES) ;;
-            *) fail "aborted" ;;
-        esac
+        if [[ $YES == 1 ]]; then
+            note "--yes: going ahead without asking"
+        elif [[ -t 0 ]]; then
+            printf 'Continue? [y/N] '
+            reply=""
+            read -r reply < /dev/tty || fail "no terminal to confirm on; aborted"
+            case "$reply" in
+                y|Y|yes|YES) ;;
+                *) fail "aborted" ;;
+            esac
+        else
+            fail "$(printf '%s\n' \
+                "no terminal to ask before deleting $TO_DELETE file(s); nothing was copied or deleted." \
+                "     Re-run with --yes to agree in advance — it deletes at most what this plan lists.")"
+        fi
     fi
 
     # --- Progress --------------------------------------------------------------
@@ -1574,12 +1605,15 @@ run_disk() {
 
     # --- Transfer, with retries ------------------------------------------------
     # Exit codes that mean "the setup is wrong" are not worth retrying — a bad flag
-    # or an incompatible protocol will fail identically five times. Everything else
-    # (a dropped link is 255 from ssh, a stall is 30/35, a socket error is 10/12) is
-    # transient by nature and the next attempt picks up where this one stopped.
+    # or an incompatible protocol will fail identically five times. Nor is 25, the
+    # --max-delete cap below being reached: the library changed since the plan, and
+    # a retry would only meet the same cap. Everything else (a dropped link is 255
+    # from ssh, a stall is 30/35, a socket error is 10/12) is transient by nature
+    # and the next attempt picks up where this one stopped.
     fatal_code() {
         case "$1" in
             1|2|4) return 0 ;;   # syntax, protocol incompatibility, unsupported action
+            25)    return 0 ;;   # --max-delete reached: more to delete than the plan showed
             *)     return 1 ;;
         esac
     }
@@ -1600,10 +1634,28 @@ run_disk() {
 
         read_state
 
+        # NEVER MORE DELETIONS THAN THE PLAN SHOWED. The question above (or --yes)
+        # agreed to the plan's deletions, so the real run is capped at that count
+        # with --max-delete: a library that lost files between the plan and the run
+        # cannot turn an approved "delete 3" into "delete 3,000". rsync then stops
+        # deleting at the cap and exits 25, which fatal_code refuses to retry. The
+        # cap counts down across attempts — what an interrupted attempt already
+        # deleted comes off it, read from the same state file as the progress counts.
+        #
+        # With no allowance left, --delete is not passed at all: openrsync reads
+        # --max-delete=0 as NO limit rather than none, so a zero cap would be the
+        # one cap that caps nothing. After PASSTHROUGH, so a --max-delete typed on
+        # the command line cannot raise it.
+        allowance=$((TO_DELETE - S_DEL))
+        RUN_ARGS=("${RSYNC_ARGS[@]}")
+        if [[ $allowance -gt 0 ]]; then
+            RUN_ARGS+=(${DELETE_ARGS[@]+"${DELETE_ARGS[@]}"} --max-delete="$allowance")
+        fi
+
         # `set +e` around the pipeline: we want the code, not the trap. pipefail is
         # on, so PIPESTATUS[0] is rsync's own status rather than awk's.
         set +e
-        rsync "${RSYNC_ARGS[@]}" "$SOURCE" "$TARGET" | progress_filter
+        rsync "${RUN_ARGS[@]}" "$SOURCE" "$TARGET" | progress_filter
         rc="${PIPESTATUS[0]}"
         set -e
 
@@ -1611,6 +1663,11 @@ run_disk() {
             break
         fi
 
+        if [[ $rc == 25 ]]; then
+            fail "$(printf '%s\n' \
+                "rsync found more to delete than the plan's $TO_DELETE and stopped there (exit 25):" \
+                "     the library changed since the plan. Re-run to see the new one.")"
+        fi
         if fatal_code "$rc"; then
             fail "rsync exited $rc — that is a usage or protocol error, not a dropped connection"
         fi

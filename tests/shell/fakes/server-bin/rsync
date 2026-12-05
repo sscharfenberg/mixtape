@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# The server's end of `mt sync`'s disk transport, played by this Mac: macOS's own
+# rsync (openrsync), copying locally. A source written `fake-server:/path` is read
+# as /path here, and the remote shell (`-e …`) is dropped, since nothing is
+# remote. Everything else reaches the real rsync unchanged, so the plan, the
+# itemized output, --max-delete and the exit codes are all openrsync's own.
+#
+# Every call is appended to FAKE_RSYNC_LOG as one line, `plan:` or `run:` and
+# then its arguments, which is how a test reads what each half was given.
+#
+# Knobs, all environment variables:
+#   FAKE_RSYNC_LOG         where the calls go (default: /dev/null)
+#   FAKE_RSYNC_BEFORE_RUN  a shell command run before every real (non `-n`) call
+#                          — the library changing between the plan and the copy
+
+set -euo pipefail
+
+# A local copy makes openrsync start its other half as `rsync --server …`,
+# found through PATH — that is, this file again. That half is the copy itself,
+# not a call `mt sync` made, so it goes straight through, unlogged.
+for arg in "$@"; do
+    if [[ $arg == --server ]]; then
+        exec /usr/bin/rsync "$@"
+    fi
+done
+
+args=()
+kind=run
+skip=0
+for arg in "$@"; do
+    if [[ $skip == 1 ]]; then
+        skip=0
+        continue
+    fi
+    case "$arg" in
+        -e)            skip=1; continue ;;
+        -n)            kind=plan ;;
+        fake-server:*) arg="${arg#fake-server:}" ;;
+    esac
+    args+=("$arg")
+done
+
+printf '%s: %s\n' "$kind" "${args[*]}" >> "${FAKE_RSYNC_LOG:-/dev/null}"
+
+if [[ $kind == run && -n ${FAKE_RSYNC_BEFORE_RUN:-} ]]; then
+    bash -c "$FAKE_RSYNC_BEFORE_RUN"
+fi
+
+exec /usr/bin/rsync "${args[@]}"

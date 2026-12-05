@@ -33,9 +33,14 @@ set -Eeuo pipefail
 
 SITE=/var/www/mixtape.prod
 BRANCH=main
-NVM_DIR=/home/mixtape-deploy/.nvm
 DEPLOY_USER=mixtape-deploy
-LOCKFILE=/tmp/mixtape-prod-deploy.lock
+DEPLOY_HOME=/home/mixtape-deploy
+NVM_DIR=$DEPLOY_HOME/.nvm
+# In the deploy user's own home, which no other account can write to — see
+# *Concurrency* below for why not /tmp.
+LOCKFILE=$DEPLOY_HOME/.mixtape-prod-deploy.lock
+# A page a guest can open, on the site's canonical host. The health check asks
+# this host for the maintenance bypass first, then for this page.
 # NOTE the quotes: unquoted, the angle brackets in the placeholder are parsed as
 # shell redirections, and an unedited copy dies with a baffling "No such file or
 # directory" instead of saying what is wrong. The guard below says it.
@@ -55,15 +60,6 @@ log()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m%s\033[0m\n' "$*" >&2; }
 fail() { printf '\033[1;31mFATAL: %s\033[0m\n' "$*" >&2; exit 1; }
 
-# --- Concurrency ---------------------------------------------------------
-# Two overlapping deploys would interleave git resets, builds and migrations.
-# Re-exec once under flock; the inner run holds the lock for its lifetime.
-if [[ -z ${_MIXTAPE_DEPLOY_LOCKED:-} ]]; then
-    export _MIXTAPE_DEPLOY_LOCKED=1
-    exec flock -n "$LOCKFILE" "$0" "$@" \
-        || fail "another deploy is already running (lock: $LOCKFILE)"
-fi
-
 # `if`, not `[[ … ]] && fail`: under `set -e` that idiom exits the script when the
 # condition is FALSE, because the list returns the test's non-zero status — i.e.
 # it would abort here on every correctly-edited copy.
@@ -75,6 +71,22 @@ fi
 # or root-owned files the deploy user can never fix. Refuse instead.
 [[ $(id -un) == "$DEPLOY_USER" ]] || fail "run as $DEPLOY_USER, not $(id -un)"
 [[ -d $SITE/.git ]] || fail "$SITE is not a git checkout"
+
+# --- Concurrency ---------------------------------------------------------
+# Two overlapping deploys would interleave git resets, builds and migrations,
+# so the whole run holds an exclusive lock on descriptor 9. The kernel drops it
+# when the script exits, however it exits.
+#
+# Taken in this process, not by re-executing the script under `flock FILE cmd`:
+# after an `exec`, nothing written after it in this script runs, so a second
+# deploy could only exit 1 without saying why. And the file is in the deploy
+# user's home rather than /tmp: in a sticky, world-writable directory any local
+# account can create the file first, and under fs.protected_regular (1 from
+# systemd's defaults, 2 in 99-hardening.sysctl.conf) the deploy user is then
+# refused when it opens someone else's file there — every deploy fails.
+# Taken after the user check, because only the deploy user can open this path.
+exec 9>"$LOCKFILE" || fail "cannot open the lock file $LOCKFILE"
+flock -n 9 || fail "another deploy is already running (lock: $LOCKFILE)"
 
 TARGET_REF="${1:-}"
 if [[ -n $TARGET_REF ]]; then
@@ -111,18 +123,41 @@ else
     was_down=0
 fi
 
+# A bypass secret for this deploy alone, so the health check at the end can get
+# past the maintenance page to the new code (see there). 32 hex characters from
+# the kernel's generator; it dies with `artisan up`, and a copy that has been seen
+# opens nothing once the site is back.
+BYPASS_SECRET=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+
 log "Maintenance mode on"
-# May fail if the app is already down or not yet bootable — never abort on it.
-"${ARTISAN[@]}" down --render="errors::503" || true
+# May fail if the app is not yet bootable (the first deploy has no vendor/) —
+# never abort on it; the health check then simply finds the site up. On a site
+# that was already down this REPLACES that maintenance's options with these (its
+# own secret included): the site stays down, behind this deploy's secret.
+"${ARTISAN[@]}" down --render="errors::503" --secret="$BYPASS_SECRET" || true
 
 # Lift maintenance ONLY on success, and only if we put it down ourselves.
 # A failed deploy deliberately leaves the site in maintenance: serving new code
 # against a half-applied migration is worse than showing a maintenance page.
+#
+# A failed `up` exits 1, from here: everything else succeeded and "Deploy
+# complete" has been printed, but production is still down, and an exit 0 would
+# tell `mt deploy --prod` (and whoever reads its last line) otherwise. `exit`
+# inside an EXIT trap sets the script's status; a `return` would not.
 finish() {
     local rc=$?
+    rm -f -- "${COOKIE_JAR:-}"
     if (( rc == 0 )); then
         if (( was_down == 0 )); then
-            "${ARTISAN[@]}" up || true
+            if "${ARTISAN[@]}" up; then
+                log "Maintenance mode off"
+            else
+                warn ""
+                warn "LIFTING MAINTENANCE FAILED — the new code is deployed, but production is still DOWN."
+                warn "Lift it by hand:"
+                warn "    sudo -u www-data /usr/bin/php $SITE/artisan up"
+                exit 1
+            fi
         else
             warn "Leaving maintenance mode ON (site was already down before this deploy)."
         fi
@@ -142,7 +177,10 @@ log "Fetching origin"
 git fetch --prune origin
 # Prod is deploy-only, never edited in place. A dirty tree means someone hand-
 # patched the box; reset --hard would silently destroy it, so stop instead.
-git diff --quiet || fail "working tree dirty; refusing to deploy"
+# Against HEAD rather than the index, so a patch that was `git add`-ed counts
+# too: a bare `git diff` compares the working tree with the index, and a staged
+# change there reads as clean.
+git diff --quiet HEAD || fail "working tree dirty (staged or not); refusing to deploy"
 
 if [[ -n $TARGET_REF ]]; then
     git cat-file -e "${TARGET_REF}^{commit}" 2>/dev/null \
@@ -196,15 +234,40 @@ log "Reloading php-fpm (clears opcache for the prod pool)"
 sudo /usr/bin/systemctl reload php8.4-fpm
 
 # --- Health check --------------------------------------------------------
-# Maintenance mode is still ON here, so a healthy app answers 503 from the
-# maintenance renderer. Either 200 or 503 proves nginx -> php-fpm -> Laravel
-# still works; 502/504 means the stack is broken and we must NOT lift the
-# maintenance page over it.
+# WHAT IT PROVES: that php-fpm serves HEALTH_URL with the NEW code — autoload,
+# the cached config, the providers, a route, a view and the database, under the
+# pool's own php.ini — by requiring a 200 from the real page.
+#
+# Maintenance is still ON here, and while it is, public/index.php answers from
+# storage/framework/maintenance.php BEFORE it loads vendor/autoload.php: the
+# pre-rendered 503 comes back whether the new code boots or not, so a 503 only
+# proves that nginx reaches fpm. Every artisan step above runs under the CLI's
+# php.ini, so an open_basedir, a disable_functions entry or an extension the CLI
+# has and the pool lacks passes all of them and 500s every request once `up` runs.
+#
+# Hence the secret `down` was given. Its route, /<secret> on HEALTH_URL's host,
+# is let past the pre-rendered page to the framework, which answers 302 with a
+# bypass cookie; with that cookie the page itself is rendered. A site that is
+# not in maintenance (the first deploy, where `down` could not run) is asked for
+# the page straight away. Redirects are never followed: the bypass must answer
+# 302 and the page 200, so a HEALTH_URL whose host now redirects elsewhere (a
+# renamed site) fails here instead of testing some other name.
+#
+# Anything else and maintenance stays ON — the new code is not lifted into view.
 log "Health check"
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)
+COOKIE_JAR=$(mktemp)
+origin=$(printf '%s' "$HEALTH_URL" | sed -E 's#^(https?://[^/]+).*#\1#')
+if [[ -f storage/framework/maintenance.php ]]; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -c "$COOKIE_JAR" \
+        "$origin/$BYPASS_SECRET" || true)
+    if [[ $code != 302 ]]; then
+        fail "the maintenance bypass returned HTTP $code, not 302 — the new code did not answer; refusing to lift maintenance"
+    fi
+fi
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -b "$COOKIE_JAR" "$HEALTH_URL" || true)
 case "$code" in
-    200|503) log "Health check OK (HTTP $code)" ;;
-    *)       fail "health check returned HTTP $code — refusing to lift maintenance" ;;
+    200) log "Health check OK (HTTP 200 from the new code)" ;;
+    *)   fail "health check returned HTTP $code for $HEALTH_URL, not 200 — refusing to lift maintenance" ;;
 esac
 
 log "Deploy complete — $(git rev-parse --short HEAD)"
