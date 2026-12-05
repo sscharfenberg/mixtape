@@ -1,4 +1,5 @@
 import type { Page, Request } from "@playwright/test";
+import { pageHeading } from "../support/actions";
 import { specStorageState } from "../support/environment";
 import { expect, test } from "../support/test";
 
@@ -104,8 +105,14 @@ test("stars just given are still there after following a link and coming Back", 
     await write;
 
     // Back restores the page from its history entry, whose `rating` prop predates the press.
-    await page.locator('.fact-pair a[href^="/music/albums/"]').first().click();
+    const albumLink = page.locator('.fact-pair a[href^="/music/albums/"]').first();
+    const albumName = (await albumLink.innerText()).trim();
+    await albumLink.click();
     await expect(page).toHaveURL(/\/music\/albums\//);
+    // On the album's HEADING, not its URL: Inertia pushes the URL before the album page has
+    // swapped in, and a Back pressed in that gap restores the song only for the album's pending
+    // swap to land on top of it — the album page under the song's URL, with no stars to find.
+    await expect(pageHeading(page)).toHaveText(albumName);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${SONG}$`));
 

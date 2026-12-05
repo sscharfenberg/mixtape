@@ -519,6 +519,12 @@ the record of *why* that code exists.
   loaded the wrong track, because every listing has an `<h2>` too. Scope such a helper to something only the
   destination can have (`main:has(.hero-section) h2`), which restores the wait the narrower selector gave for
   free.
+- **…and Back pressed in that same gap is undone by the swap still pending.** Inertia pushes the new URL,
+  `toHaveURL` passes, `goBack()` restores the previous page — and then the visit's component, still being
+  resolved, swaps in over it. Measured in a trace: the song page rendered on Back, and the album page it had
+  navigated to rendered 57ms later, leaving the album on screen under the song's URL. Before going Back (or
+  Forward), wait on something only the destination renders, such as its heading by name, as
+  `ratings.spec.ts` does with `pageHeading(page)`.
 - **After a navigation, `page.mouse` fires into the VIEW TRANSITION and nothing happens.** `main.ts` opts
   every navigation into the View Transitions API, and while one runs the browser paints
   `::view-transition-*` — a pseudo tree belonging to the **root** — over the whole page in the top layer. Hit
