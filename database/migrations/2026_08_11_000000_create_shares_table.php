@@ -17,8 +17,8 @@ return new class extends Migration
      * rotating APP_KEY (which voids every session and every password-reset link).
      * A row can be deleted, and its expiry edited.
      *
-     * THE PRIMARY KEY IS THE SECRET. `HasUuids` emits UUIDv7 on Laravel 13 — 74 bits
-     * of randomness behind a rate-limited endpoint — so the capability is sound, and
+     * THE PRIMARY KEY IS THE SECRET. `HasUuids` emits UUIDv7 on Laravel 13 — 62 random
+     * bits behind a rate-limited endpoint — so the capability is sound, and
      * using the PK directly buys route-model binding and `whereUuid` for free. Stored
      * unhashed, unlike `invites.token`: an invite code is shown once, while a share is
      * re-copied from the owner's list weeks later, and a digest cannot be re-displayed.

@@ -2,8 +2,9 @@
 
 A mix is a saved set of rules ("Britpop or Trip Hop, from records of 1990 or later, that I haven't
 played in 30 days") plus an order and a size. Its songs are not stored anywhere: every page, export
-and share link that shows a mix resolves its rules against the library as it is at that moment, so a
-mix keeps pace with new files, new stars and new listening without anybody touching it.
+and share link that shows a mix resolves its rules against the library as it is (a share link give
+or take a minute, below), so a mix keeps pace with new files, new stars and new listening without
+anybody touching it.
 
 Mixes live on the Playlists page, as a third list beside the reader's own playlists and the ones
 shared with them, and each has a page shaped like a playlist's (`/mixes/{id}`).
@@ -119,7 +120,7 @@ exactly that.
 
 **In PHP rather than SQL**, because neither Postgres nor sqlite has a seeded random of its own and the
 two share no hash function. The cost is plucking every candidate's id — one column — and hashing it,
-on each resolve.
+on each resolve; the cache below keeps that off the path of every request a share link makes.
 
 ## Resolved on every request
 
@@ -132,16 +133,30 @@ Its answer is an **ordered list of ids**, resolved once per instance and reused 
 asked of it (the rows, the facts, whether a track is in the mix). Ids are the one representation both
 kinds of order share, since a random order is decided in PHP.
 
+**Behind a share link, the list is cached for a minute** (`MixTracks::cachedFor`,
+`MixTracks::CACHE_SECONDS`, the app's cache store), across instances and requests. The owner's page,
+the listing's count and the export resolve afresh (`MixTracks::for`): they are asked once per visit,
+and a star just given has to land in a stars rule's mix the moment the owner looks. A guest scrolling a long shared mix sets off a cover request per row and a
+stream request per song, every one of which asks `ShareGrant::contains`, and without the cache each
+of those re-ranked the library. The key is the mix's id plus a hash of its rules, sort, size, seed
+and `updated_at` — the rules and seed themselves rather than the timestamp alone, because "Draw
+again" leaves `updated_at` alone and timestamps store whole seconds.
+
 What "resolved, not stored" means in practice:
 
 - **An edit shows at once** — on the page the save lands on, in the next export, and on a guest's
-  next reload of a link already sent.
-- **A shared link follows the mix**, a reshuffle included. The page's tooltip on "Draw again" says
-  so, because it is the one thing about the button a reader would not guess.
+  next reload of a link already sent. It changes the key.
+- **A shared link follows the mix**, a reshuffle included, at once for the same reason. The page's
+  tooltip on "Draw again" says so, because it is the one thing about the button a reader would not
+  guess.
+- **Behind a share link, a change outside the mix arrives within a minute.** A new file, a new star
+  or a play that one of the rules reads is not in the key, so it waits out the cached list; the
+  owner's own page sees it at once. That is the trade for not
+  re-ranking the library per request, and `MixTracksTest` pins it at a minute.
 - **A guest page resolves it once.** That page asks through five services (the page, the hero's
   artwork and sleeves, the card's picture and summary), and `ShareGrant::for` keeps one grant per
-  Share instance, so they share one `MixTracks`. A re-read row is a new instance and resolves again;
-  so does every stream request, which is a request of its own.
+  Share instance, so they share one `MixTracks`. The media requests that follow read the cached
+  list.
 - **The listing's count is per mix**: `min(candidates, size)`, one count query each. A reader with a
   handful of mixes costs a handful of counts; nothing on the listing resolves the songs themselves.
 
@@ -171,7 +186,8 @@ already in hand for the dialog.
 ## Tests, and which layer answers what
 
 - **PHPUnit** answers which songs a rule set comes to (`MixTracksTest`: every rule, the owner-only
-  reading of stars and plays, every order, the size cut, the stable draw and a newcomer slotting in)
+  reading of stars and plays, every order, the size cut, the stable draw, a newcomer slotting in, and
+  what reaches through the cache when)
   and who reaches what (`MixPagesTest`: the form both ways, per-owner names, 404 on every route for a
   stranger, the export's bytes, and a share link playing only what the mix holds). The two
   route-table tests (`RateLimitBucketsTest`, `PrecognitionSideEffectsTest`) list the mix routes like

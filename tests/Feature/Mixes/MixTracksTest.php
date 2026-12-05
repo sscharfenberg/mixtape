@@ -12,7 +12,10 @@ use App\Models\Rating;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\Mixes\MixTracks;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -25,6 +28,11 @@ use Tests\TestCase;
  *
  * THE OWNER'S, ALWAYS: the stars and plays rules are asked with a second account's ratings and
  * listening in the library too, so a resolver that read "anybody's" would let their songs in.
+ *
+ * AND THE MINUTE'S CACHE behind a share link (`cachedFor`): a resolved list is reused across
+ * instances, so the last tests pin what may and may not reach through it — an edit and a redraw
+ * at once, a change outside the mix once the minute is up — and that the owner's own resolve
+ * (`for`) never reads it.
  */
 class MixTracksTest extends TestCase
 {
@@ -259,6 +267,27 @@ class MixTracksTest extends TestCase
         );
     }
 
+    public function test_album_order_keeps_two_records_sharing_a_name_and_a_year_apart(): void
+    {
+        // Same name, same year: without the record itself in the order, disc and track would
+        // decide alone and the two would take turns, track one of each, then track two of each.
+        $first = Collection::factory()->create(['year' => 2001, 'name' => 'Greatest Hits']);
+        $second = Collection::factory()->create(['year' => 2001, 'name' => 'Greatest Hits']);
+        $tracks = [];
+        foreach ([$first, $second] as $record) {
+            foreach ([1, 2] as $number) {
+                $tracks[$record->id][] = Track::factory()->create(['collection_id' => $record->id, 'disc' => 1, 'track' => $number])->id;
+            }
+        }
+
+        $held = MixTracks::for($this->mix(sort: MixSort::Album))->ids();
+
+        $this->assertContains($held, [
+            [...$tracks[$first->id], ...$tracks[$second->id]],
+            [...$tracks[$second->id], ...$tracks[$first->id]],
+        ]);
+    }
+
     public function test_a_random_draw_holds_still_between_visits(): void
     {
         $this->manySongs(30);
@@ -309,5 +338,97 @@ class MixTracksTest extends TestCase
         Track::factory()->count(2)->create();
 
         $this->assertSame([], $this->heldIds($this->mix(['genres' => ['9f1d6b0e-0000-4000-8000-000000000000']])));
+    }
+
+    public function test_a_second_request_reuses_the_resolved_list(): void
+    {
+        // The reason for the cache: every cover and stream behind a mix's share link asks again,
+        // and a random mix's resolve reads every candidate in the library.
+        $this->manySongs(20);
+        $mix = $this->mix(sort: MixSort::Random, size: 5);
+
+        $first = $this->trackReads(fn (): array => MixTracks::cachedFor($mix->fresh())->ids());
+        $second = $this->trackReads(fn (): array => MixTracks::cachedFor($mix->fresh())->ids());
+
+        $this->assertGreaterThan(0, $first, 'the first ask resolves');
+        $this->assertSame(0, $second, 'the second reads the list it left behind');
+    }
+
+    public function test_the_owners_own_resolve_never_reads_the_cache(): void
+    {
+        // A star just given has to land in "my five-star songs" the moment the owner looks, so
+        // only the share space trades freshness for the minute.
+        Track::factory()->create(['modified_at' => now()->subDays(2)]);
+        $mix = $this->mix(size: 1);
+        MixTracks::cachedFor($mix->fresh())->ids();
+
+        $newest = Track::factory()->create(['modified_at' => now()]);
+
+        $this->assertSame([$newest->id], MixTracks::for($mix->fresh())->ids());
+    }
+
+    public function test_a_redraw_is_a_new_draw_at_once(): void
+    {
+        // As MixShuffleController does it: a new seed WITHOUT touching `updated_at`, so a key
+        // built on the timestamp alone would serve the old draw for a minute.
+        $this->manySongs(40);
+        $mix = $this->mix(sort: MixSort::Random, size: 10);
+        $before = MixTracks::cachedFor($mix->fresh())->ids();
+
+        Mix::withoutTimestamps(fn () => $mix->update(['seed' => $mix->seed + 1]));
+        $after = MixTracks::cachedFor($mix->fresh())->ids();
+
+        $this->assertNotSame($before, $after);
+        Cache::flush();
+        $this->assertSame(MixTracks::cachedFor($mix->fresh())->ids(), $after, 'and it is the new seed\'s draw');
+    }
+
+    public function test_an_edit_shows_at_once_even_inside_the_same_second(): void
+    {
+        // Timestamps store whole seconds, so two saves in one second share an `updated_at`; the
+        // rules themselves are in the key.
+        $rock = Genre::factory()->create();
+        $jazz = Genre::factory()->create();
+        $guitar = Track::factory()->create(['genre_id' => $rock->id]);
+        $sax = Track::factory()->create(['genre_id' => $jazz->id]);
+        $mix = $this->mix(['genres' => [$rock->id]]);
+
+        $this->assertSame([$guitar->id], MixTracks::cachedFor($mix->fresh())->ids());
+
+        Mix::withoutTimestamps(fn () => $mix->update(['rules' => ['genres' => [$jazz->id]]]));
+
+        $this->assertSame([$sax->id], MixTracks::cachedFor($mix->fresh())->ids());
+    }
+
+    public function test_a_change_outside_the_mix_arrives_when_the_minute_is_up(): void
+    {
+        // The trade the cache makes, pinned so it stays a minute: a new file is not in the key,
+        // so it waits out the cached list — and is there the moment that list expires.
+        Track::factory()->create(['modified_at' => now()->subDays(2)]);
+        $mix = $this->mix(size: 1);
+        $before = MixTracks::cachedFor($mix->fresh())->ids();
+
+        $newest = Track::factory()->create(['modified_at' => now()]);
+
+        $this->assertSame($before, MixTracks::cachedFor($mix->fresh())->ids());
+
+        $this->travel(MixTracks::CACHE_SECONDS + 1)->seconds();
+
+        $this->assertSame([$newest->id], MixTracks::cachedFor($mix->fresh())->ids());
+    }
+
+    /** How many queries naming `tracks` running `$ask` costs. */
+    private function trackReads(callable $ask): int
+    {
+        $reads = 0;
+        DB::listen(function (QueryExecuted $query) use (&$reads): void {
+            if (str_contains($query->sql, '"tracks"')) {
+                $reads++;
+            }
+        });
+
+        $ask();
+
+        return $reads;
     }
 }

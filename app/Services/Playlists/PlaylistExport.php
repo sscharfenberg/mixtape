@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Renders a playlist as an .m3u file, for a listener who wants it somewhere this app is not
  * — a phone, a car head unit, a desktop player.
  *
- * Six things about it are decisions rather than defaults, each of them guarding a real defect
+ * Seven things about it are decisions rather than defaults, each of them guarding a real defect
  * that the obvious implementation walks into:
  *
  * 1. NOTHING IS WRITTEN TO DISK. Writing the file to `storage/app/downloads/{playlistId}.m3u`
@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\DB;
  *    per playlist forever — and with the playlist's id as the name, two exports of one playlist
  *    at once write over each other mid-download. A playlist is a few kilobytes of text built
  *    from rows already in hand; it goes straight out (see {@see render}).
- * 2. THE SOURCE ENCODING IS DECLARED, NOT DETECTED. Legacy asked `mb_detect_encoding` what it
- *    had just built. Detection is a guess by design — it reads pure-ASCII content as ASCII and
+ * 2. THE SOURCE ENCODING IS DECLARED, NOT DETECTED. Asking `mb_detect_encoding` about a string
+ *    this class just built is a guess by design — it reads pure-ASCII content as ASCII and
  *    can mistake one 8-bit encoding for another — and a wrong guess silently mangles every
  *    accent. The string comes from the database, so it is UTF-8, and saying so is both correct
  *    and cheaper.
@@ -30,15 +30,19 @@ use Illuminate\Support\Facades\DB;
  *    drop them without a trace, silently shortening a title. A visible "?" says something was
  *    lost. The setting is global and process-wide, so it is set and restored around the one
  *    conversion rather than left changed for whatever runs next in the worker.
- * 4. THE REQUEST IS VALIDATED. Legacy passed `$request->get('encoding')` straight into
- *    `mb_convert_encoding`, so any string a caller liked reached mbstring. The rules now live
- *    in ExportPlaylistRequest, which is this project's standing rule anyway.
- * 5. AN UNKNOWN DURATION IS `-1`, the value the extended-m3u convention reserves for it.
- *    Legacy wrote `floor(null)` = 0, which players read as a zero-length track.
- * 6. THE MIME TYPE IS REAL. Legacy sent `application/vnd`, which is not a type at all.
+ * 4. THE REQUEST IS VALIDATED, in ExportPlaylistRequest, so only an encoding from
+ *    {@see ENCODINGS} ever reaches `mb_convert_encoding`.
+ * 5. AN UNKNOWN DURATION IS `-1`, the value the extended-m3u convention reserves for it. A 0
+ *    (what `floor(null)` gives) is read by players as a zero-length track.
+ * 6. THE MIME TYPE IS REAL (`audio/x-mpegurl`), never a placeholder like `application/vnd`.
+ * 7. A LINE BREAK NEVER REACHES THE FILE FROM A TAG OR A PATH. An m3u is line-oriented, so a
+ *    title holding one would split its `#EXTINF` line and the half after it would read as a
+ *    path; ExportPlaylistRequest refuses one in the prefix for the same reason. A label's line
+ *    breaks collapse to a space ({@see extinf}); an entry whose PATH holds one is left out,
+ *    because no rewriting of it names the file ({@see renderEntries}).
  *
- * ONE THING IS DELIBERATELY UNCHANGED: `\r\n`. Every player reads CRLF; some Windows-era ones
- * do not read a bare LF, and no player minds the extra byte.
+ * THE LINE ENDING IS `\r\n`. Every player reads CRLF; some Windows-era ones do not read a bare
+ * LF, and no player minds the extra byte.
  */
 final class PlaylistExport
 {
@@ -88,6 +92,10 @@ final class PlaylistExport
         $body = $extended ? '#EXTM3U'.self::EOL : '';
 
         foreach ($entries as $entry) {
+            if (preg_match('/[\r\n]/', $entry->path) === 1) {
+                continue;
+            }
+
             if ($extended) {
                 $body .= self::extinf($entry).self::EOL;
             }
@@ -101,7 +109,7 @@ final class PlaylistExport
     /**
      * The download's filename — the playlist's name, made safe for a header and a filesystem.
      *
-     * Legacy sent `$playlist->name.".m3u"` raw. A name is free text: a slash makes it a path, a
+     * A name is free text: a slash makes it a path, a
      * quote or a newline breaks the `Content-Disposition` header it is interpolated into, and a
      * leading dot hides the file. Anything outside a conservative set becomes an underscore,
      * runs are collapsed, and a name that reduces to nothing falls back to "playlist" rather
@@ -152,13 +160,14 @@ final class PlaylistExport
      * `-1` for a track whose tags carried no duration — the convention's own value for unknown,
      * where a 0 makes players show a zero-length track. A track crediting nobody is
      * its title alone rather than " - Title", which is what a bare concatenation produces.
+     * Line breaks in the tags collapse to one space (point 7 in the class docblock).
      */
     private static function extinf(object $entry): string
     {
         $seconds = $entry->duration === null ? -1 : (int) floor((float) $entry->duration);
         $label = $entry->artist === null ? $entry->name : $entry->artist.' - '.$entry->name;
 
-        return '#EXTINF:'.$seconds.','.$label;
+        return '#EXTINF:'.$seconds.','.(preg_replace('/[\r\n]+/', ' ', $label) ?? '');
     }
 
     /**
@@ -167,8 +176,8 @@ final class PlaylistExport
      * THE JOIN IS THE FIDDLY PART. Stored paths are relative to the area root and carry no
      * leading slash (LibraryScanService::relativePath), while a prefix is typed by a person into
      * a text field and may or may not end in one — so both sides are trimmed and exactly one
-     * separator is put back. Legacy concatenated the two, which gave a doubled slash for anyone
-     * who typed the trailing one.
+     * separator is put back; a bare concatenation would double the slash for anyone who typed
+     * the trailing one.
      *
      * An empty prefix yields the bare relative path, which is what a player wants when the file
      * sits beside the playlist.

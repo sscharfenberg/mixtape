@@ -103,8 +103,8 @@ class ExportPlaylistTest extends TestCase
 
     public function test_an_unknown_runtime_is_minus_one_rather_than_zero(): void
     {
-        // Legacy wrote `floor(null)` = 0, which players read as a zero-length track; -1 is the
-        // value the convention reserves for "unknown" (PlaylistExport, change 5).
+        // `floor(null)` = 0 would read as a zero-length track; -1 is the value the convention
+        // reserves for "unknown" (PlaylistExport, point 5).
         $playlist = $this->playlistOf([$this->track('a.mp3', 'Fitter Happier', 'Radiohead', null)], $reader);
 
         $body = $this->actingAs($reader)
@@ -130,9 +130,9 @@ class ExportPlaylistTest extends TestCase
     public function test_the_prefix_is_joined_with_exactly_one_slash(): void
     {
         /*
-         * Legacy concatenated the two, so anyone who typed the trailing slash got `//` in every
-         * path. Stored paths carry no leading slash, so the separator has to be added — and
-         * added once whichever way the reader typed it.
+         * A bare concatenation gives anyone who typed the trailing slash `//` in every path.
+         * Stored paths carry no leading slash, so the separator has to be added — and added
+         * once whichever way the reader typed it.
          */
         $playlist = $this->playlistOf([$this->track('Radiohead/a.mp3')], $reader);
 
@@ -218,7 +218,7 @@ class ExportPlaylistTest extends TestCase
 
     public function test_it_answers_as_a_download_with_the_right_type(): void
     {
-        // Legacy sent `application/vnd`, which is not a media type at all.
+        // A real media type, not a placeholder such as `application/vnd`.
         $playlist = $this->playlistOf([$this->track('a.mp3')], $reader, 'Roadtrip');
 
         $response = $this->actingAs($reader)->get("/playlists/{$playlist->id}/export");
@@ -231,8 +231,8 @@ class ExportPlaylistTest extends TestCase
     public function test_a_hostile_playlist_name_cannot_escape_the_filename(): void
     {
         /*
-         * A name is free text. Legacy interpolated it raw, so a slash made it a path and a quote
-         * or a newline broke the header it sits in. The `filename*` parameter carries the real
+         * A name is free text: interpolated raw, a slash would make it a path and a quote or a
+         * newline would break the header it sits in. The `filename*` parameter carries the real
          * characters percent-encoded; what must never appear is a raw quote, slash or CR/LF.
          */
         $playlist = $this->playlistOf([$this->track('a.mp3')], $reader, '../../etc/"pass wd"');
@@ -259,8 +259,8 @@ class ExportPlaylistTest extends TestCase
     public function test_an_unknown_format_or_encoding_is_rejected(): void
     {
         /*
-         * Legacy passed both straight through — `encoding` reached `mb_convert_encoding` as
-         * whatever the caller sent. A 302-with-errors rather than a mangled file.
+         * Only a listed format and encoding get through — nothing a caller invents reaches
+         * `mb_convert_encoding`. A 302-with-errors rather than a mangled file.
          */
         $playlist = $this->playlistOf([$this->track('a.mp3')], $reader);
 
@@ -282,6 +282,32 @@ class ExportPlaylistTest extends TestCase
         $this->actingAs($reader)
             ->get("/playlists/{$playlist->id}/export?prefix=".urlencode("/mnt\n#EXTM3U"))
             ->assertSessionHasErrors('prefix');
+    }
+
+    public function test_a_line_break_in_a_tag_collapses_rather_than_forging_a_line(): void
+    {
+        // An m3u is line-oriented: a title holding a line break would split its #EXTINF line,
+        // and the half after it would be read as a path (PlaylistExport, point 7).
+        $playlist = $this->playlistOf([$this->track('a.mp3', "Part One\r\nevil.mp3", "Some\nBand")], $reader);
+
+        $body = $this->actingAs($reader)
+            ->get("/playlists/{$playlist->id}/export?format=extended&prefix=")
+            ->getContent();
+
+        $this->assertSame("#EXTM3U\r\n#EXTINF:284,Some Band - Part One evil.mp3\r\na.mp3\r\n", $body);
+    }
+
+    public function test_an_entry_whose_path_holds_a_line_break_is_left_out(): void
+    {
+        // A filename may legally hold one on Linux; no rewriting of it names the file, and
+        // writing it as it is forges a second path line.
+        $playlist = $this->playlistOf([$this->track("bad\nname.mp3"), $this->track('good.mp3')], $reader);
+
+        $body = $this->actingAs($reader)
+            ->get("/playlists/{$playlist->id}/export?format=extended&prefix=")
+            ->getContent();
+
+        $this->assertSame("#EXTM3U\r\n#EXTINF:284,Radiohead - Airbag\r\ngood.mp3\r\n", $body);
     }
 
     public function test_an_empty_playlist_exports_an_empty_file(): void

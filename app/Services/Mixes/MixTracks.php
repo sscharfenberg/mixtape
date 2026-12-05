@@ -11,6 +11,7 @@ use App\Models\Mix;
 use App\Services\Music\FannedCovers;
 use App\Services\Music\QueuePayload;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The songs a mix holds right now — the ONE place a mix's rules, order and size become tracks
@@ -25,22 +26,49 @@ use Illuminate\Database\Query\Builder;
  * for every question asked of it: the page's rows, the facts above them, whether a track is in
  * the mix. A random mix's order is decided in PHP (MixSort::rank says why), so the ids are the
  * one representation both kinds of order share.
+ *
+ * BEHIND A SHARE LINK, HELD IN THE CACHE FOR A MINUTE ({@see cachedFor}, {@see CACHE_SECONDS}).
+ * A shared mix is asked again by every cover and every stream a guest's page requests — hundreds
+ * for a long mix scrolled once — and a random mix's resolve plucks and hashes every candidate in
+ * the library each time. The key is everything about the MIX that decides its songs (its rules,
+ * sort, size, seed, and `updated_at` for good measure), so an edit or a "draw again" is a new key
+ * and shows at once. What the key cannot see is a change OUTSIDE the mix — a new file, a star, a
+ * play its rules read — and that reaches a guest when the minute runs out. The owner's own page,
+ * the listing's count and the export resolve afresh ({@see for}): they are asked once per visit,
+ * and a star just given has to land in "my five-star songs" the moment the owner looks.
  */
 final class MixTracks
 {
+    /**
+     * How long a resolved list is reused, in seconds.
+     *
+     * Long enough to cover a guest's page and the burst of media requests it sets off; short
+     * enough that a new star or a rescan is visible by the time anybody looks again.
+     */
+    public const CACHE_SECONDS = 60;
+
     /** The resolved ids, in the mix's order, once {@see ids} has run. @var list<string>|null */
     private ?array $ids = null;
 
     /** The payload rows for those ids, once {@see rows} has fetched them. @var list<object>|null */
     private ?array $rows = null;
 
-    /** Injected as the mix itself, because every question here is about that one mix. */
-    public function __construct(private readonly Mix $mix) {}
+    /** The mix every question is about, and whether its resolved list may come from the cache. */
+    public function __construct(private readonly Mix $mix, private readonly bool $cached = false) {}
 
-    /** Read as a sentence at the call sites: `MixTracks::for($mix)->ids()`. */
+    /** The mix's songs as they are this instant — the owner's page, count and export. */
     public static function for(Mix $mix): self
     {
         return new self($mix);
+    }
+
+    /**
+     * The mix's songs through the minute's cache — for the share space alone, whose media routes
+     * ask once per cover and per stream (see the class note for what the minute can delay).
+     */
+    public static function cachedFor(Mix $mix): self
+    {
+        return new self($mix, cached: true);
     }
 
     /**
@@ -73,11 +101,36 @@ final class MixTracks
      * sort is an `ORDER BY … LIMIT` in SQL. Ties on the hash (two different songs with one
      * 64-bit value) fall back to the id, so even that cannot make the draw unstable.
      *
+     * Held on the instance, so one request asking several questions resolves once — and, for an
+     * instance from {@see cachedFor}, read through the cache first (see the class note).
+     *
      * @return list<string>
      */
     public function ids(): array
     {
-        return $this->ids ??= $this->resolve();
+        return $this->ids ??= $this->cached
+            ? Cache::remember($this->cacheKey(), self::CACHE_SECONDS, fn (): array => $this->resolve())
+            : $this->resolve();
+    }
+
+    /**
+     * The cache key for this mix's songs: its id plus a hash of everything on the row that
+     * decides them.
+     *
+     * The rules, sort, size and seed are hashed THEMSELVES rather than trusted to `updated_at`,
+     * for two reasons: "draw again" changes the seed and deliberately leaves `updated_at` alone
+     * (MixShuffleController), and timestamps store whole seconds, so two edits inside one second
+     * would share a stamp. `updated_at` rides along so an edit to any column is a fresh resolve.
+     */
+    private function cacheKey(): string
+    {
+        return 'mix-tracks:'.$this->mix->id.':'.hash('xxh128', (string) json_encode([
+            $this->mix->rules ?? [],
+            $this->mix->sort->value,
+            $this->mix->size,
+            $this->mix->seed,
+            $this->mix->updated_at?->getTimestamp(),
+        ]));
     }
 
     /**

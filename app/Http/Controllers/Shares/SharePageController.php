@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Fortify\Features;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -120,6 +121,10 @@ class SharePageController extends Controller
      * account is beside the point: what the link grants is this playlist, and the guest page
      * is the only page in the app that will show it to them.
      *
+     * NULL FOR A READER WHO HAS NOT VERIFIED THEIR ADDRESS, for the playlist's reason: every
+     * subject's own page sits behind `verified`, so the redirect would hand a freshly invited
+     * friend the "verify your e-mail" page in place of the song they were sent.
+     *
      * EXPIRY IS NOT CONSULTED, deliberately. A dead link still redirects a signed-in reader,
      * because for them it was never the link that granted anything — the library is already
      * theirs, and being told "this expired" about a song they can simply open is a dead end
@@ -131,6 +136,10 @@ class SharePageController extends Controller
         $subject = $grant->subject();
 
         if ($reader === null || $subject === null) {
+            return null;
+        }
+
+        if (Features::enabled(Features::emailVerification()) && ! $reader->hasVerifiedEmail()) {
             return null;
         }
 

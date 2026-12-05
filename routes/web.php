@@ -668,7 +668,7 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
  * the disk, which makes it the most abuse-exposed thing on the box; the ceilings are set
  * by what one household's listening actually costs, not by what feels tidy.
  *
- * The `{share}` id IS the capability (a UUIDv7 — 74 bits of randomness), so there is
+ * The `{share}` id IS the capability (a UUIDv7 — 62 random bits), so there is
  * nothing else to present. All four are UUID-constrained, so a stray segment 404s at the
  * router rather than reaching model binding.
  *****************************************************************************/

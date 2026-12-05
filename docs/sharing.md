@@ -59,8 +59,9 @@ shares
 ```
 
 **The primary key is the secret.** `HasUuids` emits UUIDv7 on Laravel 13 — 48 bits of millisecond
-timestamp and 74 bits of randomness. 74 bits is far beyond brute force over a rate-limited HTTP endpoint,
-so the capability is sound; the cost is that the id publicly encodes when it was minted, which for "here's a
+timestamp, 12 bits of the time below the millisecond, and a 62-bit counter that starts at a random value
+(ramsey/uuid follows RFC 9562's methods 3 and 2). 62 random bits are far beyond brute force over a
+rate-limited HTTP endpoint, so the capability is sound; the cost is that the id publicly encodes when it was minted, which for "here's a
 song" discloses nothing worth having. Using the PK directly buys route-model binding and `whereUuid` for
 free. The one reason to add a separate token column would be wanting to *re-roll* a link while keeping the
 row's note and history.
@@ -162,11 +163,14 @@ not one. Four consequences:
 ### A mix is resolved, not listed
 
 A mix is the other owned subject with an order of its own, so `ShareSubject::grant()` answers `null`
-for it too — but there is no pivot to join. Its songs are whatever its rules come to at the moment of
-the request, and **`ShareGrant` asks `App\Services\Mixes\MixTracks`** for the set (`narrow()`), the
-order (`entries()`) and the card's track, the same class the mix's own page, listing and export ask
-([`mixes.md`](mixes.md) → *Resolved on every request*). So a guest's link follows every edit and every
-"draw again", and a song that falls out of the mix stops streaming at once.
+for it too — but there is no pivot to join. Its songs are whatever its rules come to, and
+**`ShareGrant` asks `App\Services\Mixes\MixTracks`** for the set (`narrow()`), the order
+(`entries()`) and the card's track, the same class the mix's own page, listing and export ask
+([`mixes.md`](mixes.md) → *Resolved on every request*). Here, and only here, MixTracks holds a resolved list for a
+minute (`MixTracks::cachedFor`), keyed on everything about the mix that decides its songs, so the media requests a guest's page sets
+off read one list rather than each re-ranking the library. A guest's link follows every edit and
+every "draw again" at once, since each is a new key; a song that falls out of the mix because the
+library, a star or a play changed stops streaming within that minute.
 
 **Only its owner may share it** — a mix has no collaborators — and the mint request narrows its `exists`
 rule to the owner's mixes, the playlist's 422 rather than a 403. The canonical redirect a signed-in reader
@@ -543,7 +547,7 @@ Expired rows linger deliberately, so the owner sees a dead link in the list and 
 click rather than wondering where it went — a week is short for "listen to this", and a friend who opens it
 on day nine is best served by that. A share that is *revoked* skips all of this and is deleted outright.
 
-`Share` is `MassPrunable`, swept by `php artisan model:prune --model="App\Models\Share"` on a **weekly
+`Share` is `MassPrunable`, swept by `php artisan model:prune` (it is the only prunable model, so the unit names none) on a **weekly
 systemd timer** (`files/mixtape-share-prune.{service,timer}`, installed per
 [`self-hosting/03-production-deploy.md`](self-hosting/03-production-deploy.md)).
 

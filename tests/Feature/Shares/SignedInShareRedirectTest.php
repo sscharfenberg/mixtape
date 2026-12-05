@@ -160,6 +160,21 @@ class SignedInShareRedirectTest extends TestCase
             ->assertRedirect("/music/songs/{$song->id}");
     }
 
+    public function test_a_reader_who_has_not_verified_their_address_gets_the_guest_page(): void
+    {
+        /*
+         * The song's own page sits behind `verified`, so redirecting a freshly invited friend
+         * who has not clicked the mail yet would show them the "verify your e-mail" page in
+         * place of the song they were sent. The link works for a guest; it must work for them.
+         */
+        $song = Track::factory()->create();
+        $share = Share::factory()->ofSong($song)->create();
+
+        $this->actingAs(User::factory()->unverified()->create())
+            ->get("/s/{$share->id}")
+            ->assertOk();
+    }
+
     public function test_a_guest_is_not_redirected_anywhere(): void
     {
         // The regression guard on the whole feature: the page must still answer without a

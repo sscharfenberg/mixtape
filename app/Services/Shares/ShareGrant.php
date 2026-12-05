@@ -191,12 +191,13 @@ final class ShareGrant
     }
 
     /**
-     * The shared mix's songs, resolved once for this grant (see {@see $mixTracks}). Only asked
+     * The shared mix's songs, resolved once for this grant (see {@see $mixTracks}) and through the
+     * minute's cache, because every cover and stream behind the link asks again. Only asked
      * after {@see subject()} has said this is a mix, so the relation is set.
      */
     private function mix(): MixTracks
     {
-        return $this->mixTracks ??= MixTracks::for($this->share->mix);
+        return $this->mixTracks ??= MixTracks::cachedFor($this->share->mix);
     }
 
     /**
