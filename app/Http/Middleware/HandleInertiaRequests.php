@@ -90,9 +90,16 @@ class HandleInertiaRequests extends Middleware
             'supportedLocales' => Locale::values(),
             'auth' => [
                 // Null until a user is logged in — drives guest-only vs.
-                // authenticated menu items (see UserMenu.vue).
+                // authenticated menu items (see UserMenu.vue). `canInvite` is the
+                // CAPABILITY, not the role: the mapping from role to what it may do lives
+                // in UserRole alone, so a role added there reaches the dashboard without
+                // a second copy of the rule here or in Vue. The server refuses a mint from
+                // anybody else regardless of what the client draws.
                 'user' => fn () => $request->user()
-                    ? $request->user()->only('id', 'name', 'email')
+                    ? [
+                        ...$request->user()->only('id', 'name', 'email'),
+                        'canInvite' => $request->user()->canInvite(),
+                    ]
                     : null,
             ],
             // Real Fortify feature flags (see config/fortify.php). The UserMenu /

@@ -363,6 +363,14 @@ sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:invite
 > Until mail is configured ([`04-going-public.md`](04-going-public.md#step-6--transactional-mail)),
 > the invite link lands in `storage/logs/laravel-*.log` rather than an inbox. Read it from there.
 
+Once you have registered, make your account an **admin**, so you can invite everybody else from
+the dashboard instead of the shell. Every account starts as a listener, and this command is the
+only thing that grants the role:
+
+```bash
+sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:role <your-login-name> admin
+```
+
 ## 11. Verify on the LAN — before any router change
 
 Ask for the site **by name**. The catch-all answers a bare IP with nothing, so the first two lines

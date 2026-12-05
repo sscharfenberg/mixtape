@@ -35,10 +35,14 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  * "share". The export-presets section is drawn either way, because a preset is a SETTING and
  * this page is where a reader who has never made one meets them.
  */
-const dashboard = (shares = false) => {
+const dashboard = (shares = false, canInvite = false, hasInvites = false) => {
     setPage({
         props: {
-            auth: { user: { name: "Ashaltiriak", email: "ash@example.test" } },
+            // `canInvite` (the shared CAPABILITY) and `hasInvites` (this page's own prop) decide the
+            // invites section: drawn for an account that may mint, or still owns invites to
+            // withdraw. Defaulted to the commoner case, neither.
+            auth: { user: { name: "Ashaltiriak", email: "ash@example.test", canInvite } },
+            hasInvites,
             csrfToken: "token",
             // `hasShares`, not `shares`: a page's own props are merged OVER the shared ones, and
             // `shares` is what Dashboard\SharesController calls its list — so the boolean is
@@ -50,7 +54,7 @@ const dashboard = (shares = false) => {
         }
     });
 
-    return mountApp(DashboardPage, { attachTo: document.body });
+    return mountApp(DashboardPage, { attachTo: document.body, props: { hasInvites } });
 };
 
 describe("DashboardPage", () => {
@@ -83,6 +87,7 @@ describe("DashboardPage", () => {
         const linked = wrapper.findAll(".sticky-nav a").map(link => link.attributes("href")!.slice(1));
         const rendered = [
             "sharesSection",
+            "invitesSection",
             "presetsSection",
             "passwordSection",
             "profileSection",
@@ -157,9 +162,8 @@ describe("DashboardPage", () => {
     it("alternates which edge each section's headline tab hugs", () => {
         // Right, left, right, left, right down the page — the section order is what carries it,
         // so a reordering that forgot to re-alternate would put two tabs on the same side. The
-        // run starts at `right` so it holds whether or not the conditional shares section (which
-        // is `left`) is drawn above it — which is also why that one stays first and stays the
-        // only conditional section.
+        // run starts at `right` for a listener so it holds whether or not the conditional shares
+        // section (which is `left`) is drawn above it; an admin's run is the next describe.
         const wrapper = dashboard();
 
         expect(
@@ -167,5 +171,52 @@ describe("DashboardPage", () => {
                 name => wrapper.findComponent({ name }).props("align")
             )
         ).toStrictEqual(["right", "left", "right", "left", "right"]);
+    });
+
+    describe("the invites section", () => {
+        it("is absent for a listener who owns no invites", () => {
+            const wrapper = dashboard(true, false, false);
+
+            expect(wrapper.find("#invitesSection").exists()).toBe(false);
+            expect(wrapper.find('a[href="/dashboard/invites"]').exists()).toBe(false);
+        });
+
+        it("is drawn for an admin after the shared content, as a link rather than a list", () => {
+            const wrapper = dashboard(true, true);
+            const targets = wrapper.findAll(".sticky-nav a").map(link => link.attributes("href")!);
+
+            expect(targets.slice(0, 2)).toStrictEqual(["#sharesSection", "#invitesSection"]);
+            expect(wrapper.find('.form a[href="/dashboard/invites"]').exists()).toBe(true);
+            expect(wrapper.find(".invites__row").exists()).toBe(false);
+        });
+
+        it("keeps the alternation unbroken for an admin, with or without shares above", () => {
+            // Shares hugs the left and invites the right, so for an admin the fixed run starts on
+            // the LEFT — and it must not move when the reader shares something for the first time.
+            const sides = (shares: boolean) => {
+                const wrapper = dashboard(shares, true);
+                const run = [
+                    "DashboardInvites",
+                    "DashboardExportPresets",
+                    "DashboardPassword",
+                    "DashboardProfile",
+                    "TwoFactor",
+                    "DeleteAccount"
+                ].map(name => wrapper.findComponent({ name }).props("align"));
+                wrapper.unmount();
+
+                return run;
+            };
+
+            expect(sides(false)).toStrictEqual(["right", "left", "right", "left", "right", "left"]);
+            expect(sides(true)).toStrictEqual(sides(false));
+        });
+
+        it("stays for an account that is no longer an admin but still owns invites", () => {
+            // It is the only way back to them: withdrawing happens on the page it leads to.
+            const wrapper = dashboard(false, false, true);
+
+            expect(wrapper.find("#invitesSection").exists()).toBe(true);
+        });
     });
 });

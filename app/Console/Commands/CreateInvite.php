@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Invite;
 use Illuminate\Console\Command;
-use Illuminate\Support\Str;
 
 use function Laravel\Prompts\text;
 
@@ -28,7 +27,7 @@ class CreateInvite extends Command
      */
     protected $signature = 'app:invite
                             {note? : Optional reminder of who the invite is for}
-                            {--days=7 : Number of days the invite stays valid}';
+                            {--days= : Number of days the invite stays valid (default: Invite::LIFETIME_DAYS)}';
 
     /**
      * The console command description.
@@ -42,7 +41,9 @@ class CreateInvite extends Command
      */
     public function handle(): int
     {
-        $days = (int) $this->option('days');
+        // No value means the same default the dashboard uses, read from the one constant rather
+        // than written into the signature a second time.
+        $days = (int) ($this->option('days') ?? Invite::LIFETIME_DAYS);
 
         if ($days < 1) {
             $this->error(__('invite.days_invalid'));
@@ -59,16 +60,9 @@ class CreateInvite extends Command
         );
         $note = ($note === null || trim($note) === '') ? null : trim($note);
 
-        // High-entropy, URL-safe plaintext. Only its sha256 hash is stored.
-        $code = Str::random(40);
-
-        Invite::create([
-            'token' => Invite::hashCode($code),
-            'note' => $note,
-            'valid_until' => now()->addDays($days),
-        ]);
-
-        $url = route('register', ['code' => $code]);
+        // Owned by nobody: an invite minted at the shell is the operator's, and appears on no
+        // account's dashboard. The link is printed below and never again (Invite::mint()).
+        ['url' => $url] = Invite::mint(null, $note, $days);
 
         $this->newLine();
         $this->info(trans_choice('invite.minted', $days, ['count' => $days]));

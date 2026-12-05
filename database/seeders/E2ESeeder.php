@@ -244,6 +244,9 @@ class E2ESeeder extends Seeder
      * session is never read — it lives in the guest project and signs in for real, because
      * signing out is the thing under test.
      *
+     * `spec-invites` is the one ADMIN, seeded with the role because the role is what its spec
+     * exercises: minting an invite from the dashboard, which a listener is refused.
+     *
      * The names are the spec files they serve, so a stray row in the database says which
      * spec left it. Everything else keeps signing in as the canonical seeded account.
      */
@@ -251,8 +254,15 @@ class E2ESeeder extends Seeder
     {
         $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout'];
 
-        foreach ($names as $name) {
-            User::factory()->create([
+        // ADMINS are listed apart, because the role is the thing their spec tests: invites.spec
+        // mints from the dashboard, which a listener may not. Every other account stays a
+        // listener, exactly as a new account on a real instance is.
+        $admins = ['spec-invites'];
+
+        foreach ([...$names, ...$admins] as $name) {
+            $factory = in_array($name, $admins, true) ? User::factory()->admin() : User::factory();
+
+            $factory->create([
                 'name' => $name,
                 'email' => $name.'@mixtape.test',
                 'email_verified_at' => now(),

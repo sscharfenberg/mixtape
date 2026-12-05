@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -31,6 +32,19 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * An account that may mint invites.
+     *
+     * A state rather than a default, because the default has to match production's: every new
+     * account is a listener, and a test that needs the one capability an admin adds should say so.
+     * (`role` is deliberately not fillable on the model; factories build unguarded, so the state
+     * can still name it.)
+     */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => UserRole::Admin]);
     }
 
     /**

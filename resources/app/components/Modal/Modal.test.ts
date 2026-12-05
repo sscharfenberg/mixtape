@@ -49,9 +49,10 @@ const stubMotion = (allowed: boolean): void => {
     );
 };
 
-/** Mount a modal with a body, and a footer only when asked for. */
-const modal = (withFooter = false) =>
+/** Mount a modal with a body, and a footer only when asked for; `locked` refuses every close. */
+const modal = (withFooter = false, locked = false) =>
     mountApp(Modal, {
+        props: { locked },
         slots: { header: "Wirklich löschen?", default: "<p>Der Vorgang ist endgültig.</p>", ...(withFooter ? { footer: "<button>OK</button>" } : {}) },
         attachTo: document.body
     });
@@ -138,6 +139,30 @@ describe("Modal", () => {
 
         await finishExitAnimation();
 
+        expect(wrapper.emitted("close")).toHaveLength(1);
+    });
+
+    it("refuses every way out while locked, and lets go once it is not", async () => {
+        // The invite mint locks its dialog while the request is in flight: closing then would
+        // create an invite and drop the only copy of its link on an unmounted component.
+        stubMotion(false);
+        const wrapper = modal(false, true);
+        const cancel = new window.Event("cancel", { cancelable: true });
+
+        dialog().dispatchEvent(cancel);
+        await wrapper.findComponent({ name: "ModalHeader" }).find("button").trigger("click");
+        dialog().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        await nextTick();
+
+        // Escape is still taken from the browser — otherwise the native cancel would close it.
+        expect(cancel.defaultPrevented).toBe(true);
+        expect(dialog().open).toBe(true);
+        expect(wrapper.emitted("close")).toBeUndefined();
+
+        await wrapper.setProps({ locked: false });
+        await wrapper.findComponent({ name: "ModalHeader" }).find("button").trigger("click");
+
+        expect(dialog().open).toBe(false);
         expect(wrapper.emitted("close")).toHaveLength(1);
     });
 

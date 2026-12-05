@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Locale;
+use App\Enums\UserRole;
 use App\Notifications\PasswordResetLinkNotification;
 use App\Notifications\VerifyEmailNotification;
 use Database\Factories\UserFactory;
@@ -41,6 +42,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'locale' => Locale::class,
+            'role' => UserRole::class,
         ];
     }
 
@@ -104,6 +106,30 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     public function plays(): HasMany
     {
         return $this->hasMany(Play::class);
+    }
+
+    /**
+     * Whether this account may mint registration invites.
+     *
+     * Asked of the account rather than of its role at every call site, so the question the UI
+     * and the request classes care about ("can they invite?") has one answer and the mapping from
+     * role to capability lives in UserRole alone. A model that was just created and not re-read
+     * does not carry the column's database default, so a missing role reads as the listener
+     * role — never as a reason to grant anything.
+     */
+    public function canInvite(): bool
+    {
+        return ($this->role ?? UserRole::User)->canInvite();
+    }
+
+    /**
+     * The registration invites this account minted — what its dashboard lists.
+     *
+     * @return HasMany<Invite, $this>
+     */
+    public function invites(): HasMany
+    {
+        return $this->hasMany(Invite::class);
     }
 
     /** The user's persisted play queue (1:1). @return HasOne<PlayerState, $this> */

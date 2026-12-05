@@ -43,6 +43,14 @@ repository `sscharfenberg/debbie`, checked out at `../debbie` — see **Docs** b
 
 - Reuse **Fortify** (from the owner's other project). **Open registration disabled** → onboard via
   **one-time, expiring invite tokens**.
+- **Two roles, `admin` and `user`** (`App\Enums\UserRole`); the only difference is that an admin may
+  mint invites, from the dashboard's invites section (`/dashboard/invites` — the invites THAT account
+  minted, a signpost like the shares one). **Only `php artisan app:role <name> admin` grants it** —
+  no web request, and `role` is not fillable. The column defaults every account to `user`, so the
+  operator promotes themselves once. The client reads the CAPABILITY (`auth.user.canInvite`), never
+  the role. A demoted admin keeps the page (no mint button) to withdraw what they sent. An invite's
+  link is shown once and minted as JSON (`useHttp`), never through a session flash: the session is a
+  database row until it is read.
 - **Signed / temporary URLs** let friends play a shared song/album **without an account** (the headline
   use case).
 - **2FA is optional — each user's choice, never forced.**
@@ -205,12 +213,11 @@ human does often enough. Warming a form buys ~150ms on a page a reader then sits
   synchronously, so a remount a tick later still restores it). `PlaylistMetadataPage` uses it.
   **Never remember a secret**: it is written into the history entry, so a password or a 2FA code must
   stay out of it — for those forms, not prefetching is the whole fix.
-- **Where this is still live:** `LabelledLink` prefetches every GET link it renders
-  (`:prefetch="method === 'get'"` — the decision is made from the link's *own* shape, never from what
-  is at the other end), which today warms `/forgot` and `/resend-verification`; `UserMenu` prefetches
-  `/login` and `/forgot` with its own `<Link prefetch>`. All of those are forms, and the login one
-  holds a password. `/playlists/create` is a plain `<Link>` and is fine. `docs/testing.md` → the traps
-  index has how the mechanism was pinned down.
+- **How it is enforced:** `LabelledLink` warms only when its caller passes `prefetch` — off by
+  default, because a link cannot tell from its own shape what is at the other end — and `UserMenu`'s
+  guest entries to `/login` and `/forgot` carry none. `/playlists/create` and `/dashboard/invites`
+  (whose mint form is a dialog) are plain links. `docs/testing.md` → the traps index has how the
+  mechanism was pinned down.
 
 **Design tokens (SCSS)** — three layers, two hard rules. **Every** token group is identical:
 **global tokens → contextual partial (per component) → consumed by SCSS/Vue.** Applies today to
@@ -486,8 +493,8 @@ instance, written for someone else's server.
   **The kinds are a REGISTRY, not a union** — `App\Enums\SearchKind` (whose `cases()` **is** the group
   order, so `?kinds=` narrows without reordering) plus one class per kind in
   `app/Services/Search/Kinds/`, over a shared `DatabaseKind` where the own-name rule physically
-  lives: whatever a kind names in `matched()` is all it can be found by. Audiobooks are a class, an
-  enum case and one registry line, the day that area exists. **Anything new here adds an entry rather
+  lives: whatever a kind names in `matched()` is all it can be found by. Audiobooks are one such entry
+  (`AudiobookKind`, one case, one registry line). **Anything new here adds an entry rather
   than a branch.**
 
   Three things worth knowing before touching it. `useLibrarySearch` is **per-instance, not a module
@@ -533,7 +540,8 @@ instance, written for someone else's server.
 
   **No genre shares, ever** (a genre is a shelf, not a thing somebody chose to send) — stated in
   `App\Enums\ShareSubject`, which simply has no case for one, so none can be minted by a
-  hand-written request. Audiobook shares stay blocked on the Audiobooks area existing.
+  hand-written request. A whole audiobook IS shareable (`ShareSubject::Audiobook`, pinned in
+  `tests/Feature/Shares/AudiobookShareTest.php`).
 
   Two things about the guest page worth knowing before touching the player: it renders in
   **`ShareLayout`** (FullLayout minus the breadcrumb, minus persistence), and that second half is why

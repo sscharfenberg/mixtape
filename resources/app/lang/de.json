@@ -156,6 +156,7 @@
                 "twoFactor": "Zwei-Faktor",
                 "delete": "Benutzerkonto löschen",
                 "shares": "Geteiltes",
+                "invites": "Einladungen",
                 "presets": "Export"
             }
         },
@@ -273,6 +274,45 @@
                 "header": "Link wieder aktivieren?",
                 "body": "Der Link zu „{name}“ funktioniert dann wieder – für sieben Tage ab jetzt. Es ist derselbe Link wie vorher: Wer ihn noch hat, kann damit wieder mithören.",
                 "confirm": "Wieder aktivieren"
+            }
+        },
+        "invites": {
+            "headline": "Einladungen",
+            "summary": "Hol jemanden zu MixTape: Eine Einladung ist ein Link, mit dem genau eine Person ein Konto anlegen kann.",
+            "link": "Deine Einladungen",
+            "title": "Deine Einladungen",
+            "intro": "Einladungen, die du verschickt hast und die noch niemand eingelöst hat. Der Link einer Einladung wird nur einmal angezeigt, beim Erstellen – ist er verloren, zieh die Einladung zurück und erstelle eine neue.",
+            "cannotMint": "Dein Konto kann keine Einladungen mehr erstellen. Die folgenden funktionieren weiter, bis sie ablaufen oder du sie zurückziehst.",
+            "empty": "Keine offenen Einladungen.",
+            "expiredHeadline": "Abgelaufene Einladungen",
+            "expiredIntro": "Diese sind abgelaufen, bevor jemand sie genutzt hat. Ihre Links funktionieren nicht mehr.",
+            "noNote": "Ohne Notiz",
+            "expired": "abgelaufen",
+            "validUntil": "gültig bis {date}",
+            "create": {
+                "open": "Einladung erstellen",
+                "header": "Einladung erstellen",
+                "noteLabel": "Für wen ist sie?",
+                "noteHint": "Optional – nur du siehst sie, als Erinnerung in deiner Liste.",
+                "daysLabel": "Gültig für",
+                "days": "1 Tag | {count} Tage",
+                "submit": "Einladung erstellen",
+                "once": "Dieser Link wird nur jetzt angezeigt. Kopiere ihn, bevor du den Dialog schließt.",
+                "expires": "Er funktioniert bis {date}.",
+                "single": "Er legt genau ein Konto an und funktioniert danach nicht mehr.",
+                "linkLabel": "Einladungslink",
+                "copyHint": "Klick auf den Link, um ihn zu kopieren.",
+                "copied": "In die Zwischenablage kopiert.",
+                "done": "Fertig",
+                "failed": "Die Einladung konnte nicht erstellt werden. Bitte versuch es noch einmal.",
+                "tooMany": "Zu viele Einladungen in kurzer Zeit. Bitte warte eine Minute."
+            },
+            "revoke": {
+                "open": "Einladung zurückziehen",
+                "label": "Einladung für {name} zurückziehen",
+                "header": "Einladung zurückziehen?",
+                "body": "Die Einladung für „{name}“ funktioniert sofort nicht mehr: Wer den Link hat, kann damit kein Konto mehr anlegen.",
+                "confirm": "Zurückziehen"
             }
         },
         "presets": {

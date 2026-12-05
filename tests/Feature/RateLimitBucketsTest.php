@@ -80,6 +80,8 @@ class RateLimitBucketsTest extends TestCase
             'dashboard.presets.store' => 'throttle:30,1,preset-create',
             'dashboard.presets.update' => 'throttle:30,1,preset-update',
             'forgot.store' => 'throttle:auth-mail',
+            'invites.destroy' => 'throttle:30,1,invite-revoke',
+            'invites.store' => 'throttle:10,1,invite-create',
             'locale' => 'throttle:30,1,locale',
             'login.store' => 'throttle:login',
             'music.albums.download' => 'throttle:10,1,album-download',

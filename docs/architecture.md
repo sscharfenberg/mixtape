@@ -49,9 +49,20 @@ is internet-facing, so access is controlled. Two tiers:
 
 **Invited account holders** get the whole app. Fortify handles session login (by `users.name`, not
 email), password reset and optional 2FA. Open registration is disabled: accounts are created by
-redeeming a **one-time, expiring invite token** minted with
-[`php artisan app:invite`](artisan-commands.md#appinvite). Every library and management route sits
-behind `auth`.
+redeeming a **one-time, expiring invite token**. Every library and management route sits behind
+`auth`.
+
+**An account is an `admin` or a `user`** (`users.role`, `App\Enums\UserRole`), and the two differ in
+exactly one capability: an admin may **mint invites**, from the dashboard's invites section
+(`/dashboard/invites`), which lists the invites that account minted and lets it withdraw them.
+Everything a listener does — the library, playlists, shares, history — is the same for both. Every
+new account is a `user`; the only way to make an admin is
+[`php artisan app:role <name> admin`](artisan-commands.md#approle), run by whoever operates the box,
+so no web request can grant the role and no session can promote itself. The operator can also mint
+at the shell with [`php artisan app:invite`](artisan-commands.md#appinvite); such an invite belongs to
+no account and appears on no dashboard. An account that loses the admin role keeps its invites page
+without the mint button, so it can still withdraw the invites it sent — they keep working until they
+expire.
 
 **Share-link recipients** get no account at all. A `shares` row *is* the capability: an unguessable
 UUID in the URL, scoped to one song, album, audiobook, artist or playlist, which plays without login
@@ -68,7 +79,10 @@ The rules that follow from that:
 - **2FA is optional — the user's choice, never forced.** Not for friends, not for the owner.
 - **No web-server HTTP Basic Auth.** It is redundant once Fortify handles auth, and it would block
   share links: recipients would hit the Basic Auth wall first.
-- **Invite tokens are stored hashed**, single-use, expiring after seven days.
+- **Invite tokens are stored hashed**, single-use, expiring after seven days by default (one to
+  thirty from the dashboard). The link carrying the plaintext code is shown **once**, at minting, and
+  the dashboard's mint answers JSON rather than redirecting so that link never passes through the
+  session — a flash is a database row until the next request reads it.
 - **A share link is a row, not a signature.** Exactly one of `track_id` / `collection_id` /
   `artist_id` / `playlist_id`, enforced by a CHECK — real FKs rather than a polymorphic pair, so a
   rescan that drops a track or an album cascades its shares away instead of leaving them pointing at

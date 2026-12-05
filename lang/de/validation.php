@@ -237,6 +237,7 @@ return [
         'token' => 'Token',
         'note' => 'Notiz',
         'valid_until' => 'Gültigkeitsdatum',
+        'days' => 'Gültigkeit in Tagen',
         'type' => 'Typ',
     ],
 

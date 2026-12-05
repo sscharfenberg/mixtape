@@ -21,6 +21,10 @@ declare module "@inertiajs/core" {
                     id: string;
                     name: string;
                     email: string;
+                    // Whether this account may mint registration invites — the capability
+                    // its role grants (User::canInvite), never the role itself, so the rule
+                    // lives in UserRole alone. The server enforces it whatever is drawn.
+                    canInvite: boolean;
                 } | null;
             };
             // The session's CSRF token. Inertia's own visits carry it themselves;

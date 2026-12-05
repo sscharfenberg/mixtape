@@ -5,8 +5,8 @@
  * (config/fortify.php → 'home' => '/dashboard'; route named 'dashboard', behind
  * the `auth` middleware). Ported from cantrip.me's Dashboard/Dashboard: a
  * StickyNav jump-nav plus one section per settings area (password, profile,
- * two-factor auth, account deletion). Card-game-only sections (deck view/sort,
- * collection integration) have no MixTape equivalent yet.
+ * two-factor auth, account deletion), preceded by the two signposts that are
+ * not settings — the reader's share links, and for an admin their invites.
  *****************************************************************************/
 import { Head, usePage } from "@inertiajs/vue3";
 import { computed } from "vue";
@@ -16,6 +16,7 @@ import Icon from "Components/UI/Icon.vue";
 import StickyNav from "Components/UI/StickyNav.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import DashboardExportPresets from "./DashboardExportPresets.vue";
+import DashboardInvites from "./DashboardInvites.vue";
 import DashboardPassword from "./DashboardPassword.vue";
 import DashboardProfile from "./DashboardProfile.vue";
 import DashboardShares from "./DashboardShares.vue";
@@ -35,6 +36,41 @@ setBreadcrumbs([{ labelKey: "dashboard.page.title", icon: "user-settings" }]);
  */
 const hasShares = computed<boolean>(() => usePage().props.hasShares === true);
 
+// Only the prop THIS file reads is declared; the 2FA ones are read by TwoFactor through
+// `usePage()`, as they always have been.
+const props = defineProps<{
+    /** Whether this account owns any invites, live or lapsed — DashboardController. */
+    hasInvites: boolean;
+}>();
+
+/**
+ * Whether to draw the invites section and its jump-link: for an account that may mint, and for
+ * one that may not any longer but still owns invites it has to be able to withdraw.
+ *
+ * `canInvite` is the shared user's CAPABILITY rather than its role, so the role-to-capability
+ * rule lives in UserRole alone. It only decides what is DRAWN: the page at the other end and the
+ * mint route refuse anybody else whatever the client shows.
+ */
+const showInvites = computed<boolean>(() => usePage().props.auth.user?.canInvite === true || props.hasInvites);
+
+/**
+ * Which side the FIXED run of settings sections starts on.
+ *
+ * The sections alternate sides down the page, and the two signposts above the run are both
+ * conditional. Shares keeps `left` and invites keeps `right` whether drawn or not, so the run
+ * starts on whichever side follows the last signpost drawn for this account: `left` after the
+ * invites block, `right` after the shares block otherwise. The run then never moves when a reader
+ * shares for the first time — the one change that happens while they use the app; whether the
+ * invites block is drawn follows the role, which only changes at the shell.
+ */
+const runStart = computed<"left" | "right">(() => (showInvites.value ? "left" : "right"));
+
+/**
+ * The side for the n-th section of the fixed run (0-based), alternating from {@link runStart}.
+ */
+const sideAt = (index: number): "left" | "right" =>
+    (index % 2 === 0) === (runStart.value === "left") ? "left" : "right";
+
 /**
  * StickyNav jump-links, one per section below (labels localised).
  *
@@ -44,6 +80,7 @@ const hasShares = computed<boolean>(() => usePage().props.hasShares === true);
  */
 const navItems = computed(() => [
     ...(hasShares.value ? [{ id: "sharesSection", label: t("dashboard.page.nav.shares") }] : []),
+    ...(showInvites.value ? [{ id: "invitesSection", label: t("dashboard.page.nav.invites") }] : []),
     { id: "presetsSection", label: t("dashboard.page.nav.presets") },
     { id: "passwordSection", label: t("dashboard.page.nav.password") },
     { id: "profileSection", label: t("dashboard.page.nav.profile") },
@@ -65,20 +102,24 @@ const navItems = computed(() => [
          made that somebody else is holding — so it sits above the ones that are, and is absent
          entirely for the accounts that have never pressed "share".
 
-         IT STAYS THE ONLY CONDITIONAL SECTION, AND IT STAYS FIRST, which is what makes the
-         alternation below work at all: `left` here, and the fixed run starting at `right`, so
-         the sides hold whether or not this is drawn. A section that came and went from the
-         MIDDLE of the run would flip every tab beneath it as it appeared. -->
+         IT STAYS FIRST AND STAYS `left`, which is what keeps the alternation below still: the
+         fixed run's sides are decided by the role (see `runStart`), never by whether this block
+         is drawn. A section that came and went from the MIDDLE of the run would flip every tab
+         beneath it as it appeared. -->
     <dashboard-shares v-if="hasShares" align="left" />
+
+    <!-- For an account that may invite, or still owns invites — the second signpost, always
+         `right`. Not a setting either: it leads to the people this account has asked in. -->
+    <dashboard-invites v-if="showInvites" align="right" />
 
     <!-- FIRST OF THE SETTINGS, and for most readers the first section on the page — the shares
          block above is absent unless they have sent a link. It leads because it is the only one
          here a reader visits to get something DONE (an export that will play in the car) rather
          than to administer the account; password, profile and 2FA are things you set once and
          come back to rarely, and deleting is last for the obvious reason. -->
-    <dashboard-export-presets align="right" />
-    <dashboard-password align="left" />
-    <dashboard-profile align="right" />
-    <two-factor align="left" />
-    <delete-account align="right" />
+    <dashboard-export-presets :align="sideAt(0)" />
+    <dashboard-password :align="sideAt(1)" />
+    <dashboard-profile :align="sideAt(2)" />
+    <two-factor :align="sideAt(3)" />
+    <delete-account :align="sideAt(4)" />
 </template>

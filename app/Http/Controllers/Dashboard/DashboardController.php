@@ -13,9 +13,11 @@ class DashboardController extends Controller
     /**
      * Display the authenticated user's dashboard.
      *
-     * The landing page after login (Fortify redirects here — config/fortify.php
-     * → 'home' => '/dashboard'). Account settings (profile, password, two-factor
-     * auth, account deletion) are in place; playlists / listen history land later.
+     * Where an account is administered: export presets, password, profile,
+     * two-factor auth and deletion, preceded by signposts to the reader's share
+     * links and their invites. The shares signpost reads a shared prop; the invites
+     * one is drawn for an account that may mint (`auth.user.canInvite`, shared) or
+     * still owns invites to withdraw (`hasInvites`, sent here — only this page asks).
      *
      * The two-factor section (Dashboard/TwoFactor) is driven by three props:
      * whether the user currently has 2FA enabled, and — read from the feature's
@@ -26,6 +28,10 @@ class DashboardController extends Controller
     {
         return Inertia::render('Dashboard/DashboardPage', [
             'twoFactorEnabled' => $request->user()->hasEnabledTwoFactorAuthentication(),
+            // Whether this account owns any invites at all — what draws the invites signpost for
+            // an account that is no longer an admin, so it can still withdraw them. `exists()`
+            // reads the one indexed foreign key and stops at the first row.
+            'hasInvites' => $request->user()->invites()->exists(),
             'requiresConfirmation' => Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm'),
             'requiresPasswordConfirmation' => Features::optionEnabled(Features::twoFactorAuthentication(), 'confirmPassword'),
         ]);

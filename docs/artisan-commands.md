@@ -12,6 +12,7 @@ and package commands (`migrate`, `queue:work`, …) are not listed here — run
 | Command | Summary |
 | --- | --- |
 | [`app:invite`](#appinvite) | Mint a one-time, expiring registration invite link |
+| [`app:role`](#approle) | Make an account an admin (may mint invites) or a user |
 | [`app:update`](#appupdate) | Scan the media library into the database (cleanup + content-hash diff) |
 | [`app:clean`](#appclean) | Delete OS/Samba junk files from the library shares (the cleanup step, standalone) |
 | [`app:audit`](#appaudit) | Report everything that can be wrong with the library — tags, structure, scan drift |
@@ -36,8 +37,11 @@ by design. The `registration` feature is enabled in `config/fortify.php`, but
 every registration path demands a valid invite — there is no way to create an
 account without one. This is the headline access model: the owner shares music
 with family and friends, and each new account must be deliberately granted.
-`app:invite` is how the owner grants one — it creates the invite row and hands
-back the URL to send to the person being onboarded.
+`app:invite` is the operator's way to grant one at the shell — it creates the
+invite row and hands back the URL to send to the person being onboarded. An
+account with the `admin` role mints the same invites from its dashboard
+(`/dashboard/invites`); an invite made here belongs to no account, so it appears
+on nobody's dashboard and is withdrawn only by deleting the row.
 
 ### What it does
 
@@ -56,7 +60,7 @@ success the invite row is **deleted** — the link can never be used again.
 
 | Name | Kind | Default | Meaning |
 | --- | --- | --- | --- |
-| `note` | argument (optional) | *prompted* | Free-text reminder of who the invite is for. The invite is **not** tied to a specific user, so this note is the only human hint of the intended recipient. If omitted on the command line, the command **asks** for it interactively; press enter to leave it blank. |
+| `note` | argument (optional) | *prompted* | Free-text reminder of who the invite is for. The invite is **not** tied to the account it will create, so this note is the only human hint of the intended recipient. If omitted on the command line, the command **asks** for it interactively; press enter to leave it blank. |
 | `--days` | option | `7` | How many days the invite stays valid. Must be ≥ 1. |
 
 ### Examples
@@ -108,6 +112,47 @@ Example output:
 - `routes/web.auth.php`, `app/Http/Controllers/Auth/AuthController.php` — the
   `GET` / `POST /register` wiring.
 - `resources/app/pages/Auth/RegisterPage.vue` — the registration form.
+
+---
+
+## `app:role`
+
+Gives an account a role: **`admin`** may mint registration invites from the
+dashboard, **`user`** may not. Nothing else differs between the two.
+
+```
+php artisan app:role {name} {role}
+```
+
+### Why it exists
+
+Minting invites creates accounts, so the right to do it is granted at the shell,
+by whoever can already run artisan on the box — never by a web request. Every
+account is a `user` until this says otherwise, the operator's included: nothing
+in the database says which account belongs to the person running the box, so the
+operator promotes themselves once.
+
+### Arguments
+
+| Name | Meaning |
+| --- | --- |
+| `name` | The account's **login name** (`users.name`), matched case-insensitively on Postgres. |
+| `role` | `admin` or `user` (case-insensitive). |
+
+An unknown role or account exits non-zero and changes nothing. Setting the role
+an account already has succeeds and says so.
+
+Making an admin a `user` again stops them minting, and does **not** withdraw what
+they already sent: their live invites keep working until they expire. The command
+says how many are left, and the account keeps its invites section on the
+dashboard — without the mint button — so it can withdraw them itself.
+
+### Examples
+
+```bash
+php artisan app:role <your-login-name> admin   # may mint invites from /dashboard/invites
+php artisan app:role <login-name> user          # a listener again (see below)
+```
 
 ---
 

@@ -12,11 +12,13 @@ use App\Http\Controllers\Dashboard\ExportPresetController;
 use App\Http\Controllers\Dashboard\ExportPresetDefaultController;
 use App\Http\Controllers\Dashboard\ExportPresetDeleteController;
 use App\Http\Controllers\Dashboard\ExportPresetsController;
+use App\Http\Controllers\Dashboard\InvitesController;
 use App\Http\Controllers\Dashboard\SharesController;
 use App\Http\Controllers\Dev\AudioProbeController;
 use App\Http\Controllers\Dev\IconsController;
 use App\Http\Controllers\History\HistoryController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\Invites\InviteController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Music\AlbumController;
 use App\Http\Controllers\Music\AlbumCoverController;
@@ -100,6 +102,12 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
         // `shares` shared prop, so an account that has never shared anything never meets the
         // feature at all.
         Route::get('/dashboard/shared', SharesController::class)->name('dashboard.shares');
+
+        // The registration invites this account minted, and where an admin mints another
+        // (docs/architecture.md → Access model). A dashboard subpage for the share list's reason;
+        // the dashboard draws its way in only for an account whose role may invite, and the page
+        // itself refuses anybody else (ShowInvitesRequest).
+        Route::get('/dashboard/invites', InvitesController::class)->name('dashboard.invites');
 
         /*
          * THE READER'S .m3u EXPORT PRESETS — a named device ("MacBook", "Auto") holding the
@@ -485,6 +493,26 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
             ->whereUuid('share')
             ->middleware('throttle:20,1,share-renew')
             ->name('shares.renew');
+
+        // Mint a registration invite from the browser — the dashboard's counterpart to
+        // `php artisan app:invite`, for an admin. Answers JSON rather than a redirect, because the
+        // link carries the only copy of the plaintext code and must not travel through the session
+        // (the controller says why).
+        //
+        // THE LOWEST CEILING IN THE APP NEXT TO DOWNLOADS. This is the one route that manufactures
+        // ACCOUNTS: an admin onboards a relative now and then, and the bucket bounds what a stolen
+        // admin session could hand out. Its own bucket, per the note at the top of this file.
+        Route::post('/invites', [InviteController::class, 'store'])
+            ->middleware('throttle:10,1,invite-create')
+            ->name('invites.store');
+
+        // Withdraw one — delete the row, after which its link registers nobody. Only the account
+        // that minted it may, and anybody else's id answers 404 (DestroyInviteRequest). A higher
+        // ceiling than minting for the reason revoking a share has one: it only ever destroys.
+        Route::delete('/invites/{invite}', [InviteController::class, 'destroy'])
+            ->whereUuid('invite')
+            ->middleware('throttle:30,1,invite-revoke')
+            ->name('invites.destroy');
 
         // The play queue, synced up from the browser. A PUT rather than a POST because it
         // REPLACES one row that is read and written wholesale — the same request twice

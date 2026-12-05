@@ -86,4 +86,9 @@ return [
         'renewed' => 'The link works again — for :days days from now.',
     ],
 
+    'invite' => [
+        // Names no invite: the dialog just before it said which, and the row is gone.
+        'revoked' => 'The invite has been withdrawn — its link no longer registers anybody.',
+    ],
+
 ];

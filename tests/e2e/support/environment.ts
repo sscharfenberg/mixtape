@@ -409,7 +409,13 @@ export const SPEC_USERS = {
      * USER. The session auth.setup mints for it is one unused login a run, on a throttle bucket
      * of its own, which is cheaper than a second register of account names to keep in step.
      */
-    logout: "spec-logout"
+    logout: "spec-logout",
+    /*
+     * The one ADMIN — minting invites is the capability the role adds, and its spec mints. A
+     * session nobody else writes, for the flash its withdraw lands, and invites that are its own,
+     * so nothing another spec does can move the rows it counts.
+     */
+    invites: "spec-invites"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */

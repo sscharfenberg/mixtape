@@ -12,6 +12,21 @@ import ModalBody from "./ModalBody.vue";
 import ModalFooter from "./ModalFooter.vue";
 import ModalHeader from "./ModalHeader.vue";
 
+const props = withDefaults(
+    defineProps<{
+        /**
+         * Refuse every way of closing — Escape, the backdrop, the header's button — while true.
+         *
+         * For the moment a dialog is waiting on a write whose answer only it can show: the invite
+         * mint returns the one copy of a link, and a dialog closed mid-request would create the
+         * invite and drop its link on a component that no longer exists. Cancelling the request
+         * instead would not help — the row may already be written by the time the abort lands.
+         */
+        locked?: boolean;
+    }>(),
+    { locked: false }
+);
+
 const emit = defineEmits<{ close: [] }>();
 const modalRef = ref<HTMLDialogElement | null>(null);
 const contentRef = ref<HTMLDivElement | null>(null);
@@ -51,7 +66,7 @@ const openModal = () => {
 const closeModal = () => {
     const modal = modalRef.value;
     const content = contentRef.value;
-    if (!modal?.open || isClosing.value) return;
+    if (!modal?.open || isClosing.value || props.locked) return;
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches || !content) {
         modal.close();
         emit("close");

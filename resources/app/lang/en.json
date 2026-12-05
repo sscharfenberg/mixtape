@@ -156,6 +156,7 @@
                 "twoFactor": "Two-factor",
                 "delete": "Delete account",
                 "shares": "Shared",
+                "invites": "Invites",
                 "presets": "Export"
             }
         },
@@ -273,6 +274,45 @@
                 "header": "Re-activate this link?",
                 "body": "The link to “{name}” will work again — for seven days from now. It is the same link as before: anybody who still has it can listen again.",
                 "confirm": "Re-activate"
+            }
+        },
+        "invites": {
+            "headline": "Invites",
+            "summary": "Bring somebody onto MixTape: an invite is a link that lets one person create an account.",
+            "link": "Your invites",
+            "title": "Your invites",
+            "intro": "Invites you have sent that nobody has redeemed yet. An invite’s link is shown only once, when you create it — if it is lost, withdraw it and create a new one.",
+            "cannotMint": "Your account can no longer create invites. The ones below still work until they expire or you withdraw them.",
+            "empty": "No outstanding invites.",
+            "expiredHeadline": "Expired invites",
+            "expiredIntro": "These ran out before anybody used them. Their links no longer work.",
+            "noNote": "No note",
+            "expired": "expired",
+            "validUntil": "valid until {date}",
+            "create": {
+                "open": "Create invite",
+                "header": "Create an invite",
+                "noteLabel": "Who is it for?",
+                "noteHint": "Optional — only you see it, as a reminder in your list.",
+                "daysLabel": "Valid for",
+                "days": "1 day | {count} days",
+                "submit": "Create invite",
+                "once": "This link is shown only now. Copy it before you close this dialog.",
+                "expires": "It works until {date}.",
+                "single": "It creates exactly one account, then stops working.",
+                "linkLabel": "Invite link",
+                "copyHint": "Click the link to copy it.",
+                "copied": "Copied to the clipboard.",
+                "done": "Done",
+                "failed": "The invite could not be created. Please try again.",
+                "tooMany": "Too many invites in a short time. Please wait a minute."
+            },
+            "revoke": {
+                "open": "Withdraw invite",
+                "label": "Withdraw the invite for {name}",
+                "header": "Withdraw invite?",
+                "body": "The invite for “{name}” stops working immediately: whoever holds the link can no longer create an account with it.",
+                "confirm": "Withdraw"
             }
         },
         "presets": {

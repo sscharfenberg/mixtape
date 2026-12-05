@@ -237,6 +237,7 @@ return [
         'token' => 'token',
         'note' => 'note',
         'valid_until' => 'valid until',
+        'days' => 'validity in days',
         'type' => 'type',
     ],
 
