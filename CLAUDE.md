@@ -150,12 +150,12 @@ allowed to reach it.
   chain cannot express both. Declare the seam `abstract` rather than resolving a collision with
   `insteadof`.
 
-Three things deliberately stay inline, because they are neither validation nor authorization: a
+Two things deliberately stay inline, because they are neither validation nor authorization: a
 resource that turns out to have no file (`abort_if($path === null, …)` in the cover routes — only
-the service knows, after the model is in hand), `Dashboard\DeleteAccountController`'s manual
-password check (a `ValidationException` there would not reach its `fetch()` caller as JSON — its
-docblock explains), and `app/Actions/Fortify/*` (Fortify resolves those itself and hands them
-arrays, so there is no request to inject).
+the service knows, after the model is in hand), and `app/Actions/Fortify/*` (Fortify resolves those
+itself and hands them arrays, so there is no request to inject). Account deletion is NOT one of
+them: `DeleteAccountRequest` checks the password with `current_password`, and its `fetch()` caller
+sends `Accept: application/json`, which is what makes the 422 arrive as JSON.
 
 **Rate limiting — every `throttle:` gets a third argument.**
 `throttle:max,decay` keys its bucket on the **caller alone** — the user's id, or the IP for a guest
@@ -216,8 +216,10 @@ human does often enough. Warming a form buys ~150ms on a page a reader then sits
 - **How it is enforced:** `LabelledLink` warms only when its caller passes `prefetch` — off by
   default, because a link cannot tell from its own shape what is at the other end — and `UserMenu`'s
   guest entries to `/login` and `/forgot` carry none, nor does its `/dashboard`, a page of forms. `/playlists/create` and `/dashboard/invites`
-  (whose mint form is a dialog) are plain links. `docs/testing.md` → the traps index has how the
-  mechanism was pinned down.
+  (whose mint form is a dialog) are plain links. The breadcrumb takes the opposite default: a crumb
+  warms unless the page declaring it passes `prefetch: false` (a field of `BreadcrumbItem`), which
+  every page under `/dashboard` does for its crumb back to the dashboard. `docs/testing.md` → the
+  traps index has how the mechanism was pinned down.
 
 **Design tokens (SCSS)** — three layers, two hard rules. **Every** token group is identical:
 **global tokens → contextual partial (per component) → consumed by SCSS/Vue.** Applies today to
@@ -527,6 +529,9 @@ instance, written for someone else's server.
   order ends on `tracks.id`, or the `LIMIT` behind it changes WHICH songs a mix holds.
   **`App\Services\Mixes\MixTracks` is the one resolver** — the page, the listing's count, the export
   and, through `ShareGrant`, both media routes behind a link. Anything new that shows a mix asks it.
+  The share space alone asks `MixTracks::cachedFor` (a minute's cache keyed on rules, sort, size,
+  seed and `updated_at`, because every cover and stream re-asks); the owner's side asks `for`, so a
+  star just given shows at once.
   A random mix ranks each song by an **xxh3 of (seed, id)** in PHP rather than shuffling, so a new file
   slots in instead of turning the whole mix over; only "draw again" (a new seed) moves it, and a share
   link follows the redraw. Owner-only on every route, 404 for anyone else (`AuthorizesMixOwnership`);

@@ -76,10 +76,12 @@ tests/shell/
 ├── mt-sync.bats         layer 1: functions in, text out, and `mt`'s `sync` branch — no device, no server
 ├── mt-sync-adb.bats     layer 2: whole `mt sync … adb:` runs against fakes/
 ├── mt-sync-device.bats  layer 3: a real phone, OPT-IN (MT_SYNC_DEVICE_TESTS=1)
+├── mt-sync-disk.bats    layer 2 for a disk: whole `mt sync <area> <dir>` runs against a temp-folder server
+├── mt.bats              `mt` minus `sync`: what reaches the server, and what is refused before it does
 ├── notify.bats          the server's notify, the one path every alert takes
 ├── smartd-notify.bats   how a disk warning leaves the box, through notify
 ├── waf-report.bats      which WAF refusals reach a person
-└── fakes/               adb, the device's stat/df, and a no-op sleep
+└── fakes/               adb, the device's stat/df, a no-op sleep, and server-bin/ (ssh, sudo, php, rsync)
 ```
 
 `mt-sync.sh` is **sourced, not copied**, exactly as `mt` sources it: its `main` runs only when called, so
@@ -90,7 +92,7 @@ a fresh bash pointed at the test's own library. What `mt` adds in front — bran
 driven through the clone's `mt.sh` (`MT_SCRIPT`), still unedited. `SYNC_SCRIPT` points the suite at another
 copy of the sync: the installed one, or a deliberately broken one to see that a test can fail.
 
-The three files are the same cheapest-layer rule as the app's. **Layer 2's device is a temp folder on this
+The three `mt-sync` layers are the same cheapest-layer rule as the app's. **Layer 2's device is a temp folder on this
 Mac** (`fakes/adb` runs the shell command locally and copies on push), which proves how a run is put
 together — what it refuses, copies, reports, and that it stops — and nothing about the phone's storage.
 **Layer 3 is for that**, and writes to the phone, hence opt-in; it works in a scratch folder under
@@ -393,6 +395,12 @@ the record of *why* that code exists.
   `sometimes|array` rule on it then answers *"kinds must be an array"* for a URL that was plainly not
   filtering at all. Normalise through `(string)` before splitting, so absent, `''` and null are one case
   rather than three.
+- **A Fortify action keeps the first request it was built with.** Fortify binds its action classes
+  (`UpdateUserPassword`, `CreateNewUser`, …) as singletons, and one that reads the request in its
+  constructor or through an injected instance holds on to it — so a SECOND request to a Fortify route in
+  the same test method is validated against the FIRST request's input, and passes or fails for reasons
+  the second request never sent. Make one request per test method against these routes
+  (`UpdatePasswordTest` is written that way).
 
 ### End-to-end
 
