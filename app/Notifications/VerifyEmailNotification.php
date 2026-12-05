@@ -6,7 +6,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
- * The email-verification mail sent on registration (ported from cantrip.me).
+ * The email-verification mail sent on registration.
  *
  * Overrides Laravel's default VerifyEmail notification to use MixTape's own
  * copy, resolved via the i18n lang files (mail.*) in the recipient's locale

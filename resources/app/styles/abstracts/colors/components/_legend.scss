@@ -1,10 +1,10 @@
 /******************************************************************************
  * contextual color tokens — component:legend
  * @type {Sass}
- * ported from cantrip.me's $components.legend. the default (unmodified) item
- * is a neutral grey box; "warning" / "error" / "success" modifiers recolour a
- * single item from the shared $state map (an alpha-only tweak on the state
- * colour per CLAUDE.md's colour-token rules — no new hue is minted here).
+ * the default (unmodified) item is a neutral grey box; "warning" / "error" /
+ * "success" modifiers recolour a single item from the shared $state map (an
+ * alpha-only tweak on the state colour per CLAUDE.md's colour-token rules — no
+ * new hue is minted here).
  * consumed as c.$c-legend via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map

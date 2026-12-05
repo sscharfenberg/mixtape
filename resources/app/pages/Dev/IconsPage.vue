@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * IconsPage (dev)
- * A gallery of every icon in the sprite, ported from cantrip.me's Dev/Icons
- * page. Renders each name through the shared Icon component, so the list can
- * never drift from what actually ships. Not linked from anywhere — reached
+ * A gallery of every icon in the sprite. Renders each name through the shared
+ * Icon component, so the list can never drift from what actually ships. Not linked from anywhere — reached
  * directly at /icons (see the dev section in routes/web.php).
  *
  * The names arrive as a prop rather than from an `import.meta.glob` of the

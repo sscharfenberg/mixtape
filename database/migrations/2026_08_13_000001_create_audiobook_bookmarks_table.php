@@ -28,8 +28,9 @@ return new class extends Migration
      * vanish between scans (a re-rip, a renamed file the content hash could not match), and
      * the honest answer then is that the bookmark is gone rather than pointing at a chapter
      * that no longer exists — a resume that lands on the wrong story is worse than one that
-     * starts the book again. The scanner's relink-to-a-clone path already saves the common
-     * case before it gets here.
+     * starts the book again. The scanner's relink-to-a-clone path saves the case of a duplicate
+     * chapter culled from the same book before it gets here: the bookmark moves to the surviving
+     * copy, but only to one in that book — a copy under another book is another story.
      */
     public function up(): void
     {

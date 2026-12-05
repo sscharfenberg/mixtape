@@ -12,10 +12,9 @@ use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
 /**
- * Login-pipeline step (ported from cantrip.me): rejects a login attempt when the account
- * exists but its e-mail address is not yet verified. Registration creates unverified users
- * and sends a verification e-mail, so this is what makes "verify before you can log in"
- * actually bite. Only active while the email-verification feature is enabled
+ * Login-pipeline step: rejects a login attempt when the account exists but its e-mail
+ * address is not yet verified. Registration creates unverified users and sends a
+ * verification e-mail, so this is what makes "verify before you can log in" actually bite. Only active while the email-verification feature is enabled
  * (config/fortify.php).
  *
  * IT PROVES THE PASSWORD BEFORE IT SAYS ANYTHING, and that is the whole shape of this class.

@@ -3,9 +3,8 @@
  * DashboardPage
  * The authenticated user's landing page — Fortify redirects here after login
  * (config/fortify.php → 'home' => '/dashboard'; route named 'dashboard', behind
- * the `auth` middleware). Ported from cantrip.me's Dashboard/Dashboard: a
- * StickyNav jump-nav plus one section per settings area (password, profile,
- * two-factor auth, account deletion), preceded by the two signposts that are
+ * the `auth` middleware): a StickyNav jump-nav plus one section per settings
+ * area (password, profile, two-factor auth, account deletion), preceded by the two signposts that are
  * not settings — the reader's share links, and for an admin their invites.
  *****************************************************************************/
 import { Head, usePage } from "@inertiajs/vue3";

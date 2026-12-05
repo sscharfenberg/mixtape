@@ -8,8 +8,7 @@ export type UseClipboardReturn = {
 };
 
 /**
- * Composable that provides clipboard write access with cross-browser support
- * (ported from cantrip.me).
+ * Composable that provides clipboard write access with cross-browser support.
  *
  * Attempts to use the modern `navigator.clipboard` API and falls back to the
  * deprecated `document.execCommand('copy')` approach for older browsers and some
@@ -55,8 +54,9 @@ export const useClipboard = (): UseClipboardReturn => {
                 // Modern async API — requires a secure context (HTTPS / localhost).
                 await navigator.clipboard.writeText(text);
             } else {
-                // Legacy fallback: append an off-screen textarea, select its
-                // content, and trigger the browser's built-in copy command.
+                // Fallback for contexts without the async Clipboard API: append an
+                // off-screen textarea, select its content, and trigger the browser's
+                // built-in copy command.
                 const textarea = document.createElement("textarea");
                 textarea.value = text;
                 // Position off-screen so the element does not affect layout or

@@ -10,8 +10,7 @@ export type UseDeleteAccountReturn = {
 };
 
 /**
- * Composable that manages account deletion from the confirmation modal
- * (ported from cantrip.me).
+ * Composable that manages account deletion from the confirmation modal.
  *
  * Uses `fetch()` with JSON headers instead of `router.delete()` so a failed
  * password does not trigger a full Inertia visit on the dashboard behind the

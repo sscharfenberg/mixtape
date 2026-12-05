@@ -1,9 +1,8 @@
 /******************************************************************************
  * contextual color tokens — component:radio
  * @type {Sass}
- * ported from cantrip.me's $components.radio. the box/border/background match
- * c.$c-input (a radio option IS an input-family control); only the checked
- * dot's own colours are radio-specific. consumed as c.$c-radio via
+ * the box/border/background match c.$c-input (a radio option IS an
+ * input-family control); only the checked dot's own colours are radio-specific. consumed as c.$c-radio via
  * `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map

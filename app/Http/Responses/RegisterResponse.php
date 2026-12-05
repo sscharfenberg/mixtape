@@ -9,7 +9,7 @@ use Laravel\Fortify\Features;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Response after a successful registration (ported from cantrip.me).
+ * Response after a successful registration.
  *
  * Fortify's RegisteredUserController auto-logs the new user in. With email
  * verification enabled the account is not usable yet (login is blocked until the

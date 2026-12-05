@@ -8,10 +8,11 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * `tracks` — the one unified playable row (option B). Legacy had two parallel
-     * `songs` + `tracks` tables sharing 15 columns; v2 merges them so every
-     * cross-cutting feature (playlists, plays, share-links, search) points at ONE
-     * table and ONE FK (data-model.md → "One tracks table, one collections table").
+     * `tracks` — the one unified playable row (option B). Songs and audiobook
+     * chapters share it, told apart by `type`, rather than living in two parallel
+     * tables with most of their columns in common, so every cross-cutting feature
+     * (playlists, plays, share-links, search) points at ONE table and ONE FK
+     * (data-model.md → "One tracks table, one collections table").
      *
      * Identity is content-based, not path-based: the scan is a diff keyed on an
      * audio-stream `content_hash`, so a rename or a re-tag keeps the row's id

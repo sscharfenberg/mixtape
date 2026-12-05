@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * AccountDeleteModal
- * The password-confirmation modal for account deletion (ported from
- * cantrip.me's Dashboard/Delete/AccountDeleteModal). Submits via
+ * The password-confirmation modal for account deletion. Submits via
  * useDeleteAccount, which posts DELETE /user/delete outside Inertia's normal
  * request cycle so a wrong password only updates this modal, not the page
  * behind it.

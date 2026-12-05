@@ -1,18 +1,16 @@
 <script setup lang="ts">
 /******************************************************************************
  * ThemeSwitch
- * a three-way light / dark / system colour-scheme picker, ported from
- * cantrip.me (with its ThemeSwitchItem consolidated inline). It drives the
+ * a three-way light / dark / system colour-scheme picker. It drives the
  * <meta name="color-scheme"> tag — which is what CSS light-dark() and the
  * `theme-dark` mixin key off — and persists the choice in localStorage.
  * "light dark" means "follow the OS".
  *
- * THE CONTROL ITSELF IS NOW SHARED (Components/UI/OptionBubbles), which is why this
- * file has no styles left. The bubbles-with-a-sliding-pill pattern started here and
- * was generalised when the player's settings needed it twice; keeping a second copy
- * meant two sets of tokens and two pill implementations for one look. What stayed
- * behind is the only part that was ever about colour schemes: the meta tag, the
- * persistence, and the three values.
+ * THE CONTROL ITSELF IS SHARED (Components/UI/OptionBubbles), which is why this file
+ * has no styles. The player's settings use the same bubbles-with-a-sliding-pill
+ * control twice, and a second copy would mean two sets of tokens and two pill
+ * implementations for one look. What this file owns is the only part that is about
+ * colour schemes: the meta tag, the persistence, and the three values.
  *
  * The pill is placed by arithmetic on the option count rather than by
  * `:has(input:nth-of-type(n):checked)` — same three stops, and 100%/3 exactly, rather

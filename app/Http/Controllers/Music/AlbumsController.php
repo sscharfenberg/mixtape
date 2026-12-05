@@ -156,9 +156,10 @@ class AlbumsController extends Controller
             // Which makes a tiebreak necessary rather than merely tidy: a bulk copy
             // stamps a whole batch of files with the same second, so hundreds of albums
             // can share the sorted value, and SQL orders tied rows arbitrarily — the
-            // same album could appear on page 1 and page 2 of one browse. `name` is
-            // near-unique and reads as the natural second key ("newest, then A–Z"),
-            // which is also what the header advertises while the table is on this sort.
+            // same album could appear on page 1 and page 2 of one browse. `name` reads as
+            // the natural second key ("newest, then A–Z"), which is also what the header
+            // advertises while the table is on this sort; two records sharing a title are
+            // settled by the `collections.id` DataTableService appends after it.
             tiebreakers: ['name'],
             // The two text columns the table shows, matched through their `name_fold`
             // companions so the search is accent- and case-insensitive on one code

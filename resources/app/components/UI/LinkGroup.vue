@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * LinkGroup
- * Ported from cantrip.me's UI/LinkGroup. A <nav> landmark wrapping a set of
- * LabelledLinks (e.g. the auth pages' "having trouble?" links), so they're
- * grouped for assistive tech and laid out consistently (stacked on mobile,
- * a wrapping row from "portrait" up).
+ * A <nav> landmark wrapping a set of LabelledLinks (e.g. the auth pages' "having
+ * trouble?" links), so they're grouped for assistive tech and laid out
+ * consistently (stacked on mobile, a wrapping row from "portrait" up).
  *****************************************************************************/
 defineProps<{
     /** Accessible name for the <nav> landmark. */

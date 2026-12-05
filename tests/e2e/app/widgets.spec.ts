@@ -152,15 +152,15 @@ test.describe("the music widgets", () => {
 
     test("clips a long pip value instead of letting it out of the entry", async ({ page }) => {
         /*
-         * The same contract as the entry name above, one level down — and it was NOT holding.
-         * Reported from the field: at 920px with the play queue open, an album credited to
-         * "Electric Callboy, Electric Bassboy, Paolo Ferrara" ran straight out of its card.
+         * The same contract as the entry name above, one level down. The real case: at 920px
+         * with the play queue open, an album credited to "Electric Callboy, Electric Bassboy,
+         * Paolo Ferrara" is longer than its card.
          *
          * Two of the four widgets pip a NAME (albums and songs both pip the artist). The pip
-         * is `white-space: nowrap`, so with the flex item's default `min-width: auto` it could
-         * not shrink below that one unbreakable run: it pushed out of the entry's filled block
-         * and was hard-clipped by the card's `overflow: hidden` — cut mid-word, no ellipsis,
-         * at an edge nothing on screen explains. Measured before the fix: a 306px pip inside a
+         * is `white-space: nowrap`, so with the flex item's default `min-width: auto` it cannot
+         * shrink below that one unbreakable run: it pushes out of the entry's filled block and
+         * is hard-clipped by the card's `overflow: hidden` — cut mid-word, no ellipsis, at an
+         * edge nothing on screen explains. Measured without the guard: a 306px pip inside a
          * 230px row, its right edge 46px past the card's.
          *
          * THE VALUE IS MADE TOO LONG BY INJECTION, not by squeezing the card. It is tempting to
@@ -171,7 +171,7 @@ test.describe("the music widgets", () => {
          * The subject is not the card's width: it is a value too long for its pip. So the injected
          * string is unambiguously too long for any card this layout produces, which makes the test
          * independent of how the content column happens to be sized. The
-         * assertions are unchanged and still RELATIONAL — the pip stays inside its entry, the
+         * assertions are RELATIONAL — the pip stays inside its entry, the
          * card does not grow — so they keep meaning at whatever width a future layout picks.
          */
         await page.setViewportSize({ width: 920, height: 900 });
@@ -260,17 +260,18 @@ test.describe("the music widgets", () => {
          * The third layout guard, and the same shape as the two above: a run of text that cannot
          * break, inside a box that was allowed to shrink below it.
          *
-         * Reported from the field at 1600px — "Dateigröße / 83,27 GB" with no padding visible on
-         * either side. The tiles are `flex: 1 1 7rem` and each value is ONE unbreakable span (a
+         * The real case is 1600px — "Dateigröße / 83,27 GB", which without the guard shows no
+         * padding on either side. The tiles are `flex: 1 1 7rem` and each value is ONE unbreakable span (a
          * number and its unit are one word to a reader), so `min-width: 0` — correct only while the
          * values can reflow onto two lines — lets a tile shrink under its own text.
-         * Measured before the fix: a 122px tile whose value needed 123px, insets 0 and 0, its own
-         * `scrollWidth` past its `clientWidth`. After: 139px, insets 8 and 8, nothing overflowing.
+         * Measured without the guard: a 122px tile whose value needed 123px, insets 0 and 0, its
+         * own `scrollWidth` past its `clientWidth`. With it: 139px, insets 8 and 8, nothing
+         * overflowing.
          *
          * RELATIONAL, like its neighbours: the inset is compared against the tile's OWN computed
          * padding rather than against 8px, so the assertion survives a change to the token. The
          * value is injected for the same reason the credit above is — the E2E library is small
-         * enough to print a short size, and this must measure the case that was reported.
+         * enough to print a short size, and this must measure the long one.
          */
         await page.setViewportSize({ width: 1600, height: 900 });
         await page.goto("/music");

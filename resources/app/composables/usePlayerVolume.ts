@@ -43,14 +43,12 @@ const VOLUME_STORAGE_KEY = "mixtape.volume.v1";
 /**
  * The level a fresh browser gives an <audio>: unity gain, nothing attenuated.
  *
- * Kept as the default deliberately, and it is why this app sounds louder than
- * YouTube for the same song. YouTube normalises loudness — it measures each upload
- * and turns DOWN anything mastered hotter than roughly -14 LUFS, which most modern
- * music is by a wide margin. Playing a file untouched is therefore not "too loud",
- * it is unattenuated, and the platform people compare it to is the one being quiet.
- * Lowering this number would only mean everything starts quiet and gets turned up;
- * the real fix is per-track normalisation (ReplayGain tags, which getID3 can already
- * read during the library scan) applied as a gain per track. Not built.
+ * Kept as the default deliberately. Loudness is evened out per TRACK, not by this
+ * number: a measured file is levelled to the same −14 LUFS the streaming platforms
+ * aim at (usePlayerReplayGain, docs/player.md → "ReplayGain"), a turn-down applied
+ * beside the level ({@link setOutputLevelling}) rather than written to it. Lowering
+ * this would only mean every track starts quiet and gets turned up; an unmeasured
+ * file plays untouched, which is unattenuated rather than too loud.
  */
 const FULL_VOLUME = 1;
 

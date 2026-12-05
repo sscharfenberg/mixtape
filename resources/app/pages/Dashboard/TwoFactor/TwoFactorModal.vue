@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * TwoFactorModal
- * The 2FA enrollment modal (ported from cantrip.me). Step 1 shows the QR code
- * and the manual setup key (fetched on mount) so the user can add the account
- * to their authenticator app. When the feature's confirm option is on, step 2
+ * The 2FA enrollment modal. Step 1 shows the QR code and the manual setup key
+ * (fetched on mount) so the user can add the account to their authenticator
+ * app. When the feature's confirm option is on, step 2
  * asks for a TOTP code and posts it to Fortify's confirmed-2FA endpoint; on
  * success the modal closes and the dashboard reloads as enabled. Without
  * confirmation, "Next" just closes (2FA is already active).

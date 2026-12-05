@@ -11,9 +11,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Resend verification email" (ported from cantrip.me). Lets a user whose
- * verification link expired request a fresh one, without needing to log in
- * (they can't — an unverified account is blocked at login).
+ * "Resend verification email". Lets a user whose verification link expired
+ * request a fresh one, without needing to log in (they can't — an unverified
+ * account is blocked at login).
  */
 class ResendVerificationController extends Controller
 {

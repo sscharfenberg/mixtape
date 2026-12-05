@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * StickyNav
- * A jump-link nav for long settings pages (ported from cantrip.me): a row of
- * anchor links to `#<id>` sections, affixed to the top of the viewport once
- * scrolled past. `useStickyNav` drives two behaviours via IntersectionObserver
+ * A jump-link nav for long settings pages: a row of anchor links to `#<id>`
+ * sections, affixed to the top of the viewport once scrolled past. `useStickyNav` drives two behaviours via IntersectionObserver
  * — `isStuck` (switches to the opaque "stuck" look once the nav is actually
  * pinned) and `activeSection` (highlights whichever section's top edge is
  * currently in view), so clicking a link or scrolling both keep the nav in

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * LabelledLink
- * Ported from cantrip.me's UI/LabelledLink. A styled inline link: an Inertia
- * <Link> for internal paths, a plain <a> (new tab) for http(s) URLs, and a
- * plain <a> for mailto: links — each auto-picking a sensible leading icon
- * (external-link / mail) unless overridden.
+ * A styled inline link: an Inertia <Link> for internal paths, a plain <a> (new
+ * tab) for http(s) URLs, and a plain <a> for mailto: links — each auto-picking a
+ * sensible leading icon (external-link / mail) unless overridden.
  *
  * It does NOT warm its target on hover unless asked to — see the `prefetch`
  * prop, which is the CALLER's decision rather than this component's, because

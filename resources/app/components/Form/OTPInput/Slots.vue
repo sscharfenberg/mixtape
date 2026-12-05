@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * OTPInput/Slots
- * The visual per-digit boxes rendered inside OTPInput's default slot (ported
- * from cantrip.me). vue-input-otp hands each slot its current char and an
- * `isActive` flag; this just paints them. The actual value lives in the
+ * The visual per-digit boxes rendered inside OTPInput's default slot.
+ * vue-input-otp hands each slot its current char and an `isActive` flag; this
+ * just paints them. The actual value lives in the
  * library's hidden native input (see OTPInput.vue).
  *****************************************************************************/
 import type { SlotProps } from "vue-input-otp";

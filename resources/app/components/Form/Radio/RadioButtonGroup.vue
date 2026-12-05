@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * RadioButtonGroup
- * Ported from cantrip.me's Form/Radio/RadioButtonGroup. Renders a list of
- * mutually-exclusive RadioButtons sharing one `name`, laid out as a column
- * (default) or a row.
+ * Renders a list of mutually-exclusive RadioButtons sharing one `name`, laid
+ * out as a column (default) or a row.
  *****************************************************************************/
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";

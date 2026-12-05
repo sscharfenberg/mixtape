@@ -1,8 +1,8 @@
 /******************************************************************************
  * contextual color tokens — component:error
  * @type {Sass}
- * ported from cantrip.me's $components.error. consumed as c.$c-error via
- * `@use "Abstracts/colors" as c;`. Used by the form-row error area.
+ * consumed as c.$c-error via `@use "Abstracts/colors" as c;`. Used by the
+ * form-row error area.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "../global-color-tokens" as c;

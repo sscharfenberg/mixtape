@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * TwoFactorRecoveryCodes
- * The recovery-codes panel inside TwoFactorEnabled (ported from cantrip.me).
+ * The recovery-codes panel inside TwoFactorEnabled.
  * One form with two submit buttons — "show" reveals the current codes, and
  * "regenerate" mints a fresh set — dispatched by the submitter's value. When a
  * password confirmation is required it is asked once before the codes are

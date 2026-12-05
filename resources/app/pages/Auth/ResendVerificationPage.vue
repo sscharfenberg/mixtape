@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * ResendVerificationPage
- * "Resend verification email" (ported from cantrip.me's Auth/ResendVerification).
+ * "Resend verification email".
  * For a user whose signed verification link expired — they can't log in to
  * trigger a fresh one (login is blocked until verified), so this page asks for
  * name + email and dispatches App\Http\Controllers\Auth\ResendVerification-

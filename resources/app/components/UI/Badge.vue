@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * Badge
- * A small status pill (ported from cantrip.me). Used by the dashboard's
- * two-factor section to show enabled (success) / disabled (warning) state, but
- * generic: pick a state variant via `type`. Colour comes from c.$c-badge (the
+ * A small status pill. Used by the dashboard's two-factor section to show
+ * enabled (success) / disabled (warning) state, but generic: pick a state
+ * variant via `type`. Colour comes from c.$c-badge (the
  * shared $state palette), size from s.$c-badge.
  *****************************************************************************/
 withDefaults(

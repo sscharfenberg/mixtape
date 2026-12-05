@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * OTPInput
- * A segmented one-time-code field (ported from cantrip.me), wrapping the
- * `vue-input-otp` package: the library keeps the real value in a single hidden
- * native input (so paste / autofill / password managers work) while we paint
+ * A segmented one-time-code field, wrapping the `vue-input-otp` package: the
+ * library keeps the real value in a single hidden native input (so paste / autofill / password managers work) while we paint
  * the individual boxes via <Slots>. Used by the 2FA setup confirmation and the
  * login challenge. `v-model` is the code string; `@complete` fires once every
  * box is filled.

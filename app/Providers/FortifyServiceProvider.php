@@ -74,9 +74,10 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Fortify's default just redirects back to the dashboard regardless of
         // outcome — but changing the email revokes verification, and the
-        // dashboard route is `verified`-guarded with no `verification.notice`
-        // route to redirect to (this app uses its own route names), so that
-        // would throw. See App\Http\Responses\ProfileInformationUpdatedResponse.
+        // dashboard route is `verified`-guarded, so that redirect would end on
+        // `verification.notice` and its generic "please verify" sign-out. This
+        // signs the session out itself, with a message that says why.
+        // See App\Http\Responses\ProfileInformationUpdatedResponse.
         $this->app->singleton(ProfileInformationUpdatedResponseContract::class, ProfileInformationUpdatedResponse::class);
 
         // Two-factor auth responses (config/fortify.php → twoFactorAuthentication).

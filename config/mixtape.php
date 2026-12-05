@@ -41,7 +41,7 @@ return [
     'scan' => [
 
         // Audio file extensions the scanner picks up (matched case-insensitively).
-        // Legacy scanned `*.mp3` only; kept configurable for m4b/flac later.
+        // Only `mp3` is listed; the list lives here rather than in the scanner.
         'extensions' => ['mp3'],
 
         // Junk files that macOS / Windows / Samba clients scatter through the

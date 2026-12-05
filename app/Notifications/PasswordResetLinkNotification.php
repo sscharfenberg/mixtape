@@ -6,8 +6,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
- * The password-reset-link mail sent from the "forgot password" flow (ported
- * from cantrip.me).
+ * The password-reset-link mail sent from the "forgot password" flow.
  *
  * Overrides Laravel's default ResetPassword notification to use MixTape's own
  * copy, resolved via the i18n lang files (mail.*) in the recipient's locale

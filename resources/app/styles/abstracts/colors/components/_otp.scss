@@ -1,9 +1,9 @@
 /******************************************************************************
  * contextual color tokens — component:otp
  * @type {Sass}
- * ported from cantrip.me's $components.otp — the per-digit boxes of the OTP
- * input (Components/Form/OTPInput). Each box is a muted input-like cell; the
- * currently-active box brightens and takes the brand border. Picks from the
+ * the per-digit boxes of the OTP input (Components/Form/OTPInput). Each box is
+ * a muted input-like cell; the currently-active box brightens and takes the
+ * brand border. Picks from the
  * global palette only (grey + brand), with opacity-only tweaks per CLAUDE.md's
  * colour-token rules. Consumed as c.$c-otp via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/

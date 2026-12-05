@@ -13,11 +13,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Forgot password / username" (ported from cantrip.me). One page, one route,
- * a `type` field toggles which recovery is requested: `password` sends a
- * Fortify password-reset link (requires the username too, not just the
- * email — an extra check beyond Fortify's own broker), `name` emails a
- * reminder of the account's username. Both branches always flash the same
+ * "Forgot password / username". One page, one route, a `type` field toggles
+ * which recovery is requested: `password` sends a Fortify password-reset link
+ * (requires the username too, not just the email — an extra check beyond
+ * Fortify's own broker), `name` emails a reminder of the account's username. Both branches always flash the same
  * success message regardless of whether a matching user exists, so the form
  * can't be used to enumerate registered emails.
  */

@@ -1,10 +1,8 @@
 /******************************************************************************
  * contextual color tokens — component:sticky-nav
  * @type {Sass}
- * ported from cantrip.me's $components.sticky-nav (its grey/$brand palette
- * keys match mixtape's 1:1, so the picks carry over unchanged). A translucent
- * glass bar that turns fully opaque once `position: sticky` catches
- * (`background-sticky` / `border-sticky`); the current-section link is
+ * A translucent glass bar that turns fully opaque once `position: sticky`
+ * catches (`background-sticky` / `border-sticky`); the current-section link is
  * highlighted with the brand accent pair. Consumed as c.$c-sticky-nav via
  * `@use "Abstracts/colors" as c;`.
  *****************************************************************************/

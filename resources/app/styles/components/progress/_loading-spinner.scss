@@ -1,8 +1,8 @@
 /******************************************************************************
  * .loading-spinner — CSS spinner (styles for LoadingSpinner.vue)
  * @type {Sass}
- * ported from cantrip.me. The `--pixel-size` custom property is set per
- * instance by LoadingSpinner.vue; `.colored` tints it with the pending state.
+ * The `--pixel-size` custom property is set per instance by LoadingSpinner.vue;
+ * `.colored` tints it with the pending state.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "Abstracts/colors" as c;

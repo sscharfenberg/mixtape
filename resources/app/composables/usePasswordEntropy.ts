@@ -3,7 +3,7 @@ import { type Ref, ref } from "vue";
 import { debounce } from "Utils/debounce";
 
 /**
- * Real-time password strength (ported from cantrip.me).
+ * Real-time password strength.
  *
  * Posts the current password to the server-side zxcvbn endpoint
  * (`/password/entropy`) and exposes a reactive score (0–4, or `null` before the

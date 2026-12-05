@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * FormRow
- * A labelled field row (ported from cantrip.me's FormGroup): label + optional
- * required marker, an optional left addon (icon or #addon slot), the field
- * itself (default slot), an optional trailing #button slot, valid / validating
+ * A labelled field row: label + optional required marker, an optional left
+ * addon (icon or #addon slot), the field itself (default slot), an optional trailing #button slot, valid / validating
  * indicators, an optional #text hint, and the validation error area. All visual
  * styles are global (resources/app/styles/components/form/**).
  *****************************************************************************/

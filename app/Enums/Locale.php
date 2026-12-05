@@ -3,10 +3,10 @@
 namespace App\Enums;
 
 /**
- * The set of locales MixTape supports (ported from cantrip.me's Locale enum).
+ * The set of locales MixTape supports.
  *
  * Single source of truth for "which languages exist": the ConfigureLocale
- * middleware validates browser/session/DB values against it, LocaleController
+ * middleware validates browser/session/DB values against it, UpdateLocaleRequest
  * rejects anything not a case, HandleInertiaRequests shares the case list to the
  * frontend, and the User model casts `users.locale` to it. `De` is the default
  * (config/app.php → 'locale').

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * TwoFactorDisabled
- * The "enable 2FA" form, shown when the user has no active two-factor auth
- * (ported from cantrip.me). A short explanation, then — when the feature's
- * confirmPassword option is on — a password field, then the enable button.
+ * The "enable 2FA" form, shown when the user has no active two-factor auth.
+ * A short explanation, then — when the feature's confirmPassword option is on —
+ * a password field, then the enable button.
  * Submitting calls enableTwoFactor(), which confirms the password and posts to
  * Fortify's enable endpoint, opening the setup modal on success.
  *****************************************************************************/

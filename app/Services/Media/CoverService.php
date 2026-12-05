@@ -23,7 +23,6 @@ use Illuminate\Support\Facades\Log;
  * picture, else an album image sitting beside it in the directory (the configured
  * `mixtape.covers.folder_images` names, matched case-insensitively — see
  * `directoryImage`, and the config for why a single exact name was not enough).
- * Legacy checked the two in this same order.
  *
  * At the ALBUM grain (`albumPath`) that order is deliberately inverted — the folder
  * image wins there, because an album whose files each carry their own inline picture

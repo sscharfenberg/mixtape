@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Marks a user's e-mail address as verified from the signed link in the
- * verification e-mail (ported from cantrip.me).
+ * verification e-mail.
  *
  * Not behind auth: the user is identified by the signed {id}/{hash} params, so
  * verification works even though registration logged them out. `signed`

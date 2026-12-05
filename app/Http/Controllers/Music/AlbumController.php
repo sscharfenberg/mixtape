@@ -135,8 +135,9 @@ class AlbumController extends Controller
      * Sorted disc-then-track by default, which is the album's RUNNING ORDER and the one
      * ordering a listener expects to find; expressing it needs DataTableService's
      * tiebreakers, since the frontend can only ask for a single sort key. `name` trails
-     * both as the last tiebreak, for rips whose files carry no numbers at all — without
-     * it those rows would page non-deterministically.
+     * both, for rips whose files carry no numbers at all; DataTableService's trailing
+     * `tracks.id` settles the rows still tied after that, so none of them pages
+     * non-deterministically.
      *
      * The artist is a left join (so it sorts and searches as a column) because on a
      * compilation it differs per track, which is exactly when this column earns its

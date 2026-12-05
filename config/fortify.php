@@ -45,7 +45,7 @@ return [
     |
     */
 
-    // MixTape authenticates by the account name (mirrors cantrip.me), not email.
+    // MixTape authenticates by the account name, not email.
     // 'email' still names the column used for password-reset lookups later on.
     'username' => 'name',
 

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Hash;
 class UserSeeder extends Seeder
 {
     /**
-     * Seed the initial account (ported from cantrip.me's UserSeeder).
+     * Seed the initial account.
      *
      * Onboarding is invite-only — open registration is disabled — so there is no
      * self-service flow to create the very first user; this seeds it. The email

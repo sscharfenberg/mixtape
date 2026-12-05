@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Resolve and activate the request locale (ported from cantrip.me).
+ * Resolve and activate the request locale.
  *
  * Precedence, highest to lowest:
  *   1. the authenticated user's `users.locale` column (their saved choice),

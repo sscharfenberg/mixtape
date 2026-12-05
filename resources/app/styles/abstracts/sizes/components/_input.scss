@@ -1,8 +1,8 @@
 /******************************************************************************
  * contextual size tokens — component:input
  * @type {Sass}
- * ported from cantrip.me's $components.input. consumed as s.$c-input via
- * `@use "Abstracts/sizes" as s;`. `radius` is the scale's `featured` step (12px) —
+ * consumed as s.$c-input via `@use "Abstracts/sizes" as s;`.
+ * `radius` is the scale's `featured` step (12px) —
  * the same corner an addon or a trailing button squares off against so the two
  * halves join cleanly (see components/form/row/_addon.scss).
  *

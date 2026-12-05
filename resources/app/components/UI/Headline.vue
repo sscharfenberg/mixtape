@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * Headline
- * The shared section heading (ported from cantrip.me). Renders an <h2> / <h3>
- * / <h4> chosen by `size` (default 2), with the heading content in the default
- * slot and an optional right-aligned #right slot (e.g. a count or action). An
+ * The shared section heading. Renders an <h2> / <h3> / <h4> chosen by `size`
+ * (default 2), with the heading content in the default slot and an optional
+ * right-aligned #right slot (e.g. a count or action). An
  * optional `anchorId` sets the element `id` so the heading can be a scroll /
  * link target. Set `glow` to dress the heading in the shared glowing gradient
  * border (styles/components/_glowing-border.scss) instead of the default
@@ -12,8 +12,8 @@
  * contextual tokens (c.$c-headline / s.$c-headline / t.$c-headline).
  *
  * THE DEFAULT SLOT IS WRAPPED IN ONE ELEMENT (`.headline__content`), which is
- * not tidiness — it is the fix for a long title dropping BELOW its own icon
- * (found on a song whose name runs to four slash-separated clauses).
+ * not tidiness — it is what keeps a long title (a song whose name runs to four
+ * slash-separated clauses) from dropping BELOW its own icon.
  * The heading is a WRAPPING flex row, and flex collects items into lines by
  * their max-content size: an unwrapped title is an anonymous flex item, so a
  * name wider than the row was pushed onto a line of its own before it ever got

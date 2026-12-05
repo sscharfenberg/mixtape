@@ -266,10 +266,10 @@ describe("useQueueReorder", () => {
     describe("the grip as the shortcut's way in", () => {
         it("focuses itself when pressed, since a Mac browser may not", async () => {
             /*
-             * The bug this fixes, reported from a Mac: the shortcut moves the FOCUSED row,
-             * and on macOS Safari and Firefox leave a clicked <button> unfocused by platform
-             * convention — so clicking the grip and pressing the keys did nothing there,
-             * while Chrome (which does focus it) worked. The hint tells the reader to click
+             * The shortcut moves the FOCUSED row, and on macOS Safari and Firefox leave a
+             * clicked <button> unfocused by platform convention — so without this, clicking the
+             * grip and pressing the keys does nothing there, while Chrome (which does focus it)
+             * works. The hint tells the reader to click
              * the grip first; this is what makes that true in every browser.
              */
             const wrapper = await mountHost();

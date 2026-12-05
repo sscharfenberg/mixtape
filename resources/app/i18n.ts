@@ -1,6 +1,6 @@
 /******************************************************************************
  * i18n
- * vue-i18n setup, ported from cantrip.me. The app runs in composition mode
+ * vue-i18n setup. The app runs in composition mode
  * (`legacy: false`), so the active locale lives on `i18n.global.locale` as a
  * Ref and all `$t()` / `t()` calls re-render when it changes. Message catalogs
  * are NOT bundled up front: only the active locale's JSON is dynamically

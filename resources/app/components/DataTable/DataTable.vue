@@ -1,10 +1,9 @@
 <script setup lang="ts" generic="T extends { id: string; href?: string }">
 /******************************************************************************
  * DataTable
- * A server-driven, accessible table for paginated / sortable / searchable data
- * (ported from cantrip.me). Built for Inertia: the SERVER owns the state (rows,
- * page, sort, search arrive as the `response` prop), and this component just
- * renders it and emits changes via `router.get()` with the state in the URL
+ * A server-driven, accessible table for paginated / sortable / searchable data.
+ * Built for Inertia: the SERVER owns the state (rows, page, sort, search arrive
+ * as the `response` prop), and this component just renders it and emits changes via `router.get()` with the state in the URL
  * query — so a sorted/paged/filtered view is bookmarkable and survives reload.
  *
  * This is the orchestrator: selection state (shared with the sub-components via

@@ -1,9 +1,9 @@
 /******************************************************************************
  * .frosted-glass — translucent, backdrop-blurred panel with a gradient border
  * @type {Sass}
- * Ported from cantrip.me. A reusable surface: add `frosted-glass` to any block
- * to give it a semi-transparent, backdrop-blurred fill plus a soft gradient
- * border drawn via a masked ::before — so the border rides the host's own
+ * A reusable surface: add `frosted-glass` to any block to give it a
+ * semi-transparent, backdrop-blurred fill plus a soft gradient border drawn via
+ * a masked ::before — so the border rides the host's own
  * border-radius without a solid border colour. The host owns its layout / shape
  * (size, radius, padding); this class only paints the glass. Every literal
  * comes from the contextual tokens (c/s.$c-frosted-glass).

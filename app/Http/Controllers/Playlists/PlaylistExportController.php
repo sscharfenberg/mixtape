@@ -21,10 +21,10 @@ use Symfony\Component\HttpFoundation\Response;
  * options ON a read, and the request is idempotent and cacheable in principle — a reader can
  * bookmark one export shape and get the current playlist every time.
  *
- * NOT WRITTEN TO DISK ANYWHERE. Legacy put the file in `storage/app/downloads` and served it
- * from there, leaving a copy per playlist forever and racing two concurrent exports of the same
- * one; PlaylistExport builds the bytes and they go straight out. See its docblock for the other
- * five things that changed.
+ * NOT WRITTEN TO DISK ANYWHERE: PlaylistExport builds the bytes and they go straight out. A file
+ * put in `storage/app/downloads` and served from there would leave a copy per playlist forever
+ * and race two concurrent exports of the same one. See its docblock for the rest of what it
+ * decides.
  *
  * Ownership and the option list live in ExportPlaylistRequest — 404, never 403, for a
  * playlist that is not the reader's.

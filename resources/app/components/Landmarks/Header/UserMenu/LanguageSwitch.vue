@@ -7,8 +7,7 @@
  * `--selected`. Selecting a locale lazy-loads its catalog, flips vue-i18n
  * (reactive re-render) + <html lang>, then persists the choice server-side via a
  * fire-and-forget POST /lang/{locale} (guests → session, users → DB). There is
- * no Inertia visit / reload — the UI updates optimistically. Ported from
- * cantrip.me's LanguageMenu + LanguageMenuItem, folded into one component.
+ * no Inertia visit / reload — the UI updates optimistically.
  *****************************************************************************/
 import { usePage } from "@inertiajs/vue3";
 import { computed } from "vue";

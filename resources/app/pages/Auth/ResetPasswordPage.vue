@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * ResetPasswordPage
- * The password-reset step (ported from cantrip.me's Auth/ResetPassword),
- * reached via the signed link from PasswordResetLinkNotification. `email` /
- * `token` come from NewPasswordController::show (already validated against
+ * The password-reset step, reached via the signed link from
+ * PasswordResetLinkNotification. `email` / `token` come from
+ * NewPasswordController::show (already validated against
  * Fortify's password broker before this page renders), and ride along as
  * form fields so POST /reset-password can re-validate the token.
  *

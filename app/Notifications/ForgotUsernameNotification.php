@@ -6,8 +6,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * The username-reminder mail sent from the "forgot username" flow (ported
- * from cantrip.me).
+ * The username-reminder mail sent from the "forgot username" flow.
  *
  * Unlike the password-reset link this carries no token — it just reminds the
  * account holder of their login name — so it's a plain Notification rather

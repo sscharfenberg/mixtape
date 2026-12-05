@@ -391,11 +391,11 @@ class ArtistController extends Controller
             // primary, and handed back so the header can mark all four as sorted rather
             // than pretending only `year` is.
             //
-            // `name` last is the determinism backstop every table here carries: a year, an
-            // album and a disc/track pair still tie for an untagged rip where disc and track
-            // are both null, and SQL guarantees no order at all between rows the sort cannot
-            // separate — so without it a row could appear on page 1 AND page 2 across two
-            // requests.
+            // `name` last orders what a year, an album and a disc/track pair still leave tied —
+            // an untagged rip, where disc and track are both null. Two rows can tie on the name
+            // too, and SQL guarantees no order at all between rows the sort cannot separate, so
+            // DataTableService appends `tracks.id` after these; without that a row could appear
+            // on page 1 AND page 2 across two requests.
             //
             // These three are still nullable and their NULLs are left to the engine, unlike
             // the primary (see `year_sort` above). It matters far less here and the trade is

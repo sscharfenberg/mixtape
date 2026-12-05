@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * Checkbox
- * Ported from cantrip.me's Form/Checkbox (the checkbox, not the Switch) and
- * restyled to the retro / synthwave palette. A visually-hidden native
+ * Drawn in the retro / synthwave palette. A visually-hidden native
  * <input type="checkbox"> paired with a <label> that IS the box: the tick is
  * the label's ::after (two borders rotated 45° into a checkmark), and the
  * indeterminate state swaps it for a horizontal bar. Checking the box lights it
@@ -10,8 +9,8 @@
  * glow. Two-root component on purpose — the <input> and <label> are adjacent
  * siblings so the `input:checked + label` styling works.
  *
- * Adapted for mixtape: cantrip's `checkedInitially` prop + `@change` emit is
- * replaced by `v-model` (defineModel), matching FormInput. The visible text
+ * State is a `v-model` (defineModel), matching FormInput, rather than an
+ * initial-value prop plus a `@change` emit. The visible text
  * label is expected to come from a wrapping <form-row> (whose `for-id` must
  * equal `refId`), which also lines the box up in the input column with the
  * fields and the submit button. The `label` prop is only an off-screen

@@ -495,10 +495,10 @@ class GenreController extends Controller
             // track 1 of one album, then disc 1 track 1 of the next — which reads as a
             // shuffled table rather than a sorted one.
             //
-            // `name` last is the determinism backstop. Song titles repeat across a genre far
-            // more than across one artist (every "Summertime" ever recorded is Jazz), and an
-            // untagged rip ties on disc and track as well, so without it a duplicate could
-            // appear on two pages across two requests.
+            // `name` last, because song titles repeat across a genre far more than across one
+            // artist (every "Summertime" ever recorded is Jazz) and an untagged rip ties on disc
+            // and track as well. What still ties after it is settled by the `tracks.id`
+            // DataTableService appends, so no row can appear on two pages across two requests.
             tiebreakers: ['album', 'disc', 'track', 'name'],
         );
     }

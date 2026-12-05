@@ -1,9 +1,7 @@
 /******************************************************************************
  * contextual color tokens — component:input
  * @type {Sass}
- * ported from cantrip.me's $components.input, flattened to mixtape's
- * one-partial-per-component shape. consumed as c.$c-input via
- * `@use "Abstracts/colors" as c;`.
+ * consumed as c.$c-input via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "sass:color"; // https://sass-lang.com/documentation/modules/color

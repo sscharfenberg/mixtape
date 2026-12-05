@@ -1,9 +1,9 @@
 /******************************************************************************
  * contextual size tokens — component:modal
  * @type {Sass}
- * ported from cantrip.me's $components.modal. `max-width` caps the dialog at
- * the "landscape" breakpoint so it never spans the full width of a large
- * viewport. consumed as s.$c-modal via `@use "Abstracts/sizes" as s;`.
+ * `max-width` caps the dialog at the "landscape" breakpoint so it never spans
+ * the full width of a large viewport. consumed as s.$c-modal via
+ * `@use "Abstracts/sizes" as s;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "../global-size-tokens" as s;

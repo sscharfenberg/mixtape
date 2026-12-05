@@ -9,18 +9,19 @@ use Laravel\Fortify\Features;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Response after a successful profile update (ported from cantrip.me).
+ * Response after a successful profile update.
  *
  * Changing the email address revokes verification (App\Actions\Fortify\
  * UpdateUserProfileInformation), and the dashboard route is guarded by the
  * `verified` middleware. Fortify's default response just redirects back to the
- * dashboard regardless, which would immediately hit that middleware — and
- * since this app has no route named `verification.notice` (Laravel's default
- * redirect target), it would throw a RouteNotFoundException instead of
- * redirecting. So: log the user out and bounce to the guest landing page with
- * a toast, same shape as RegisterResponse — they sign back in once they've
- * confirmed the new address. Keeping the same email just flashes success and
- * stays on the dashboard.
+ * dashboard regardless, which would immediately hit that middleware and end on
+ * `verification.notice` — a sign-out with the generic "please verify" line,
+ * which does not tell this reader that their own edit is the reason. So: log
+ * the user out here and bounce to the guest landing page with a toast saying a
+ * link went to the new address, same shape as RegisterResponse — they sign back
+ * in once they've confirmed it. Keeping the same email just flashes success and
+ * stays on the dashboard. Other devices signed in to the account meet
+ * `verification.notice` on their next page (VerificationNoticeController).
  */
 class ProfileInformationUpdatedResponse implements ProfileInformationUpdatedResponseContract
 {

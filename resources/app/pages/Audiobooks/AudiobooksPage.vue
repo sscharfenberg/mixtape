@@ -144,7 +144,9 @@ const sectionsFor = (credits: AudiobookCredit[]): AccordionSection[] =>
         return { id: credit.id, label: credit.name, facts };
     });
 
+/** The authors tab's accordion sections — computed, so a locale switch re-words the chips. */
 const authorSections = computed(() => sectionsFor(props.authors));
+/** The narrators tab's accordion sections, built by the same rule as the authors' so the tabs read alike. */
 const narratorSections = computed(() => sectionsFor(props.narrators));
 
 /** The books behind one credit id, for that section's panel. */

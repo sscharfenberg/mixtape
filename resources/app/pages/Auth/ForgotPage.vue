@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * ForgotPage
- * "Forgot password / username" (ported from cantrip.me's Auth/Forgot). One
- * form, one `type` radio toggle: `password` additionally asks for the
- * username and requests a Fortify password-reset link (App\Http\Controllers\
+ * "Forgot password / username". One form, one `type` radio toggle: `password`
+ * additionally asks for the username and requests a Fortify password-reset link (App\Http\Controllers\
  * Auth\ForgotController::sendPasswordResetLink); `name` only needs the email
  * and requests a username-reminder mail. POST /forgot always redirects home
  * with the same success toast regardless of whether a matching account

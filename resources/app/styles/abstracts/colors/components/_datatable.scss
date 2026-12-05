@@ -1,13 +1,13 @@
 /******************************************************************************
  * contextual color tokens — component:datatable
  * @type {Sass}
- * The server-driven DataTable (ported from cantrip.me). One nested map holding
- * every surface the table paints: the outer `border`, the `th` header (resting +
- * its brand-tinted "stuck"/sticky state), the zebra-striped `td` body, the
- * `row-hover` wash for clickable rows, the `pagination` bar (page buttons, their
- * hover + current states) and the mobile `cards`. Greys are pulled straight from the palette with an opacity-only
- * `color.adjust($alpha …)` so the striped rows/header let the page background
- * bleed through (allowed under the "never mint a colour" rule — alpha only); the
+ * The server-driven DataTable. One nested map holding every surface the table
+ * paints: the outer `border`, the `th` header (resting + its brand-tinted
+ * "stuck"/sticky state), the zebra-striped `td` body, the `row-hover` wash for
+ * clickable rows, the `pagination` bar (page buttons, their hover + current
+ * states) and the mobile `cards`. Greys are pulled straight from the palette
+ * with an opacity-only `color.adjust($alpha …)` so the striped rows/header let
+ * the page background bleed through (allowed under the "never mint a colour" rule — alpha only); the
  * accent states (stuck header, current page) pick the shared `$brand` pairs so
  * the table reads in the same palette as the rest of the app. consumed as
  * c.$c-datatable via `@use "Abstracts/colors" as c;`.

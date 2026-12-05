@@ -2,8 +2,8 @@
  * contextual size tokens — component:headline
  * @type {Sass}
  * the shared <Headline> section heading (h2 / h3 / h4): the `font` size and
- * the `border` width of the underline per level. ported from cantrip.me.
- * consumed as s.$c-headline via `@use "Abstracts/sizes" as s;`.
+ * the `border` width of the underline per level. consumed as s.$c-headline via
+ * `@use "Abstracts/sizes" as s;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "../global-size-tokens" as s;

@@ -1,10 +1,9 @@
 /******************************************************************************
  * contextual color tokens — component:checkbox
  * @type {Sass}
- * ported from cantrip.me's $components.checkbox, restyled to the retro /
- * synthwave palette and flattened to mixtape's one-partial-per-component shape.
- * The empty box echoes the input fields (translucent slate / charcoal border on
- * a translucent surface) so it reads as part of the same family; checking it
+ * Drawn in the retro / synthwave palette. The empty box echoes the input fields
+ * (translucent slate / charcoal border on a translucent surface) so it reads as
+ * part of the same family; checking it
  * lights the box up in the neon cyan — the same AA-tuned hue as the neon Button —
  * with a dark tick (indigo in dark theme, white in light) drawn on top. consumed
  * as c.$c-checkbox via `@use "Abstracts/colors" as c;`.

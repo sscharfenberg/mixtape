@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * FormLegend
- * Ported from cantrip.me's Form/FormLegend. A boxed list of contextual notes
- * shown above a form (e.g. "required fields" / "password strength" hints):
- * one <li> per slotted item, each with its own icon. An item is only rendered
+ * A boxed list of contextual notes shown above a form (e.g. "required fields" /
+ * "password strength" hints): one <li> per slotted item, each with its own icon. An item is only rendered
  * when its slot actually has content, so callers can pass a fixed `items`
  * list and conditionally fill slots (e.g. a 2FA hint that only appears once
  * 2FA is required). An optional `modifier` class (e.g. "warning") recolours a

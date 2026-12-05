@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /******************************************************************************
- * ToastContainer (ported from cantrip.me)
+ * ToastContainer
  * Teleports a fixed toast stack to <body> and renders useToast()'s active
  * list. Also bridges Inertia session flash messages into the toast queue:
  * HandleInertiaRequests shares { message, type, duration, nonce }, and we watch

@@ -18,8 +18,7 @@ export type UseLoginWithTwoFactorReturn = {
 };
 
 /**
- * Composable that handles the login + two-factor challenge flow on one page
- * (ported from cantrip.me).
+ * Composable that handles the login + two-factor challenge flow on one page.
  *
  * Uses JSON requests for `/login` so Fortify returns `{ two_factor: true }`
  * instead of redirecting to a challenge view — letting the challenge stay on

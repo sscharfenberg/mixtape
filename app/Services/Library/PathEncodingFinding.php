@@ -15,7 +15,9 @@ use App\Enums\TrackType;
 final readonly class PathEncodingFinding
 {
     /**
-     * @param  string  $path  area-relative, exactly as the scanner would store it
+     * @param  string  $path  area-relative, exactly as the scanner would store it — except a path that
+     *                        is not UTF-8, which the scanner skips: that one carries U+FFFD for
+     *                        each undecodable byte (PathEncodingAudit::readable)
      * @param  string[]  $offenders  the offending characters, de-duplicated, in first-appearance order
      * @param  bool  $precomposeFixes  whether NFC normalisation ALONE would make the path encodable —
      *                                 true for a macOS-decomposed accent, where the fix changes bytes

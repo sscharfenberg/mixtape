@@ -130,8 +130,8 @@ describe("PlaylistsPage", () => {
     });
 
     it("gives every row a reorder grip, named for the playlist it moves", () => {
-        // A real button rather than a decorative glyph, and NOT disabled: reordering is not
-        // built yet, and a disabled control would leave the tab order and stop being
+        // A real button rather than a decorative glyph, and NOT disabled: it is the tab stop
+        // Alt+↑/↓ hangs off, and a disabled control would leave the tab order and stop being
         // announced — so the affordance would vanish for the readers most likely to need it.
         const grip = page([playlist({ name: "Nachtfahrt" })]).find("button.playlist__handle");
 

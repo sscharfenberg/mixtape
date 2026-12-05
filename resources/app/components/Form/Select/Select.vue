@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * Select
- * A custom single-select dropdown (ported from cantrip.me's MonoSelect,
- * renamed). A native <select> can't be styled to the retro palette or show
- * per-option thumbnails, so this is a button + ARIA listbox built by hand: the
- * trigger button shows the current label, and the options panel is a `popover`
+ * A custom single-select dropdown. A native <select> can't be styled to the
+ * retro palette or show per-option thumbnails, so this is a button + ARIA
+ * listbox built by hand: the trigger button shows the current label, and the options panel is a `popover`
  * promoted into the browser TOP LAYER (via the Popover API) so it escapes any
  * ancestor overflow / clipping / stacking context — e.g. when the Select sits
  * inside the DataTable pagination bar or a modal. CSS anchor positioning pins the
@@ -155,6 +154,14 @@ const closeMenu = () => {
     menuOpen.value = false;
     document.getElementById(buttonId)?.focus();
 };
+/**
+ * The open panel's keyboard: Escape closes it (focus back on the trigger), the arrows walk the
+ * options with wrap-around, and printable keys feed the typeahead above.
+ *
+ * Listened for on the DOCUMENT, and only while the menu is open (the `menuOpen` watcher below
+ * attaches and removes it): focus can be on the trigger, on any option, or nowhere in the panel
+ * yet, and the keys have to work from all three.
+ */
 const onListboxKeydown = (event: KeyboardEvent) => {
     if (!menuOpen.value) return;
     /*

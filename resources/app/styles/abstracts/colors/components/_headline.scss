@@ -2,8 +2,8 @@
  * contextual color tokens — component:headline
  * @type {Sass}
  * the shared <Headline> section heading (h2 / h3 / h4): the text `surface`
- * and the underlining `border` per level. ported from cantrip.me. consumed as
- * c.$c-headline via `@use "Abstracts/colors" as c;`.
+ * and the underlining `border` per level. consumed as c.$c-headline via
+ * `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "sass:color"; // https://sass-lang.com/documentation/modules/color

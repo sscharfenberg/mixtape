@@ -60,7 +60,7 @@ trait AuthorizesShareTrack
         abort(Response::HTTP_NOT_FOUND);
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /** No input to validate: both ids come from the route, and authorize() is the whole check on them. */
     public function rules(): array
     {
         return [];

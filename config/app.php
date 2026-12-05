@@ -22,8 +22,8 @@ return [
     |
     | Read out of package.json, which is the one place a version is already
     | maintained — npm owns it, `npm version` bumps it, and a second copy in a
-    | .env or in this file would be a copy that goes stale. Ported from
-    | cantrip.me, where the footer asks the same question.
+    | .env or in this file would be a copy that goes stale. The footer shows
+    | it, shared to every page by HandleInertiaRequests.
     |
     | The file read costs nothing in production: config is cached, so it happens
     | once at `config:cache` time rather than per request. Null-safe on purpose —

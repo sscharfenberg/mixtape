@@ -1,8 +1,7 @@
 /******************************************************************************
  * contextual size tokens — component:toast
  * @type {Sass}
- * ported from cantrip.me. consumed as s.$c-toast via
- * `@use "Abstracts/sizes" as s;`.
+ * consumed as s.$c-toast via `@use "Abstracts/sizes" as s;`.
  *****************************************************************************/
 @use "sass:math"; // https://sass-lang.com/documentation/modules/math/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map

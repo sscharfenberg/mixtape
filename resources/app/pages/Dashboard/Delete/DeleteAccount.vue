@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * DeleteAccount
- * The dashboard's "delete account" section (ported from cantrip.me's
- * Dashboard/Delete/DeleteAccount). Opens AccountDeleteModal for the actual
- * password-confirmed DELETE /user/delete — this component is just the
+ * The dashboard's "delete account" section. Opens AccountDeleteModal for the
+ * actual password-confirmed DELETE /user/delete — this component is just the
  * explanation + the button that reveals the modal.
  *****************************************************************************/
 import { ref } from "vue";

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * TwoFactorEnabled
- * Shown when two-factor auth is active (ported from cantrip.me): the recovery
- * codes panel (TwoFactorRecoveryCodes) plus the "disable 2FA" form. Submitting
- * calls disableTwoFactor(), which confirms the password and DELETEs Fortify's
+ * Shown when two-factor auth is active: the recovery codes panel
+ * (TwoFactorRecoveryCodes) plus the "disable 2FA" form. Submitting calls
+ * disableTwoFactor(), which confirms the password and DELETEs Fortify's
  * 2FA endpoint; the dashboard reloads with `twoFactorEnabled` false and the
  * section swaps back to TwoFactorDisabled.
  *****************************************************************************/

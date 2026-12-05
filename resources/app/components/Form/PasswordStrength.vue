@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * PasswordStrength
- * A live strength meter for the registration password (ported from cantrip.me).
+ * A live strength meter for the registration password.
  * Driven by the zxcvbn `score` (0–4) from usePasswordEntropy → the server
  * `/password/entropy` endpoint, so it reflects exactly what the PasswordEntropy
  * validation rule accepts (score ≥ 3). A red→amber→green track is progressively

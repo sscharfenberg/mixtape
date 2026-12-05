@@ -1,10 +1,9 @@
 /******************************************************************************
  * contextual color tokens — component:select
  * @type {Sass}
- * The custom single-select dropdown (Form/Select/Select.vue, ported from
- * cantrip.me's MonoSelect). The trigger `button` (resting + `open`), its `caret`,
- * the floating `options` panel and each `option` (zebra rows + hover + selected)
- * and the `clear` button. Greys come straight from the palette with opacity-only
+ * The custom single-select dropdown (Form/Select/Select.vue). The trigger
+ * `button` (resting + `open`), its `caret`, the floating `options` panel and
+ * each `option` (zebra rows + hover + selected) and the `clear` button. Greys come straight from the palette with opacity-only
  * `color.adjust($alpha …)` (allowed — alpha only); the open border and the
  * selected option pick the shared `$brand` pairs so the control reads in the app
  * palette. consumed as c.$c-select via `@use "Abstracts/colors" as c;`.

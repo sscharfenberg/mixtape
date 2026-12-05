@@ -12,7 +12,7 @@
  * the darkened one. `background-default` is the solid body btn-default rests on
  * (a neutral — mystic in light, ebony in dark) so its neon border / label / glow
  * read as a filled button instead of showing the surface behind. `*-disabled`
- * keep the old neutral, theme-aware treatment.
+ * stay neutral and theme-aware, with no neon.
  * consumed as c.$c-button via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map

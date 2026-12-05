@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /******************************************************************************
  * DashboardPassword
- * The dashboard's "change password" section (ported from cantrip.me's
- * Dashboard/DashboardPassword). PUT /user/password (Fortify's own
+ * The dashboard's "change password" section. PUT /user/password (Fortify's own
  * PasswordController, deferring to App\Actions\Fortify\UpdateUserPassword) —
  * requires the current password plus a new one meeting the same zxcvbn
  * entropy gate as registration.

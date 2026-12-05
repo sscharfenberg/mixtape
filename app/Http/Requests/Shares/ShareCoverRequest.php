@@ -38,7 +38,7 @@ class ShareCoverRequest extends FormRequest
         abort(Response::HTTP_NOT_FOUND);
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /** No input to validate: the route names the share and nothing else, and authorize() settles that. */
     public function rules(): array
     {
         return [];

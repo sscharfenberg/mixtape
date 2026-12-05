@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /******************************************************************************
  * UserMenu
- * the last item in the app header — an account popover, mirroring cantrip.me's
- * user menu. `user` (from the `auth` shared prop) is null until login and gates
- * guest-only vs. authenticated items; the `features` flags gate the reset-
+ * the last item in the app header — an account popover. `user` (from the
+ * `auth` shared prop) is null until login and gates guest-only vs.
+ * authenticated items; the `features` flags gate the reset-
  * password link. The two preference toggles — LanguageSwitch and ThemeSwitch —
  * sit at the bottom below a divider. Labels come from the i18n catalog.
  *****************************************************************************/

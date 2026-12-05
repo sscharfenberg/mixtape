@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * RadioButton
- * Ported from cantrip.me's Form/Radio/RadioButton. A single radio option: a
- * native <input type="radio"> paired with a <label> that draws the box + dot
- * and (optionally) an icon + text label. Always rendered inside a
+ * A single radio option: a native <input type="radio"> paired with a <label>
+ * that draws the box + dot and (optionally) an icon + text label. Always rendered inside a
  * RadioButtonGroup, which owns the shared `name` and forwards this
  * component's `change` event.
  *****************************************************************************/

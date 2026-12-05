@@ -1,10 +1,8 @@
 /******************************************************************************
  * contextual color tokens — component:breadcrumb
  * @type {Sass}
- * ported from cantrip.me's $components.breadcrumb (its $grey / $brand palette
- * keys match mixtape's 1:1, so every pick carries over unchanged). A crumb is a
- * skewed arrow chip: `background` / `border` paint the two pseudo-element halves
- * that form the arrow, `surface` its ink. The trail's last chip — the page you
+ * A crumb is a skewed arrow chip: `background` / `border` paint the two
+ * pseudo-element halves that form the arrow, `surface` its ink. The trail's last chip — the page you
  * are on — takes the brand accent pair (`*-current`), the same highlight the
  * SiteMenuLinks give the current area, so "you are here" reads the same in both
  * navigations. Consumed as c.$c-breadcrumb via `@use "Abstracts/colors" as c;`.

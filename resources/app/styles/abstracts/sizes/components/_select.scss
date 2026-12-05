@@ -1,10 +1,9 @@
 /******************************************************************************
  * contextual size tokens — component:select
  * @type {Sass}
- * The custom single-select dropdown (Form/Select/Select.vue, ported from
- * cantrip.me's MonoSelect). `caret` is the little triangle's border size; `clear`
- * reserves room for the clear button so the button's right padding can clear both
- * caret and clear; `height` is the trigger line-height (the medium icon step).
+ * The custom single-select dropdown (Form/Select/Select.vue). `caret` is the
+ * little triangle's border size; `clear` reserves room for the clear button so
+ * the button's right padding can clear both caret and clear; `height` is the trigger line-height (the medium icon step).
  * The rest are plain literals. consumed as s.$c-select via
  * `@use "Abstracts/sizes" as s;`.
  *****************************************************************************/

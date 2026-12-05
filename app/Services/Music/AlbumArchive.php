@@ -13,8 +13,8 @@ use App\Models\Track;
  * all: the mp3s under their own file names, and the things beside them that are not audio
  * — the `folder.jpg` every page already shows, the booklet PDFs (27 of them in this
  * collection), the odd `.m3u8` a ripper left. A listener who downloads a record wants
- * what the shelf holds, not just the songs. Legacy MixTape rebuilt the files under
- * invented names (`"$track - $name.mp3"`) and added exactly one image; this copies.
+ * what the shelf holds, not just the songs. So the files are copied as they are, rather
+ * than rebuilt under invented names (`"$track - $name.mp3"`) beside a single image.
  *
  * TRACKS COME FROM THE DATABASE, EXTRAS COME FROM THE DIRECTORY, and that split is what
  * keeps the archive honest. A directory can hold audio belonging to a different album —

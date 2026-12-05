@@ -1,8 +1,7 @@
 /******************************************************************************
  * contextual color tokens — component:textlink
  * @type {Sass}
- * ported from cantrip.me's $components.textlink. consumed as c.$c-textlink
- * via `@use "Abstracts/colors" as c;`.
+ * consumed as c.$c-textlink via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "../global-color-tokens" as c;

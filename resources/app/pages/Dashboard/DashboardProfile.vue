@@ -1,9 +1,8 @@
 <script setup lang="ts">
 /******************************************************************************
  * DashboardProfile
- * The dashboard's "update profile" section (ported from cantrip.me's
- * Dashboard/DashboardProfile). PUT /user/profile-information (Fortify's own
- * ProfileInformationController, deferring to App\Actions\Fortify\
+ * The dashboard's "update profile" section. PUT /user/profile-information
+ * (Fortify's own ProfileInformationController, deferring to App\Actions\Fortify\
  * UpdateUserProfileInformation) — changing the email address on a verified
  * account revokes verification and sends a fresh confirmation link.
  *****************************************************************************/
