@@ -714,6 +714,10 @@
             "done": "Playlist sorted by file path.",
             "already": "The playlist is already sorted by file path."
         },
+        "edit": {
+            "open": "Edit metadata",
+            "tooltip": "Change the name and description — and choose who edits this playlist with you."
+        },
         "delete": {
             "open": "Delete",
             "tooltip": "Deletes this playlist for good — along with every link shared from it.",

@@ -714,6 +714,10 @@
             "done": "Playlist nach Dateipfad sortiert.",
             "already": "Die Playlist ist bereits nach Dateipfad sortiert."
         },
+        "edit": {
+            "open": "Metadaten bearbeiten",
+            "tooltip": "Name und Beschreibung ändern — und festlegen, wer diese Wiedergabeliste mit dir bearbeitet."
+        },
         "delete": {
             "open": "Löschen",
             "tooltip": "Löscht diese Wiedergabeliste endgültig — samt aller Links, die daraus geteilt wurden.",

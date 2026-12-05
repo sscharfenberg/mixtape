@@ -14,7 +14,8 @@ import { expect, test } from "../support/test";
  * ReorderPlaylistTracksTest. What is left is what none of them can see, and it is all this
  * file asserts:
  *
- *   - THE JOURNEY. The listing's row leads here, and a row's title leads on to the song.
+ *   - THE JOURNEY. The listing's row leads here, a row's title leads on to the song, and the
+ *     hero's edit link leads on to the form — with no hover prefetch, which only a browser sends.
  *   - THE PLAY BUTTON REALLY REACHES THE PLAYER, audio and all.
  *   - WHICH FACTS A WIDTH SHOWS. Pure CSS, and Vitest compiles no styles at all, so this is
  *     the only layer that can answer it.
@@ -183,6 +184,27 @@ test.describe("a playlist's detail page", () => {
         await expect(hero.getByText("Angelegt", { exact: true })).toBeVisible();
         await expect(hero.getByText("Geändert", { exact: true })).toBeVisible();
         await expect(hero).toContainText(String(ENTRIES));
+    });
+
+    test("leads on to its edit page from the hero, without warming that form on hover", async ({ page }) => {
+        // The link after "share". It leads to a FORM, so a hover must send nothing: a late
+        // prefetch landing on that page re-creates it under the reader's typing (CLAUDE.md).
+        // Absence is asked after a wait well past Inertia's hover delay (75ms), since a request
+        // that never comes has no event to wait for.
+        const prefetched: string[] = [];
+        page.on("request", request => {
+            if (request.headers()["purpose"] === "prefetch") prefetched.push(request.url());
+        });
+        await openFromListing(page, POPULATED);
+
+        const edit = page.locator(".hero-section").getByRole("link", { name: "Metadaten bearbeiten" });
+        await edit.hover();
+        await page.waitForTimeout(500);
+        expect(prefetched.filter(url => url.endsWith("/edit"))).toEqual([]);
+
+        await edit.click();
+        await page.waitForURL(/\/playlists\/[0-9a-f-]{36}\/edit$/u);
+        await expect(page.locator("#name")).toHaveValue(POPULATED);
     });
 
     test("hugs the fan instead of reserving a cover square around it", async ({ page }) => {

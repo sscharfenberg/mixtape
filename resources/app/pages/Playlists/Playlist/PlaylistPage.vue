@@ -28,7 +28,7 @@
  * sleeves and the facts — and the two verbs are visible buttons in an ActionPanel rather than
  * entries behind a "…" popover. A page's two most likely actions should not need discovering.
  *****************************************************************************/
-import { Head } from "@inertiajs/vue3";
+import { Head, Link } from "@inertiajs/vue3";
 import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "Components/Form/Button.vue";
@@ -328,6 +328,22 @@ function sort(): void {
                          and every editor may share it — the same question the server asks of
                          the share. -->
                     <share-button subject="playlist" :subject-id="playlist.id" />
+                    <!-- THE WAY TO THE EDIT PAGE, after share, for anybody who can open this
+                         page — every reader here may edit (see share, above). A link drawn as a
+                         button, as on the mix page, because it goes somewhere rather than doing
+                         something here. NOT PREFETCHED: it leads to a form, and a late prefetch
+                         landing on that form re-creates it under the reader's typing (CLAUDE.md;
+                         PlaylistMenu's entry to the same page says what was measured). The
+                         tooltip names what the label does not: who edits it with you is
+                         decided there too. -->
+                    <Link
+                        :href="`/playlists/${playlist.id}/edit`"
+                        class="btn btn-default btn--no-halo"
+                        v-tooltip="t('playlists.edit.tooltip')"
+                    >
+                        <icon name="settings" :size="1" />
+                        <span>{{ t("playlists.edit.open") }}</span>
+                    </Link>
                 </template>
             </hero-section>
 

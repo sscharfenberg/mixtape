@@ -81,7 +81,9 @@ notice by its absence. The `PlaylistAccess` service shapes it for the two pages 
 
 The list of people and the "add a person" form are on the playlist's **edit page**, not its detail
 page. They are a form, the detail page is prefetched from the listing, and a prefetched page loses
-what is typed into its forms (the rule in `CLAUDE.md`).
+what is typed into its forms (the rule in `CLAUDE.md`). The detail page's hero links there
+("edit metadata", after "share"), as does the listing row's menu — neither link prefetches, for the
+same reason.
 
 - **Any editor may add a person**, by their **username**. That is the login name: the one identifier
   everybody on a family instance already knows of everybody else. An e-mail address is private, and
