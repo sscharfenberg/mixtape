@@ -7,6 +7,8 @@ use App\Http\Requests\Playlists\EditPlaylistRequest;
 use App\Http\Requests\Playlists\StorePlaylistRequest;
 use App\Http\Requests\Playlists\UpdatePlaylistRequest;
 use App\Models\Playlist;
+use App\Models\User;
+use App\Services\Playlists\PlaylistAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,8 +29,8 @@ use Inertia\Response;
  *
  * NOTHING HERE VALIDATES OR AUTHORIZES. Both live in the request classes
  * (App\Http\Requests\Playlists), which is what keeps these actions down to what they
- * actually do: rules and messages in ValidatesPlaylistMetadata, ownership in
- * AuthorizesPlaylistOwnership, and Precognition handled by the framework — a FormRequest
+ * actually do: rules and messages in ValidatesPlaylistMetadata, who may edit in
+ * AuthorizesPlaylistAccess, and Precognition handled by the framework — a FormRequest
  * filters its own rules and short-circuits with a 204 on a validate-only request, so the
  * `precognitive()` wrapper is redundant here.
  *
@@ -42,7 +44,7 @@ class PlaylistMetadataController extends Controller
     /** Render the "new playlist" form. No playlist to seed it with, which is what tells the page it is creating. */
     public function create(): Response
     {
-        return Inertia::render('Playlists/Metadata/PlaylistMetadataPage', ['playlist' => null]);
+        return Inertia::render('Playlists/Metadata/PlaylistMetadataPage', ['playlist' => null, 'access' => null]);
     }
 
     /** Create the playlist, then land the user back on their listing. */
@@ -55,7 +57,7 @@ class PlaylistMetadataController extends Controller
             // in flight together (a double-click, a retried request) can both pass
             // validation and only one can land. Answer the loser with the same field
             // error it would have got a moment earlier, rather than a 500.
-            throw $this->nameTaken();
+            throw $this->nameTaken(null, $request->user());
         }
 
         return $this->done($request, 'flash.playlist.created', $playlist);
@@ -65,7 +67,9 @@ class PlaylistMetadataController extends Controller
      * Render the edit form over an existing playlist's metadata.
      *
      * The playlist goes over as a prop rather than being fetched by the page: the page
-     * has no way to ask, and the request has already loaded the row to check who owns it.
+     * has no way to ask, and the request has already loaded the row to check who may edit
+     * it. `access` carries whose it is and the people who edit it with them, which is what
+     * the page's "editing together" section lists and acts on (PlaylistAccess).
      */
     public function edit(EditPlaylistRequest $request, Playlist $playlist): Response
     {
@@ -75,6 +79,7 @@ class PlaylistMetadataController extends Controller
                 'name' => $playlist->name,
                 'description' => $playlist->description,
             ],
+            'access' => PlaylistAccess::of($playlist, $request->user(), withPeople: true),
         ]);
     }
 
@@ -87,7 +92,7 @@ class PlaylistMetadataController extends Controller
             // so what `validated()` hands back is exactly what should be stored.
             $playlist->update($request->validated());
         } catch (UniqueConstraintViolationException) {
-            throw $this->nameTaken();
+            throw $this->nameTaken($playlist, $request->user());
         }
 
         return $this->done($request, 'flash.playlist.updated', $playlist);
@@ -120,14 +125,19 @@ class PlaylistMetadataController extends Controller
     }
 
     /**
-     * The field error a lost unique race gets, so it reads the same as the rule's own.
+     * The field error a lost unique race gets, so it reads the same as the rule's own — in
+     * the owner's name when a collaborator lost it.
      *
      * A ValidationException rather than `back()->withErrors()`: it IS a validation failure,
      * and only the exception renders as a 422 JSON body where the caller asked for one.
      */
-    private function nameTaken(): ValidationException
+    private function nameTaken(?Playlist $playlist, User $reader): ValidationException
     {
-        return ValidationException::withMessages(['name' => __('playlist.validation')['name.unique']]);
+        return ValidationException::withMessages([
+            // Through a class that uses the trait: PHP deprecates calling a static method on
+            // the trait itself.
+            'name' => UpdatePlaylistRequest::messagesFor($playlist, $reader)['name.unique'],
+        ]);
     }
 
     /** Flash the outcome and send the reader back to their listing. */

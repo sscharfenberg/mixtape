@@ -65,6 +65,12 @@ return [
         // "which one?" is the row that just disappeared — and the playlist because a track
         // can sit in several.
         'track_removed' => '":name" was removed from ":playlist".',
+        // Editing together. Names the person and the playlist, because both messages are read
+        // on the edit page, where the list of people has just changed.
+        'collaborator_added' => ':user can now edit ":playlist" with you.',
+        'collaborator_removed' => ':user no longer edits ":playlist".',
+        // Read on the LISTING: the playlist just left has disappeared from it.
+        'collaborator_left' => 'You no longer edit ":playlist".',
     ],
 
     'preset' => [

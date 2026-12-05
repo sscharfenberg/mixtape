@@ -657,6 +657,13 @@
             "duration": "Duration",
             "updatedAt": "Modified"
         },
+        "ownership": {
+            "label": "Ownership",
+            "owned": "Owned by you",
+            "shared": "Shared by {owner}",
+            "collaborators": "Edited with",
+            "collaboratorsValue": "{n} person | {n} people"
+        },
         "menu": {
             "actions": "Actions for {name}",
             "editMetadata": "Edit metadata",
@@ -718,9 +725,13 @@
             "headline": "No playlists yet",
             "text": "A playlist is your own running order across the collection — music and audiobook chapters mixed however you like. Create your first one, then add tracks to it from any song or album page."
         },
+        "sharedList": {
+            "headline": "Shared with you",
+            "text": "These playlists belong to other people, but you may edit them: rename them, add and remove tracks, reorder, export and share them. Only their owner can delete them."
+        },
         "form": {
             "nameLabel": "Name",
-            "nameHint": "Only you can see it — but no two of your playlists may share a name.",
+            "nameHint": "Visible to you and everyone who edits it with you — no two playlists of the same person may share a name.",
             "descriptionLabel": "Description",
             "descriptionHint": "Optional. What is this playlist for?",
             "cancel": "Cancel",
@@ -733,6 +744,24 @@
             "editSubmit": "Save changes",
             "editSubmitting": "Saving …"
         },
+        "collaborators": {
+            "headline": "Editing together",
+            "intro": "Everyone listed here may rename this playlist, add, reorder and remove tracks, export and share it, and bring in more people. Only its owner can delete it.",
+            "peopleLabel": "People",
+            "listLabel": "People who edit this playlist",
+            "ownerTag": "owns it",
+            "you": "{name} (you)",
+            "none": "Nobody edits it with you yet.",
+            "nameLabel": "Username",
+            "nameHint": "The name the person signs in with.",
+            "submit": "Add",
+            "submitting": "Adding …",
+            "remove": "Remove",
+            "removeLabel": "Remove {name}",
+            "removeTooltip": "{name} loses access. Links {name} shared from this playlist stop working at once.",
+            "leave": "Leave",
+            "leaveTooltip": "You lose access to this playlist. Links you shared from it stop working at once."
+        },
         "add": {
             "song": "Add this song to a playlist",
             "album": "Add this album to a playlist",
@@ -740,9 +769,10 @@
             "genre": "Add this genre to a playlist",
             "label": "Playlist",
             "placeholder": "Choose a playlist",
+            "sharedOption": "{name} (by {owner})",
             "submit": "Add",
             "saving": "Adding …",
-            "exhausted": "Already in every one of your playlists.",
+            "exhausted": "Already in every playlist you may edit.",
             "duplicatesHint": "Tracks already in there are skipped.",
             "failed": "That could not be added.",
             "tooMany": "That selection is too large — pick fewer."

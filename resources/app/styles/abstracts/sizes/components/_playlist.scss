@@ -51,6 +51,10 @@ $playlist: (
     // sits one line-width clear of the panel it traces (the rule s.$c-facts "link-outline"
     // records: a ring drawn tight against what it surrounds reads as part of it).
     "focus-outline": map.get(s.$border, "base"),
+    // The "owned by you" / "shared by" line under the title: a step under body text, its icon
+    // a gap away.
+    "ownership-font-size": 0.875rem,
+    "ownership-gap": map.get(s.$padding, "base"),
     // The per-breakpoint scale, the hero's, copied.
     "title-font-size": (
             "base": 1.75rem,

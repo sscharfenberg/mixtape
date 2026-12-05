@@ -489,6 +489,17 @@ instance, written for someone else's server.
   so the loose form reads 5,708 faults on a library with none), and **`--quiet` is not available to
   any command** — Symfony defines `-q|--quiet` globally and registering it again throws.
 
+- [`docs/playlists.md`](docs/playlists.md) — editing a playlist TOGETHER: an owner names
+  collaborators (by username, on the edit page — never the prefetched detail page), who may do
+  **everything but delete** (`AuthorizesPlaylistAccess` everywhere, `AuthorizesPlaylistOwnership`
+  on delete alone: 404 for a stranger, 403 for a collaborator). **`Playlist::editableBy` is the one
+  definition of "may edit"** — the shared `playlists` prop (`PlaylistOptions`, own first, shared
+  ones carrying `owner`), `addablePlaylists`, search, and the share mint all ask it; a reader of
+  "my playlists" that still says `where('user_id', …)` is a collaborator meeting a playlist in one
+  place and being refused it in another. Every playlist SAYS whose it is ("owned by you" /
+  "shared by Ash"). **Removing or leaving deletes that person's share links to the playlist** —
+  the owner cannot see or revoke them otherwise. A rename's `unique` scopes to the OWNER'S
+  `user_id`, and its clash message names the owner.
 - [`docs/ratings.md`](docs/ratings.md) — star ratings for a song, an album or an audiobook: one row
   per listener per subject (two nullable FKs + a CHECK, the `shares` shape), the average over
   EVERYBODY with its count beside it, and no zero (clearing is the DELETE). **`App\Services\Ratings\Ratings`

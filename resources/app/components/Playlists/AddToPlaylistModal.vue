@@ -26,7 +26,6 @@
  * already holds and reports what landed — so the honest difference is that a reader may pick a
  * playlist and be told "already in there" rather than not being offered it.
  *****************************************************************************/
-import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "Components/Form/Button.vue";
 import FormLegend from "Components/Form/FormLegend.vue";
@@ -58,13 +57,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const { options, selected, saving, canSave, save } = useAddToPlaylist(() => props.body());
-
-/**
- * The playlists as the Select wants them, in the reader's own order — `sort` is switched off
- * on the control, so what the server sent is what shows.
- */
-const choices = computed(() => options.value.map(playlist => ({ value: playlist.id, label: playlist.name })));
+// `choices` arrives in the reader's own order — `sort` is switched off on the control, so what
+// the server sent is what shows.
+const { choices, selected, saving, canSave, save } = useAddToPlaylist(() => props.body());
 
 /**
  * Save, and close only if the write succeeded.

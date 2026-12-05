@@ -55,10 +55,14 @@ const addToPlaylist = (
     return api;
 };
 
-/** Two playlists, in the order the server sent them — the reader's own arrangement. */
+/**
+ * Three playlists, in the order the server sent them — the reader's own arrangement, then one
+ * somebody else lets them edit, which carries its owner.
+ */
 const playlists = [
-    { id: "playlist-1", name: "Sunday morning" },
-    { id: "playlist-2", name: "Loud" }
+    { id: "playlist-1", name: "Sunday morning", owner: null },
+    { id: "playlist-2", name: "Loud", owner: null },
+    { id: "playlist-3", name: "Loud", owner: "ash" }
 ];
 
 /** The options bag of the last router call, where Inertia's callbacks live. */
@@ -84,13 +88,23 @@ describe("useAddToPlaylist", () => {
         it("offers every playlist when the caller names no narrower set", () => {
             const { options } = addToPlaylist(() => ({ tracks: [] }));
 
-            expect(options.value.map(playlist => playlist.name)).toEqual(["Sunday morning", "Loud"]);
+            expect(options.value.map(playlist => playlist.name)).toEqual(["Sunday morning", "Loud", "Loud"]);
         });
 
         it("keeps only the ids the page said may be offered, in the shared list's order", () => {
             const { options } = addToPlaylist(() => ({ tracks: [] }), () => ["playlist-2"]);
 
-            expect(options.value).toEqual([{ id: "playlist-2", name: "Loud" }]);
+            expect(options.value).toEqual([{ id: "playlist-2", name: "Loud", owner: null }]);
+        });
+
+        it("labels a shared playlist with its owner, so two of the same name can be told apart", () => {
+            const { choices } = addToPlaylist(() => ({ tracks: [] }));
+
+            expect(choices.value).toEqual([
+                { value: "playlist-1", label: "Sunday morning" },
+                { value: "playlist-2", label: "Loud" },
+                { value: "playlist-3", label: "Loud (von ash)" }
+            ]);
         });
 
         it("offers nothing rather than throwing when the response carried no playlists", () => {

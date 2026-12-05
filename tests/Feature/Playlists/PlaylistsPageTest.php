@@ -37,7 +37,7 @@ class PlaylistsPageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Playlists/PlaylistsPage')
-                ->has('playlists', 0)
+                ->has('ownPlaylists', 0)
             );
     }
 
@@ -52,8 +52,8 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->has('playlists', 1)
-                ->where('playlists.0.name', 'Mine')
+                ->has('ownPlaylists', 1)
+                ->where('ownPlaylists.0.name', 'Mine')
             );
     }
 
@@ -79,13 +79,13 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.name', 'Sunday morning')
-                ->where('playlists.0.description', 'Quiet things.')
-                ->where('playlists.0.tracks', 3)
-                ->where('playlists.0.duration', 300.75)
+                ->where('ownPlaylists.0.name', 'Sunday morning')
+                ->where('ownPlaylists.0.description', 'Quiet things.')
+                ->where('ownPlaylists.0.tracks', 3)
+                ->where('ownPlaylists.0.duration', 300.75)
                 // Raw ISO-8601: the page formats it against the viewer's locale and
                 // timezone, neither of which the server knows.
-                ->where('playlists.0.createdAt', $playlist->created_at->toIso8601String())
+                ->where('ownPlaylists.0.createdAt', $playlist->created_at->toIso8601String())
             );
     }
 
@@ -98,8 +98,8 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.tracks', 0)
-                ->where('playlists.0.duration', null)
+                ->where('ownPlaylists.0.tracks', 0)
+                ->where('ownPlaylists.0.duration', null)
             );
     }
 
@@ -115,7 +115,7 @@ class PlaylistsPageTest extends TestCase
 
         $this->actingAs($reader)
             ->get('/playlists')
-            ->assertInertia(fn (Assert $page) => $page->where('playlists.0.updatedAt', null));
+            ->assertInertia(fn (Assert $page) => $page->where('ownPlaylists.0.updatedAt', null));
     }
 
     public function test_editing_a_playlist_reports_an_update(): void
@@ -128,7 +128,7 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
+                ->where('ownPlaylists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
             );
     }
 
@@ -147,7 +147,7 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
+                ->where('ownPlaylists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
             );
     }
 
@@ -167,8 +167,8 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.tracks', 0)
-                ->where('playlists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
+                ->where('ownPlaylists.0.tracks', 0)
+                ->where('ownPlaylists.0.updatedAt', $playlist->fresh()->updated_at->toIso8601String())
             );
     }
 
@@ -182,9 +182,9 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.name', 'First')
-                ->where('playlists.1.name', 'Second')
-                ->where('playlists.2.name', 'Third')
+                ->where('ownPlaylists.0.name', 'First')
+                ->where('ownPlaylists.1.name', 'Second')
+                ->where('ownPlaylists.2.name', 'Third')
             );
     }
 
@@ -204,9 +204,9 @@ class PlaylistsPageTest extends TestCase
         $this->actingAs($reader)
             ->get('/playlists')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('playlists.0.name', 'Ambient')
-                ->where('playlists.1.name', 'Metal')
-                ->where('playlists.2.name', 'Zydeco')
+                ->where('ownPlaylists.0.name', 'Ambient')
+                ->where('ownPlaylists.1.name', 'Metal')
+                ->where('ownPlaylists.2.name', 'Zydeco')
             );
     }
 }

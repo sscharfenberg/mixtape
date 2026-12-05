@@ -123,11 +123,12 @@ final class PlaylistAdditions
     }
 
     /**
-     * Which of the user's playlists this subject would actually add something to.
+     * Which of the playlists the user may edit — their own and those they collaborate on
+     * (Playlist::editableBy) — this subject would actually add something to.
      *
      * The ids only — the names and the reader's own ordering come from the shared `playlists`
      * prop, so a page says which of a list it already has rather than sending a second copy of
-     * that list (HandleInertiaRequests holds the one copy).
+     * that list (PlaylistOptions holds the one copy, over the same definition).
      *
      * A playlist drops out when it already holds EVERY track of the subject, which is the
      * general form of "only playlists that do not yet have this song": the question is whether
@@ -152,9 +153,14 @@ final class PlaylistAdditions
             return [];
         }
 
+        $editable = Playlist::query()->editableBy($user)->pluck('id');
+
+        if ($editable->isEmpty()) {
+            return [];
+        }
+
         $held = DB::table('playlist_tracks')
-            ->join('playlists', 'playlists.id', '=', 'playlist_tracks.playlist_id')
-            ->where('playlists.user_id', $user->id)
+            ->whereIn('playlist_tracks.playlist_id', $editable)
             // A subquery rather than a list of ids: the ids are already in the database, and a
             // genre's worth of them in an IN clause is a statement the size of the answer.
             ->whereIn('playlist_tracks.track_id', function (Builder $query) use ($subject, $id): void {
@@ -165,9 +171,7 @@ final class PlaylistAdditions
             ->selectRaw('playlist_tracks.playlist_id as playlist_id, count(distinct playlist_tracks.track_id) as held')
             ->pluck('held', 'playlist_id');
 
-        return Playlist::query()
-            ->where('user_id', $user->id)
-            ->pluck('id')
+        return $editable
             ->reject(fn (string $playlistId): bool => (int) ($held[$playlistId] ?? 0) >= $total)
             ->values()
             ->all();
@@ -196,42 +200,53 @@ final class PlaylistAdditions
      * the same reason, and it matters for the same reason too: both playlist pages print a
      * "changed" date, and what a listener changes about a playlist is what is IN it.
      *
+     * READ AND WRITTEN UNDER A LOCK ON THE PLAYLIST ROW, because a playlist can have several
+     * editors (docs/playlists.md → "Editing together"): two of them adding at the same moment
+     * would otherwise both read the same contents and the same last position, write the same
+     * slots, and — adding the same song — both pass filter 1. `lockForUpdate` on the row itself
+     * rather than on the `max(position)` read, which Postgres refuses ("FOR UPDATE is not
+     * allowed with aggregate functions" — PlaylistMetadataController records the same trap).
+     * The second writer waits for the first to commit and then sees its rows.
+     *
      * @param  list<string>  $trackIds  ordered; the order becomes the playlist's own
      * @return list<string> the ids appended, in the order they were written
      */
     public static function append(Playlist $playlist, array $trackIds): array
     {
-        $fresh = self::freshOnes($playlist, $trackIds);
+        // In ONE transaction with the lock, so an interrupted write cannot leave a gap in
+        // `position` (the column is documented as contiguous, and the reorder path renumbers the
+        // whole set assuming it), and so the reads below see every write that committed first.
+        return DB::transaction(function () use ($playlist, $trackIds): array {
+            Playlist::query()->whereKey($playlist->id)->lockForUpdate()->first();
 
-        if ($fresh === []) {
-            return [];
-        }
+            $fresh = self::freshOnes($playlist, $trackIds);
 
-        $next = (int) (DB::table('playlist_tracks')->where('playlist_id', $playlist->id)->max('position') ?? -1) + 1;
-        $now = now();
+            if ($fresh === []) {
+                return [];
+            }
 
-        $rows = [];
-        foreach ($fresh as $index => $trackId) {
-            $rows[] = [
-                'id' => (new PlaylistTrack)->newUniqueId(),
-                'playlist_id' => $playlist->id,
-                'track_id' => $trackId,
-                'position' => $next + $index,
-                'created_at' => $now,
-            ];
-        }
+            $next = (int) (DB::table('playlist_tracks')->where('playlist_id', $playlist->id)->max('position') ?? -1) + 1;
+            $now = now();
 
-        // In a transaction so an interrupted write cannot leave a gap in `position` — the column
-        // is documented as contiguous, and the reorder path renumbers the whole set assuming it.
-        DB::transaction(function () use ($playlist, $rows): void {
+            $rows = [];
+            foreach ($fresh as $index => $trackId) {
+                $rows[] = [
+                    'id' => (new PlaylistTrack)->newUniqueId(),
+                    'playlist_id' => $playlist->id,
+                    'track_id' => $trackId,
+                    'position' => $next + $index,
+                    'created_at' => $now,
+                ];
+            }
+
             foreach (array_chunk($rows, 500) as $chunk) {
                 PlaylistTrack::insert($chunk);
             }
 
             $playlist->touch();
-        });
 
-        return $fresh;
+            return $fresh;
+        });
     }
 
     /**

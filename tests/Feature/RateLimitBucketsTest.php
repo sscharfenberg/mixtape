@@ -91,6 +91,8 @@ class RateLimitBucketsTest extends TestCase
             'password.reset.store' => 'throttle:30,1,password-reset',
             'player.plays.store' => 'throttle:60,1,player-plays',
             'player.state.update' => 'throttle:60,1,player-state',
+            'playlists.collaborators.destroy' => 'throttle:30,1,playlist-collaborator-remove',
+            'playlists.collaborators.store' => 'throttle:20,1,playlist-collaborator-add',
             'playlists.destroy' => 'throttle:10,1,playlist-delete',
             'playlists.export' => 'throttle:30,1,playlist-export',
             'playlists.export.all' => 'throttle:10,1,playlists-export-all',

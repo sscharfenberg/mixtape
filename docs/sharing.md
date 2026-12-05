@@ -145,7 +145,9 @@ not one. Four consequences:
 - **Nothing is snapshotted.** The row holds a `playlist_id` and the grant resolves the pivot on every
   request, so a guest who reloads gets the playlist as it is now, and a track the owner removed stops
   streaming at once because the media routes ask the same grant. No live push, and none wanted.
-- **It is the only subject with an owner**, which is why only its owner may share it (below).
+- **It is the only subject with an owner**, which is why only the people who may edit it — its owner and
+  its collaborators — may share it (below), and why a collaborator's links to it go when they are taken
+  off it ([`playlists.md`](playlists.md) → *Editing together*).
 
 ## The URL space
 
@@ -388,10 +390,12 @@ panel is what a reader does with their own library (file it in a playlist, keep 
 they do with the music.
 
 Any signed-in user may mint one for any library subject — everyone can see the whole library, so there is
-nothing to protect — **except a playlist, which only its owner may share.**
+nothing to protect — **except a playlist, which only the people who may edit it may share**: its owner
+and its collaborators.
 
 **That check is a validation RULE, not an `authorize()`.** The mint request narrows the `exists` rule:
-`Rule::exists('playlists', 'id')->where('user_id', $this->user()->id)`. It is the same *kind* of question
+`Rule::exists('playlists', 'id')` with `Playlist::constrainToEditor` as its `where` — the same definition
+of "may edit" every other playlist reader asks (`Playlist::editableBy`). It is the same *kind* of question
 the two type narrowings beside it already answer — "could the page that sent this have shown it to you?" —
 and it lands in the same place, because a stranger's playlist id then fails validation exactly as a made-up
 UUID does. A 403 would confirm that the id names somebody's real playlist; a **422 on `id` says nothing at
@@ -540,7 +544,7 @@ systemd timer** (`files/mixtape-share-prune.{service,timer}`, installed per
 
 - **PHPUnit** answers nearly everything, because nearly all of it is a server decision: that a live share
   streams its own tracks and 404s on any other, that the four-FK CHECK holds, that an expired share stops
-  working, that a revoked one is gone, that a non-owner cannot share a playlist, that **neither download
+  working, that a revoked one is gone, that a stranger cannot share a playlist while a collaborator can, that **neither download
   route has a counterpart under `/s/`**, that no play row is written for a guest, and — the artist trap —
   that the page's props and the stream guard describe the same set.
 - **Vitest** has little to do on the guest side, which is the sign the design is right: the share page's

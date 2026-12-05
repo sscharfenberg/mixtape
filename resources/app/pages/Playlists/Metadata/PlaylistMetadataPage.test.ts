@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getLayoutProps, resetInertia, routerCalls } from "Testing/inertia";
+import { getLayoutProps, resetInertia, routerCalls, setPage } from "Testing/inertia";
 import { mountApp, translate } from "Testing/mount";
+import type { PlaylistAccess } from "Types/playlists";
 import PlaylistMetadataPage from "./PlaylistMetadataPage.vue";
 
 vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
@@ -29,9 +30,9 @@ const playlist = (overrides: Record<string, unknown> = {}) => ({
     ...overrides
 });
 
-/** Mount the page in create mode (no playlist) or over one. */
-const page = (prop: ReturnType<typeof playlist> | null = null) =>
-    mountApp(PlaylistMetadataPage, { props: { playlist: prop } });
+/** Mount the page in create mode (no playlist) or over one, with its `access` when a test is about it. */
+const page = (prop: ReturnType<typeof playlist> | null = null, access: PlaylistAccess | null = null) =>
+    mountApp(PlaylistMetadataPage, { props: { playlist: prop, access } });
 
 /**
  * Submit the form and return the request the mock recorded.
@@ -132,5 +133,107 @@ describe("PlaylistMetadataPage", () => {
             { labelKey: "header.siteMenu.playlists", href: "/playlists", icon: "playlist" },
             { label: translate("playlists.form.editHeadline"), icon: "settings" }
         ]);
+    });
+
+    describe("editing together", () => {
+        /** The reader `user-1`, with `ash` owning the playlist unless a test says otherwise. */
+        const access = (overrides: Partial<PlaylistAccess> = {}): PlaylistAccess => ({
+            owned: true,
+            owner: "me",
+            collaborators: 2,
+            people: [
+                { id: "user-2", name: "ash" },
+                { id: "user-3", name: "bo" }
+            ],
+            ...overrides
+        });
+
+        beforeEach(() => {
+            setPage({ props: { auth: { user: { id: "user-1", name: "me", email: "a@b.c", canInvite: false } } } });
+        });
+
+        /** Each listed person's line — name, then the owner's tag or the row's button — as text. */
+        const people = (wrapper: ReturnType<typeof page>): string[] =>
+            wrapper
+                .findAll(".playlist-collaborators__person")
+                .map(row =>
+                    row
+                        .findAll(".playlist-collaborators__name, .playlist-collaborators__tag, button")
+                        .map(part => part.text().trim())
+                        .join(" ")
+                );
+
+        it("is absent while creating — a playlist that does not exist has nobody to share it with", () => {
+            expect(page().find(".playlist-collaborators").exists()).toBe(false);
+        });
+
+        it("heads the list with the owner, who cannot be removed", () => {
+            const wrapper = page(playlist(), access());
+
+            expect(people(wrapper)[0]).toBe("me (du) gehört die Liste");
+            expect(wrapper.findAll(".playlist-collaborators__person")[0].find("button").exists()).toBe(false);
+        });
+
+        it("lets the owner remove anybody, each button named for its person", async () => {
+            const wrapper = page(playlist({ id: "abc" }), access());
+            const buttons = wrapper.findAll(".playlist-collaborators__person button");
+
+            expect(buttons.map(button => button.attributes("aria-label"))).toStrictEqual(["ash entfernen", "bo entfernen"]);
+
+            await buttons[1].trigger("click");
+
+            expect(routerCalls[routerCalls.length - 1]).toMatchObject({
+                method: "delete",
+                url: "/playlists/abc/collaborators/user-3"
+            });
+        });
+
+        it("offers a collaborator only the way out, beside their own name", async () => {
+            const wrapper = page(
+                playlist({ id: "abc" }),
+                access({
+                    owned: false,
+                    owner: "ash",
+                    people: [
+                        { id: "user-1", name: "me" },
+                        { id: "user-3", name: "bo" }
+                    ]
+                })
+            );
+            const rows = wrapper.findAll(".playlist-collaborators__person");
+
+            expect(people(wrapper)).toStrictEqual(["ash gehört die Liste", "me (du) Verlassen", "bo"]);
+            expect(rows[2].find("button").exists()).toBe(false);
+
+            await rows[1].find("button").trigger("click");
+
+            expect(routerCalls[routerCalls.length - 1]).toMatchObject({
+                method: "delete",
+                url: "/playlists/abc/collaborators/user-1"
+            });
+        });
+
+        it("says when nobody edits it yet", () => {
+            const wrapper = page(playlist(), access({ collaborators: 0, people: [] }));
+
+            expect(wrapper.find(".playlist-collaborators__none").text()).toBe("Bisher bearbeitet niemand mit.");
+        });
+
+        it("adds a person through a form of its own, never the metadata save", async () => {
+            const wrapper = page(playlist({ id: "abc" }), access());
+            const forms = wrapper.findAll("form");
+
+            // Two forms: pressing "add" must not submit the name and blurb, nor the reverse.
+            expect(forms).toHaveLength(2);
+            const add = forms[1];
+            // Nothing to send until a name is typed.
+            expect(add.find('button[type="submit"]').attributes("disabled")).toBeDefined();
+
+            await add.find("#collaborator-name").setValue("cy");
+            expect(add.find('button[type="submit"]').attributes("disabled")).toBeUndefined();
+
+            await add.trigger("submit");
+            expect(routerCalls[routerCalls.length - 1]).toMatchObject({ method: "post", url: "/playlists/abc/collaborators" });
+        });
     });
 });

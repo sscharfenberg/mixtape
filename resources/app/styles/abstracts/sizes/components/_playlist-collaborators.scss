@@ -1,0 +1,18 @@
+/******************************************************************************
+ * contextual size tokens — component:PlaylistCollaborators
+ * @type {Sass}
+ * The edit page's "editing together" section: the list of people who edit a playlist, each a
+ * line of name, tag or button. Rungs off the shared padding scale, so the list breathes like
+ * the form rows under it.
+ *
+ * Consumed as s.$c-playlist-collaborators via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$playlist-collaborators: (
+    // between two people in the list
+    "row-gap": map.get(s.$padding, "base"),
+    // between a person's icon, name and the row's button
+    "column-gap": map.get(s.$padding, "base"),
+) !default;

@@ -420,7 +420,15 @@ export const SPEC_USERS = {
      * Ratings are user-scoped rows, and a reader's own stars are exactly what its spec asserts —
      * on an account shared with another worker, that worker's press would be the "mine" read back.
      */
-    ratings: "spec-ratings"
+    ratings: "spec-ratings",
+    /*
+     * A PAIR, for the one feature that is about two accounts at once: the owner lets the member
+     * edit a playlist, and each side's listing is asserted — the owner's "owned by you", the
+     * member's "shared with you" section. Both lists are user-scoped rows, and the member's
+     * would show any playlist another spec shared with it, so neither account is shared.
+     */
+    collabOwner: "spec-collab-owner",
+    collabMember: "spec-collab-member"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */

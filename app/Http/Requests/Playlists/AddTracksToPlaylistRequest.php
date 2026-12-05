@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Playlists;
 
 use App\Enums\PlaylistSubject;
-use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistOwnership;
+use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistAccess;
 use App\Services\Playlists\PlaylistAdditions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,11 +39,12 @@ use Illuminate\Validation\Validator;
  * PlaylistAdditions drops those in the same pass that drops the duplicates. So a stale queue
  * adds what it still can instead of failing whole.
  *
- * Ownership is the trait's, and answers 404 rather than 403 for the reason it records.
+ * Who may add is the trait's question — the owner or a collaborator — and it answers 404
+ * rather than 403 for the reason it records.
  */
 class AddTracksToPlaylistRequest extends FormRequest
 {
-    use AuthorizesPlaylistOwnership;
+    use AuthorizesPlaylistAccess;
 
     /**
      * The two shapes, and nothing about what is in the library.

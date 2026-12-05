@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Playlists;
 
-use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistOwnership;
+use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -19,7 +19,7 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class ShowPlaylistRequest extends FormRequest
 {
-    use AuthorizesPlaylistOwnership;
+    use AuthorizesPlaylistAccess;
 
     /** @return array<string, array<int, mixed>> */
     public function rules(): array

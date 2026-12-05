@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Playlists\Concerns;
 
 use App\Models\Playlist;
+use App\Models\User;
 use Illuminate\Validation\Rule;
 
 /**
@@ -10,8 +11,8 @@ use Illuminate\Validation\Rule;
  *
  * A trait rather than a common parent class, because the two requests share along TWO
  * axes that do not nest: the create shares these FIELDS with the edit, while the edit
- * shares its OWNERSHIP check with the edit-form request that has no fields at all
- * ({@see AuthorizesPlaylistOwnership}). One inheritance chain cannot express both, and
+ * shares its ACCESS check with the edit-form request that has no fields at all
+ * ({@see AuthorizesPlaylistAccess}). One inheritance chain cannot express both, and
  * duplicating either is how the two halves of a form drift apart — the `max` only one
  * side enforces, the trim only one side does.
  */
@@ -57,6 +58,11 @@ trait ValidatesPlaylistMetadata
      * a save that left the name alone would collide with itself and report the name as
      * taken by the very playlist wearing it.
      *
+     * THE OWNER IS THE PLAYLIST'S, NOT THE CALLER'S. A collaborator renaming somebody else's
+     * playlist renames it among ITS OWNER'S lists — that is the pair the constraint covers —
+     * so the rule scopes to the edited row's `user_id`. Scoped to the caller it would pass a
+     * name the owner already uses and let the constraint answer with a 500.
+     *
      * `description` is a `text` column with no length of its own; 1000 characters is a
      * blurb, and an unbounded textarea is a free megabyte in someone's database.
      *
@@ -64,8 +70,8 @@ trait ValidatesPlaylistMetadata
      */
     public function rules(): array
     {
-        $unique = Rule::unique('playlists', 'name')->where('user_id', $this->user()->id);
         $editing = $this->editedPlaylist();
+        $unique = Rule::unique('playlists', 'name')->where('user_id', $editing->user_id ?? $this->user()->id);
 
         return [
             'name' => [
@@ -89,7 +95,28 @@ trait ValidatesPlaylistMetadata
      */
     public function messages(): array
     {
-        return __('playlist.validation');
+        return self::messagesFor($this->editedPlaylist(), $this->user());
+    }
+
+    /**
+     * The messages for a save of `$playlist` (null: a new one) by `$reader` — with the
+     * name clash told in the owner's name when the reader is a collaborator. "You already have a
+     * playlist with this name" would be false: the clash is with one of the OWNER'S lists, which
+     * is the pair the rule checks. Static so the controller's lost-race answer
+     * (PlaylistMetadataController::nameTaken) reads the very same sentence — called through a
+     * request class that uses this trait, because PHP deprecates calling it on the trait.
+     *
+     * @return array<string, string>
+     */
+    public static function messagesFor(?Playlist $playlist, ?User $reader): array
+    {
+        $messages = __('playlist.validation');
+
+        if ($playlist !== null && $playlist->user_id !== $reader?->id) {
+            $messages['name.unique'] = str_replace(':owner', $playlist->user->name, $messages['name.unique_shared']);
+        }
+
+        return $messages;
     }
 
     /** @return array<string, string> */
@@ -102,9 +129,9 @@ trait ValidatesPlaylistMetadata
      * The playlist being saved, or null when creating one.
      *
      * ABSTRACT rather than defaulted to null, because the update request also uses
-     * {@see AuthorizesPlaylistOwnership}, which declares this method too — two traits
+     * {@see AuthorizesPlaylistAccess}, which declares this method too — two traits
      * providing one name is a fatal collision PHP makes you resolve with `insteadof`.
-     * Requiring it instead means the update satisfies this from the ownership trait, the
+     * Requiring it instead means the update satisfies this from the access trait, the
      * create answers null explicitly, and neither has to know about the other.
      */
     abstract protected function editedPlaylist(): ?Playlist;

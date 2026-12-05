@@ -40,6 +40,7 @@ use App\Http\Controllers\NowPlayingController;
 use App\Http\Controllers\Player\PlayController;
 use App\Http\Controllers\Player\PlayerStateController;
 use App\Http\Controllers\Player\QueueTracksController;
+use App\Http\Controllers\Playlists\PlaylistCollaboratorController;
 use App\Http\Controllers\Playlists\PlaylistController;
 use App\Http\Controllers\Playlists\PlaylistDeleteController;
 use App\Http\Controllers\Playlists\PlaylistExportController;
@@ -205,8 +206,8 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
         // `/playlists/create` is registered ahead of the `{playlist}` routes below so
         // "create" keeps matching it rather than being read as a playlist id, and those
         // are UUID-constrained so a stray segment 404s at the router instead of reaching
-        // model binding. Ownership is checked in the controller, which answers 404 rather
-        // than 403 for someone else's playlist — see its `mine()`.
+        // model binding. Who may edit is the request classes' question (owner or
+        // collaborator), answered with a 404 rather than a 403 for anybody else.
         //
         // HandlePrecognitiveRequests — the FRAMEWORK's — drives the form's live validation on
         // both submits, and is the right one of the two because these rules live in a FormRequest
@@ -281,6 +282,21 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
             ->whereUuid('playlist')
             ->middleware('throttle:60,1,playlist-track-order')
             ->name('playlists.tracks.order');
+
+        // WHO ELSE MAY EDIT IT (docs/playlists.md → "Editing together"): add a person by
+        // username, or take one off — which is also how a collaborator leaves. Both pressed on
+        // the edit page, and both deliberate single presses, so a tight ceiling of their own.
+        // The `{collaborator}` is a User bound by id; the request checks they are on THIS
+        // playlist before anything else.
+        Route::post('/playlists/{playlist}/collaborators', [PlaylistCollaboratorController::class, 'store'])
+            ->whereUuid('playlist')
+            ->middleware('throttle:20,1,playlist-collaborator-add')
+            ->name('playlists.collaborators.store');
+
+        Route::delete('/playlists/{playlist}/collaborators/{collaborator}', [PlaylistCollaboratorController::class, 'destroy'])
+            ->whereUuid(['playlist', 'collaborator'])
+            ->middleware('throttle:30,1,playlist-collaborator-remove')
+            ->name('playlists.collaborators.destroy');
 
         Route::get('/playlists/{playlist}/edit', [PlaylistMetadataController::class, 'edit'])
             ->whereUuid('playlist')

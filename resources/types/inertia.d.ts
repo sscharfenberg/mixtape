@@ -65,14 +65,16 @@ declare module "@inertiajs/core" {
             // its way into /history only when there is a history to draw. False for a
             // guest.
             hasPlays: boolean;
-            // The reader's own playlists, names only, in the order they arranged them —
-            // whatever "add to playlist" is on screen picks from this one list. Shared rather
+            // The playlists the reader may add to, names only — their own in the order they
+            // arranged them, then the ones they edit with somebody else, each of those carrying
+            // its owner's username (`owner` is null for the reader's own). Whatever "add to
+            // playlist" is on screen picks from this one list. Shared rather
             // than a page prop because one consumer (the queue's "add everything") lives in
             // the layout and can be opened from a page that knows nothing about playlists.
             // Empty for a guest, never absent. The shape is inlined for the same reason
             // `player` inlines its own: importing the app's PlaylistOption from a .d.ts that
             // the app's own modules depend on would tie the two together backwards.
-            playlists: { id: string; name: string }[];
+            playlists: { id: string; name: string; owner: string | null }[];
             // Player settings the client honours but the server owns
             // (config/mixtape.php → the player). `positionHeartbeat` is in seconds of
             // PLAYBACK, and 0 turns the heartbeat off.

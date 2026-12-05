@@ -43,7 +43,8 @@ final class PlaylistKind extends DatabaseKind
     }
 
     /**
-     * The reader's own playlists, with how many tracks each holds and how long it runs.
+     * The playlists the reader may open — their own and those they collaborate on
+     * (Playlist::editableBy) — with how many tracks each holds and how long it runs.
      *
      * BOTH ARE COUNTED OVER THE PIVOT — the `playlist_tracks` rows — rather than over distinct
      * tracks, and that is right for both: a playlist deliberately holding one song twice is two
@@ -61,7 +62,7 @@ final class PlaylistKind extends DatabaseKind
     protected function query(User $reader): Builder
     {
         return Playlist::query()
-            ->where('playlists.user_id', $reader->id)
+            ->editableBy($reader)
             ->select(['playlists.id', 'playlists.name'])
             ->withCount('playlistTracks as tracks_count')
             ->withSum('tracks as total_duration', 'duration');

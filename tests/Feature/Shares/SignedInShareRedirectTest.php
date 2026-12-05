@@ -26,10 +26,10 @@ use Tests\TestCase;
  * somewhere better is.
  *
  * THE PLAYLIST CASE IS WHY THIS IS NOT ONE LINE. Every other subject is library-wide: any
- * account may open any song, album, artist or audiobook. A playlist has an OWNER and
- * `playlists.show` answers 404 to everybody else — so redirecting every signed-in reader would
- * take a link that works and hand its recipient a "not found". That test is the one worth
- * keeping if any of these are ever pruned.
+ * account may open any song, album, artist or audiobook. A playlist has an OWNER (and maybe
+ * collaborators), and `playlists.show` answers 404 to everybody else — so redirecting every
+ * signed-in reader would take a link that works and hand its recipient a "not found". That
+ * test is the one worth keeping if any of these are ever pruned.
  */
 class SignedInShareRedirectTest extends TestCase
 {
@@ -88,6 +88,20 @@ class SignedInShareRedirectTest extends TestCase
         $share = Share::factory()->for($owner)->ofPlaylist($playlist)->create();
 
         $this->actingAs($owner)
+            ->get("/s/{$share->id}")
+            ->assertRedirect("/playlists/{$playlist->id}");
+    }
+
+    public function test_a_playlist_share_sends_a_collaborator_to_the_playlist_they_edit(): void
+    {
+        // The playlist page opens for them too, so the guest page — with its throwaway queue —
+        // would be the worse of the two answers (docs/playlists.md → "Editing together").
+        $playlist = Playlist::factory()->create();
+        $collaborator = User::factory()->create();
+        $playlist->collaborators()->attach($collaborator->id);
+        $share = Share::factory()->for($playlist->user)->ofPlaylist($playlist)->create();
+
+        $this->actingAs($collaborator)
             ->get("/s/{$share->id}")
             ->assertRedirect("/playlists/{$playlist->id}");
     }

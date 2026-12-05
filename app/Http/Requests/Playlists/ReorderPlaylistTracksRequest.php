@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Playlists;
 
-use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistOwnership;
+use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistAccess;
 use App\Models\PlaylistTrack;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -28,7 +28,7 @@ use Illuminate\Validation\Rule;
  */
 class ReorderPlaylistTracksRequest extends FormRequest
 {
-    use AuthorizesPlaylistOwnership;
+    use AuthorizesPlaylistAccess;
 
     /** @return array<string, array<int, mixed>> */
     public function rules(): array

@@ -17,6 +17,10 @@
  * page, an album), which is what the edit intro says out loud so nobody expects this
  * form to manage contents.
  *
+ * UNDER THE FORM ON AN EDIT, the people who edit the playlist together
+ * (PlaylistCollaborators) — a second, separate form, because adding a person is not a save
+ * of the name and blurb, and pressing one must not submit the other.
+ *
  * Both rows validate on blur through Precognition (both routes carry the framework's
  * HandlePrecognitiveRequests — see that choice in routes/web.php: these rules live in a
  * FormRequest, so its dispatchers validate the request class and stop before the action),
@@ -37,6 +41,8 @@ import Container from "Components/UI/Container.vue";
 import Headline from "Components/UI/Headline.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
+import type { PlaylistAccess } from "Types/playlists";
+import PlaylistCollaborators from "./PlaylistCollaborators.vue";
 
 const props = defineProps<{
     /**
@@ -44,6 +50,11 @@ const props = defineProps<{
      * the page has no business with the tracks, and the id is here to build the action.
      */
     playlist: { id: string; name: string; description: string | null } | null;
+    /**
+     * Whose the playlist is and who edits it with them — null when creating, since a playlist
+     * that does not exist yet has nobody to share it with.
+     */
+    access: PlaylistAccess | null;
 }>();
 
 const { t } = useI18n();
@@ -230,6 +241,8 @@ const fields = useRemember(
                 </div>
             </form-row>
         </Form>
+
+        <playlist-collaborators v-if="playlist && access" :playlist-id="playlist.id" :access="access" />
     </container>
 </template>
 

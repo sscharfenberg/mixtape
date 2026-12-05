@@ -261,9 +261,9 @@ tracks*, which is a footgun waiting for a stray statement. Because the scanner o
 it — and it turns any *accidental* delete of a still-referenced taxonomy row into a loud error rather
 than a silent cascade or a stray null.
 
-`cascade` is reserved for true ownership: `users → playlists → playlist_tracks`, `users →
-player_states`, `tracks → plays`, the four subject FKs on `shares`, and both the listener and
-the two subject FKs on `ratings` ([`ratings.md`](ratings.md)).
+`cascade` is reserved for true ownership: `users → playlists → playlist_tracks`, both sides of
+`playlist_collaborators`, `users → player_states`, `tracks → plays`, the four subject FKs on
+`shares`, and both the listener and the two subject FKs on `ratings` ([`ratings.md`](ratings.md)).
 
 **Every name column is unique, on an ICU case-insensitive collation.** Postgres is case-sensitive by
 default, so without this a scanner creates `Rock` *and* `rock`, `Beatles` *and* `beatles`. The
@@ -414,7 +414,20 @@ playlist_tracks
   created_at
   INDEX (playlist_id, position)
   INDEX (track_id)
+
+playlist_collaborators           # who besides the owner may edit — playlists.md
+  id            uuid pk
+  playlist_id   uuid fk → playlists (cascade)
+  user_id       uuid fk → users     (cascade)
+  timestamps
+  UNIQUE (playlist_id, user_id)
+  INDEX (user_id)                # "shared with me", asked on every page
 ```
+
+**The owner is never a `playlist_collaborators` row** — ownership is `playlists.user_id`, and it
+decides the one thing a collaborator may not do, delete the playlist. So `UNIQUE (user_id, name)`
+still means "no two of ONE PERSON'S playlists share a name": a collaborator renaming a playlist
+renames it among its owner's lists.
 
 Two things this buys, both only possible because of content-hash identity: a **real `track_id` FK**,
 so title and artist come from the join and no denormalised snapshot is needed; and **mixed-type

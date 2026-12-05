@@ -6,10 +6,10 @@ use App\Enums\Locale;
 use App\Enums\TrackType;
 use App\Models\ExportPreset;
 use App\Models\Play;
-use App\Models\Playlist;
 use App\Models\Share;
 use App\Models\Track;
 use App\Services\Player\PlayerStatePayload;
+use App\Services\Playlists\PlaylistOptions;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Laravel\Fortify\Features;
@@ -125,8 +125,11 @@ class HandleInertiaRequests extends Middleware
             'library' => fn (): array => $request->user() === null
                 ? self::noAreas()
                 : self::areasWithTracks(),
-            // THE READER'S OWN PLAYLISTS, names only, in the order they arranged them —
-            // whatever "add to playlist" is on screen picks from this one list.
+            // THE PLAYLISTS THIS READER MAY ADD TO, names only — their own in the order they
+            // arranged them, then the ones they collaborate on (Playlist::editableBy) by name,
+            // each carrying its owner's name so "Rock" and somebody else's "Rock" can be told
+            // apart in a select. Whatever "add to playlist" is on screen picks from this one
+            // list (PlaylistOptions).
             //
             // SHARED RATHER THAN A PAGE PROP because one of its two consumers is not on a page:
             // the play queue's "add everything to a playlist" lives in FullLayout, so it can be
@@ -140,19 +143,7 @@ class HandleInertiaRequests extends Middleware
             // `/login` before it migrates).
             'playlists' => fn (): array => $request->user() === null
                 ? []
-                : Playlist::query()
-                    ->where('user_id', $request->user()->id)
-                    // The same two keys the listing sorts by, and it has to be: a select that
-                    // ordered them differently from the page they were arranged on would read
-                    // as a different set of playlists.
-                    ->orderBy('position')
-                    ->orderBy('name')
-                    ->get(['id', 'name'])
-                    ->map(fn (Playlist $playlist): array => [
-                        'id' => $playlist->id,
-                        'name' => $playlist->name,
-                    ])
-                    ->all(),
+                : PlaylistOptions::for($request->user()),
             // WHETHER THIS READER HAS SHARED ANYTHING — one boolean, and the only thing two
             // separate entry points need to know: the dashboard's "your shared content"
             // section and the user menu's link to it are both drawn only when it is true, so

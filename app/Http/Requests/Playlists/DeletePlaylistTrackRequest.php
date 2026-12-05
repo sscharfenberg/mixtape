@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Playlists;
 
-use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistOwnership;
+use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistAccess;
 use App\Models\PlaylistTrack;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -10,11 +10,11 @@ use Illuminate\Foundation\Http\FormRequest;
  * "Take this entry out of this playlist" — the guard on
  * `DELETE /playlists/{playlist}/tracks/{entry}`, pressed straight from a row.
  *
- * TWO QUESTIONS, NOT ONE, which is why this does not simply `use` the ownership trait and
- * stop. The playlist must be the caller's — the trait's question — and the ENTRY must belong
- * to that playlist. Without the second, a caller who owns playlist A could name an entry of
- * somebody else's playlist B in the URL and have it deleted: the ownership check would pass
- * on A while the row that went was B's. Both models are already resolved by the time this
+ * TWO QUESTIONS, NOT ONE, which is why this does not simply `use` the access trait and
+ * stop. The caller must be allowed to edit the playlist — the trait's question — and the ENTRY
+ * must belong to that playlist. Without the second, a caller who may edit playlist A could name
+ * an entry of somebody else's playlist B in the URL and have it deleted: the access check would
+ * pass on A while the row that went was B's. Both models are already resolved by the time this
  * runs, so it costs a comparison rather than a query.
  *
  * THE ENTRY, NOT THE TRACK, is what the URL names, and it has to be. The same track may sit
@@ -24,7 +24,7 @@ use Illuminate\Foundation\Http\FormRequest;
  * row by ({@see ReorderPlaylistTracksRequest} sends the same ids
  * for the same reason).
  *
- * NO CONFIRMATION IN FRONT OF THIS ONE (owner's call), and no `rules()` either — the URL says
+ * NO CONFIRMATION IN FRONT OF THIS ONE, and no `rules()` either — the URL says
  * everything. Removing an entry takes nothing away but a position in a list: the track is
  * untouched, the file is untouched, and putting it back is the "add to playlist" the reader
  * already has. That is a different weight of act from deleting the playlist itself, which
@@ -32,8 +32,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class DeletePlaylistTrackRequest extends FormRequest
 {
-    use AuthorizesPlaylistOwnership {
-        authorize as private ownsThePlaylist;
+    use AuthorizesPlaylistAccess {
+        authorize as private mayEditThePlaylist;
     }
 
     /** Both halves — see the class note on why the second one is not optional. */
@@ -41,7 +41,7 @@ class DeletePlaylistTrackRequest extends FormRequest
     {
         $entry = $this->route('entry');
 
-        return $this->ownsThePlaylist()
+        return $this->mayEditThePlaylist()
             && $entry instanceof PlaylistTrack
             && $entry->playlist_id === $this->editedPlaylist()?->id;
     }

@@ -7,6 +7,7 @@ namespace App\Http\Requests\Shares;
 use App\Enums\CollectionType;
 use App\Enums\ShareSubject;
 use App\Enums\TrackType;
+use App\Models\Playlist;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,8 +24,8 @@ use Illuminate\Validation\Rules\Exists;
  *
  * WHAT MAY BE SHARED IS DECIDED BY THE RULES, NOT BY `authorize()`, and that holds even for a
  * PLAYLIST — the one subject with an owner, where the
- * library belongs to every account alike. Its ownership is a `where` on the `exists` rule
- * rather than a check of its own, because it is the same KIND of question the two type
+ * library belongs to every account alike. Who may share it (its owner and its collaborators)
+ * is a `where` on the `exists` rule rather than a check of its own, because it is the same KIND of question the two type
  * narrowings below already answer: "could the page that sent this have shown it to you?" A
  * stranger's playlist id then fails validation exactly as a made-up one does, which is also
  * the disclosure posture the rest of the feature keeps (DestroyShareRequest's 404) — a
@@ -64,8 +65,8 @@ class StoreShareRequest extends FormRequest
      * Where the id must be found, narrowed to the kind the page that sent it shows.
      *
      * An artist needs no narrowing — `artists` holds nothing else. The other three do: two on
-     * `type`, because those tables are shared with audiobooks, and a PLAYLIST on `user_id`,
-     * because it is the one subject that belongs to somebody. The class note says why that is
+     * `type`, because those tables are shared with audiobooks, and a PLAYLIST on who may edit
+     * it, because it is the one subject that belongs to somebody. The class note says why that is
      * a rule rather than an `authorize()`.
      *
      * NOT called `exists()`: `Illuminate\Http\Request` already has a public method of that
@@ -86,8 +87,10 @@ class StoreShareRequest extends FormRequest
             ShareSubject::Audiobook => $rule->where('type', CollectionType::Audiobook->value),
             ShareSubject::Artist => $rule,
             // `user()` cannot be null here — the route group is behind `auth` — and a guest
-            // never reaches validation at all, so this is the signed-in reader's own id.
-            ShareSubject::Playlist => $rule->where('user_id', $this->user()->id),
+            // never reaches validation at all. A collaborator may share the playlist too
+            // (docs/playlists.md → "Editing together"), so the narrowing is Playlist's own
+            // definition of who may edit it, not `user_id`.
+            ShareSubject::Playlist => $rule->where(fn ($query) => Playlist::constrainToEditor($query, $this->user()->id)),
         };
     }
 }

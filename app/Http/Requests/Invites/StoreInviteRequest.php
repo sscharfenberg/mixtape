@@ -46,7 +46,9 @@ class StoreInviteRequest extends FormRequest
 
         $this->merge([
             'note' => $note,
-            'days' => $this->input('days', Invite::LIFETIME_DAYS),
+            // `??`, not input()'s default: ConvertEmptyStringsToNull has already turned a blank
+            // `days` into a PRESENT null, which a default would hand straight to `required`.
+            'days' => $this->input('days') ?? Invite::LIFETIME_DAYS,
         ]);
     }
 

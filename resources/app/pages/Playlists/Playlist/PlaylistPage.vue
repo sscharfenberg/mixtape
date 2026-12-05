@@ -45,6 +45,7 @@ import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { useToast } from "Composables/useToast";
 import type { ExportPreset } from "Types/exportPresets";
+import type { PlaylistAccess } from "Types/playlists";
 import { formatDateTime, formatDuration } from "Utils/formatting";
 import PlaylistDeleteModal from "./PlaylistDeleteModal.vue";
 import PlaylistExportModal from "./PlaylistExportModal.vue";
@@ -54,7 +55,7 @@ import PlaylistTracks, { type PlaylistTrackRow } from "./PlaylistTracks.vue";
 interface PlaylistDetail {
     id: string;
     name: string;
-    /** The owner's blurb, or null when they left it empty (the server stores "" as null). */
+    /** The blurb, or null when nobody wrote one (the server stores "" as null). */
     description: string | null;
     /** How many entries it holds. 0 is the normal state right after creating one. */
     tracks: number;
@@ -69,6 +70,12 @@ interface PlaylistDetail {
 const props = defineProps<{
     /** The playlist being shown, with the four numbers its hero prints. */
     playlist: PlaylistDetail;
+    /**
+     * Whose it is from where the reader stands — the "owned by you" / "shared by" tile, and
+     * whether "delete" is offered at all (to the owner only; the server refuses anybody else
+     * regardless).
+     */
+    access: PlaylistAccess;
     /** Its entries, in the reader's own order, each already a queue entry. */
     tracks: PlaylistTrackRow[];
     /**
@@ -133,6 +140,11 @@ const playtime = computed<string>(() =>
  */
 const dateOf = (iso: string | null): string => formatDateTime(iso, locale.value) ?? "";
 
+/** The ownership tile's value: "owned by you", or whose it is. */
+const ownership = computed<string>(() =>
+    props.access.owned ? t("playlists.ownership.owned") : t("playlists.ownership.shared", { owner: props.access.owner })
+);
+
 /** Whether the export modal is open. Mounted only while it is, like the dashboard's. */
 const exporting = ref(false);
 
@@ -190,7 +202,7 @@ function sort(): void {
                 <!-- No #title and no #menu: the name heads the page in the <Headline> above,
                      and the two verbs that were behind the menu are visible buttons in #actions
                      now — the same move the four Music heroes made (see the banner). -->
-                <!-- Only when the owner wrote one. Between the title and the facts, because it
+                <!-- Only when somebody wrote one. Between the title and the facts, because it
                      says what the playlist IS and the numbers only describe it. -->
                 <template v-if="playlist.description" #description>{{ playlist.description }}</template>
                 <!-- The same four facts the listing's row carries, so a playlist reads the
@@ -199,6 +211,22 @@ function sort(): void {
                      genuinely be absent — nothing to play, and nothing changed since it was
                      made. -->
                 <template #metadata>
+                    <!-- FIRST, because it changes what every button below means: on somebody
+                         else's playlist "delete" is not offered, and anything changed here
+                         changes it for its owner too. Said on the reader's own as well, so it
+                         is a fact the hero always states rather than an exception. -->
+                    <fact-pair
+                        :label="t('playlists.ownership.label')"
+                        :value="ownership"
+                        :icon="access.owned ? 'account' : 'group'"
+                    />
+                    <!-- Only when somebody besides the owner edits it. -->
+                    <fact-pair
+                        v-if="access.collaborators > 0"
+                        :label="t('playlists.ownership.collaborators')"
+                        :value="t('playlists.ownership.collaboratorsValue', { n: access.collaborators }, access.collaborators)"
+                        icon="group"
+                    />
                     <fact-pair :label="t('playlists.facts.tracks')" :value="String(playlist.tracks)" icon="song" />
                     <fact-pair
                         v-if="playtime"
@@ -236,8 +264,10 @@ function sort(): void {
                     <action-panel>
                         <subject-actions :tracks="tracks" />
                         <!-- THE ONE DESTRUCTIVE VERB, and it sits in the panel rather than on
-                             the row below (owner's call) — which is a deliberate exception to
-                             what ActionPanel's banner says it holds. The lower row is for the
+                             the row below — a deliberate exception to what ActionPanel's
+                             banner says it holds. Offered to the OWNER only: it is the one
+                             thing a collaborator may not do (DeletePlaylistRequest), and a
+                             button that could only answer "no" is worse than none. The lower row is for the
                              actions that take the playlist somewhere ELSE: export it, share
                              it. Deleting does not take it anywhere, it ends it, and grouping
                              that with "share" would put the most consequential button on the
@@ -245,6 +275,7 @@ function sort(): void {
                              `no-halo` like every other button standing on the hero's own
                              surface, per Button.vue. -->
                         <Button
+                            v-if="access.owned"
                             variant="default"
                             no-halo
                             type="button"
@@ -292,9 +323,10 @@ function sort(): void {
                          belongs in this lower row rather than in the panel above for the reason
                          the Music heroes put it there: the panel holds what a reader came to do
                          with the music, and these three take the playlist somewhere else.
-                         Offered unconditionally here because a reader can only ever open their
-                         OWN playlist (ShowPlaylistRequest 404s on anybody else's), which is the
-                         same account the server checks the share against. -->
+                         Offered unconditionally here because a reader can only open a
+                         playlist they may edit (ShowPlaylistRequest 404s on anybody else's),
+                         and every editor may share it — the same question the server asks of
+                         the share. -->
                     <share-button subject="playlist" :subject-id="playlist.id" />
                 </template>
             </hero-section>
@@ -323,7 +355,7 @@ function sort(): void {
          remembered it had been opened before would be a dialog whose button is already
          one press closer than the reader left it. -->
     <playlist-delete-modal
-        v-if="deleting"
+        v-if="deleting && access.owned"
         :id="playlist.id"
         :name="playlist.name"
         @close="deleting = false"

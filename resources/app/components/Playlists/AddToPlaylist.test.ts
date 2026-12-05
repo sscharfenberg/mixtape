@@ -25,8 +25,8 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
 
 /** Two playlists, as the shared prop carries them. */
 const playlists = [
-    { id: "playlist-1", name: "Sunday morning" },
-    { id: "playlist-2", name: "Loud" }
+    { id: "playlist-1", name: "Sunday morning", owner: null },
+    { id: "playlist-2", name: "Loud", owner: null }
 ];
 
 /** Mount the area for a subject, with whatever offer the page would have sent. */

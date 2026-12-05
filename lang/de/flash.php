@@ -65,6 +65,12 @@ return [
         // Frage "welcher?" beantwortet hätte, ist eben verschwunden — und die Liste, weil ein
         // Titel in mehreren stehen kann.
         'track_removed' => '":name" wurde aus ":playlist" entfernt.',
+        // Mitbearbeiten. Benennt Person und Liste, weil beide Meldungen auf der Bearbeiten-Seite
+        // gelesen werden, wo die Liste der Personen sich gerade geändert hat.
+        'collaborator_added' => ':user kann ":playlist" jetzt mitbearbeiten.',
+        'collaborator_removed' => ':user bearbeitet ":playlist" nicht mehr mit.',
+        // Auf der ÜBERSICHT gelesen: die Liste, die man verlassen hat, ist von dort verschwunden.
+        'collaborator_left' => 'Du bearbeitest ":playlist" nicht mehr mit.',
     ],
 
     'preset' => [

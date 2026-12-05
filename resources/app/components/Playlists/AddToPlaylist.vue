@@ -62,7 +62,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const page = usePage();
 
-const { options, selected, saving, canSave, save } = useAddToPlaylist(
+const { choices, selected, saving, canSave, save } = useAddToPlaylist(
     () => ({ subject: props.subject, ids: [props.subjectId] }),
     () => props.addable
 );
@@ -71,15 +71,9 @@ const { options, selected, saving, canSave, save } = useAddToPlaylist(
  * Whether the reader has any playlists at all — the difference between "no room left for this"
  * and "no playlists yet", which are the two ways this area can have nothing to offer and want
  * opposite treatment (see the banner). Read off the unnarrowed shared list, which is exactly
- * what `options` would be with no `addable` filter.
+ * what the offer would be with no `addable` filter.
  */
 const hasPlaylists = computed(() => ((page.props.playlists as PlaylistOption[] | undefined) ?? []).length > 0);
-
-/**
- * The playlists as the Select wants them. `sort` is switched off on the control itself, so this
- * order — the reader's own, as the server sent it — is what shows.
- */
-const choices = computed(() => options.value.map(playlist => ({ value: playlist.id, label: playlist.name })));
 </script>
 
 <template>

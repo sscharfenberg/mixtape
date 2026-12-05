@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -86,10 +87,22 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         $this->notify(new PasswordResetLinkNotification($token));
     }
 
-    /** The user's saved playlists. @return HasMany<Playlist, $this> */
+    /** The user's saved playlists — the ones they OWN. @return HasMany<Playlist, $this> */
     public function playlists(): HasMany
     {
         return $this->hasMany(Playlist::class);
+    }
+
+    /**
+     * Other people's playlists this user may edit (Playlist::collaborators).
+     *
+     * @return BelongsToMany<Playlist, $this>
+     */
+    public function sharedPlaylists(): BelongsToMany
+    {
+        return $this->belongsToMany(Playlist::class, 'playlist_collaborators')
+            ->using(PlaylistCollaborator::class)
+            ->withTimestamps();
     }
 
     /**

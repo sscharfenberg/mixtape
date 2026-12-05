@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Playlists;
 
-use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistOwnership;
+use App\Http\Requests\Playlists\Concerns\AuthorizesPlaylistAccess;
 use App\Http\Requests\Playlists\Concerns\ValidatesExportOptions;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -21,6 +21,6 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class ExportPlaylistRequest extends FormRequest
 {
-    use AuthorizesPlaylistOwnership;
+    use AuthorizesPlaylistAccess;
     use ValidatesExportOptions;
 }

@@ -111,13 +111,14 @@ class SharePageController extends Controller
      *
      * NULL FOR A GUEST, which is the ordinary case and the reason this page exists.
      *
-     * NULL FOR SOMEBODY ELSE'S PLAYLIST, which is the case that makes this a method rather
-     * than one line at the call site. A playlist is the only subject with an owner, and
-     * `playlists.show` answers 404 to everybody else — so redirecting every signed-in reader
-     * would take a link that WORKS, hand it to the friend it was sent to, and turn it into a
-     * "not found" for the one person the sender meant it for. Their account is beside the
-     * point: what the link grants is this playlist, and the guest page is the only page in
-     * the app that will show it to them.
+     * NULL FOR A PLAYLIST THE READER MAY NOT EDIT, which is the case that makes this a method
+     * rather than one line at the call site. A playlist is the only subject with an owner, and
+     * `playlists.show` answers 404 to everybody but its owner and its collaborators
+     * (Playlist::isEditableBy, the same question that page asks) — so redirecting every
+     * signed-in reader would take a link that WORKS, hand it to the friend it was sent to,
+     * and turn it into a "not found" for the one person the sender meant it for. Their
+     * account is beside the point: what the link grants is this playlist, and the guest page
+     * is the only page in the app that will show it to them.
      *
      * EXPIRY IS NOT CONSULTED, deliberately. A dead link still redirects a signed-in reader,
      * because for them it was never the link that granted anything — the library is already
@@ -133,7 +134,7 @@ class SharePageController extends Controller
             return null;
         }
 
-        if ($subject === ShareSubject::Playlist && $share->playlist?->user_id !== $reader->id) {
+        if ($subject === ShareSubject::Playlist && ! $share->playlist?->isEditableBy($reader)) {
             return null;
         }
 

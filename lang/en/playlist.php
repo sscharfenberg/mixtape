@@ -22,6 +22,7 @@ return [
         'name.required' => 'Please give the playlist a name.',
         'name.max' => 'The name may not be longer than :max characters.',
         'name.unique' => 'You already have a playlist with this name.',
+        'name.unique_shared' => ':owner already has a playlist with this name.',
         'description.max' => 'The description may not be longer than :max characters.',
         'ids.incomplete' => 'The order must contain all of your playlists.',
         'ids.too_many_tracks' => 'That selection holds more tracks than can be added at once.',
@@ -33,6 +34,20 @@ return [
         'encoding.in' => 'Unknown file encoding.',
         'prefix.max' => 'The path prefix may not be longer than :max characters.',
         'prefix.not_regex' => 'The path prefix may not contain a line break.',
+    ],
+
+    /*
+    | Editing together — the "add a person" form on the edit page. Inline messages rather
+    | than validation.php for the reason above: `name` there is an account's username, which
+    | is even what this field means — but the failures here are different questions ("is
+    | there such an account?", "are they already on it?").
+    */
+    'collaborators' => [
+        'name.required' => "Please enter the person's username.",
+        'name.max' => 'A username has at most :max characters.',
+        'name.unknown' => 'There is no account with this username.',
+        'name.owner' => 'That account already owns this playlist.',
+        'name.already' => 'That person already edits this playlist.',
     ],
 
     'attributes' => [

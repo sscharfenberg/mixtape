@@ -10,6 +10,7 @@ use App\Services\Music\FannedCovers;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
 use App\Services\Playlists\ExportPresetRows;
+use App\Services\Playlists\PlaylistAccess;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -21,9 +22,9 @@ use Inertia\Response;
  * PlaylistsController, the same pairing the four Music areas use.
  *
  * Single action, so it is invokable. It validates and authorizes nothing itself:
- * ShowPlaylistRequest carries the ownership rule, and answers 404 rather than 403 so that
- * a wrong guess at a UUID cannot confirm the playlist exists on a box that is deliberately
- * reachable from the internet.
+ * ShowPlaylistRequest carries the access rule — its owner or a collaborator — and answers
+ * 404 rather than 403 so that a wrong guess at a UUID cannot confirm the playlist exists on
+ * a box that is deliberately reachable from the internet.
  *
  * THE WHOLE PLAYLIST GOES OVER WITH THE PAGE, which is the one decision here worth
  * defending, because the four Music detail pages do the opposite: they declare their tracks
@@ -58,10 +59,14 @@ class PlaylistController extends Controller
             'playlist' => [
                 'id' => $playlist->id,
                 'name' => $playlist->name,
-                // Null when the owner left it empty (the form stores "" as null), which the
+                // Null when nobody wrote one (the form stores "" as null), which the
                 // hero renders as no paragraph at all rather than an empty one.
                 'description' => $playlist->description,
             ] + $this->facts($playlist, $entries),
+            // Whose it is from where the reader stands — the "owned by you" / "shared by"
+            // badge, and whether "delete" is offered (only to the owner; DeletePlaylistRequest
+            // refuses everybody else regardless). PlaylistAccess holds the shape.
+            'access' => PlaylistAccess::of($playlist, $request->user()),
             'tracks' => $entries->pluck('track')->all(),
             'covers' => $this->fannedCovers($entries),
             // How much of this playlist has been listened to — the reader's own listens and

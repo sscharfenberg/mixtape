@@ -37,6 +37,8 @@ const playlist = (overrides: Partial<PlaylistEntry> = {}): PlaylistEntry => ({
     id: "playlist-1",
     name: "Sunday morning",
     description: "Quiet things.",
+    owner: null,
+    collaborators: 0,
     tracks: 12,
     duration: 4335,
     createdAt: "2024-03-09T18:04:00Z",
@@ -55,12 +57,17 @@ const playlist = (overrides: Partial<PlaylistEntry> = {}): PlaylistEntry => ({
 const page = (
     playlists: PlaylistEntry[] = [playlist()],
     locale: "de" | "en" = "de",
-    exportPaths?: Record<string, { name: string; path: string }[]>
+    exportPaths?: Record<string, { name: string; path: string }[]>,
+    sharedPlaylists: PlaylistEntry[] = []
 ) =>
     mountApp(PlaylistsPage, {
-        props: { playlists, exportPrefix: "/Volumes/media/music", exportPresets: [], exportPaths },
+        props: { ownPlaylists: playlists, sharedPlaylists, exportPrefix: "/Volumes/media/music", exportPresets: [], exportPaths },
         locale
     });
+
+/** A playlist somebody else owns and lets the reader edit. */
+const shared = (overrides: Partial<PlaylistEntry> = {}): PlaylistEntry =>
+    playlist({ id: "shared-1", name: "Roadtrip", owner: "ash", collaborators: 2, ...overrides });
 
 describe("PlaylistsPage", () => {
     beforeEach(() => {
@@ -229,6 +236,53 @@ describe("PlaylistsPage", () => {
 
     it("shows no empty-state copy once a playlist exists", () => {
         expect(page().text()).not.toContain(translate("playlists.empty.headline"));
+    });
+
+    describe("whose a playlist is", () => {
+        it("says so on every entry: owned by the reader, or shared by its owner", () => {
+            const wrapper = page([playlist({ id: "mine" })], "de", undefined, [shared()]);
+            const badges = wrapper.findAll(".playlist__ownership").map(badge => badge.text());
+
+            expect(badges).toStrictEqual(["Gehört dir", "Geteilt von ash"]);
+        });
+
+        it("keeps shared playlists in a section of their own, with no grip to reorder them", () => {
+            const wrapper = page([playlist({ id: "mine" })], "de", undefined, [shared()]);
+            const section = wrapper.find("section.playlists__shared");
+
+            expect(section.find("h3").text()).toContain("Mit dir geteilt");
+            expect(section.findAll("li.playlist")).toHaveLength(1);
+            expect(section.find(".playlist__handle").exists()).toBe(false);
+            expect(section.find("li.playlist").classes()).toContain("playlist--static");
+            // Still a link to its page and still a menu — a collaborator may open and export it.
+            expect(section.find("a.playlist__link").attributes("href")).toBe("/playlists/shared-1");
+            expect(section.find(".playlist__menu button").exists()).toBe(true);
+            // The reader's own keep theirs.
+            expect(wrapper.find("li.playlist .playlist__handle").exists()).toBe(true);
+        });
+
+        it("draws no shared section for a reader with none", () => {
+            expect(page().find("section.playlists__shared").exists()).toBe(false);
+        });
+
+        it("counts the people who edit a playlist with its owner, and says nothing when nobody does", () => {
+            const tile = (entry: PlaylistEntry) =>
+                page([entry])
+                    .findAll(".fact-pair")
+                    .find(pair => pair.text().includes("Bearbeiten mit"));
+
+            expect(tile(playlist())).toBeUndefined();
+            expect(tile(playlist({ collaborators: 2 }))?.text()).toContain("2 Personen");
+        });
+
+        it("exports all of the reader's OWN playlists, not the shared ones", async () => {
+            const wrapper = page([playlist({ id: "a" }), playlist({ id: "b" })], "de", undefined, [shared()]);
+
+            await wrapper.find(".playlists__actions button").trigger("click");
+
+            expect(routerCalls).toContainEqual(expect.objectContaining({ method: "reload" }));
+            expect(wrapper.findComponent({ name: "PlaylistExportModal" }).props("count")).toBe(2);
+        });
     });
 
     describe("reordering", () => {

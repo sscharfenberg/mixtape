@@ -147,6 +147,10 @@ class InvitesTest extends TestCase
 
         $this->assertNull($invite->note);
         $this->assertTrue($invite->valid_until->between(now()->addDays(Invite::LIFETIME_DAYS)->subMinute(), now()->addDays(Invite::LIFETIME_DAYS)->addMinute()));
+
+        // A BLANK lifetime is the default too — it reaches the request as a present null
+        // (ConvertEmptyStringsToNull), not as a missing key.
+        $this->actingAs($admin)->postJson('/invites', ['note' => 'Oma', 'days' => ''])->assertCreated();
     }
 
     public function test_the_lifetime_must_be_a_whole_number_of_days_within_the_ceiling(): void

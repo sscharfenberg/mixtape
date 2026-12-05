@@ -29,13 +29,21 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useToast } from "Composables/useToast";
 
-/** One entry of the shared `playlists` prop — the reader's own, in the order they arranged. */
+/**
+ * One entry of the shared `playlists` prop — the reader's own in the order they arranged, then
+ * the ones they edit with somebody else (App\Services\Playlists\PlaylistOptions).
+ */
 export type PlaylistOption = {
     /** UUID, and the value the select emits. */
     id: string;
-    /** The playlist's name, unique per owner. */
+    /** The playlist's name, unique per owner — so only the owner below tells two apart. */
     name: string;
+    /** Null for the reader's own; the owner's username for one they edit with them. */
+    owner: string | null;
 };
+
+/** One choice in a playlist select, as the Select component takes it. */
+export type PlaylistChoice = { value: string; label: string };
 
 /** The four things a detail page can be about — mirrors App\Enums\PlaylistSubject. */
 export type AddablePlaylistSubject = "song" | "album" | "artist" | "genre";
@@ -61,6 +69,8 @@ export type AddToPlaylistBody = { subject: AddablePlaylistSubject; ids: string[]
 export type UseAddToPlaylistReturn = {
     /** The playlists this caller may offer, in the reader's own order. */
     options: ComputedRef<PlaylistOption[]>;
+    /** The same playlists as the select's choices, a shared one labelled with its owner. */
+    choices: ComputedRef<PlaylistChoice[]>;
     /** The chosen playlist's id, or "" for none — the Select owns the value, this holds it. */
     selected: Ref<string>;
     /** True while the POST is in flight, so save cannot be pressed twice. */
@@ -118,6 +128,21 @@ export function useAddToPlaylist(
         }
     });
 
+    /**
+     * The offer as the Select wants it. A playlist the reader edits with somebody else carries
+     * its owner in the label — names are unique per owner only, so the reader's own "Rock" and
+     * a friend's "Rock" would otherwise be two identical lines. One mapping for both callers,
+     * so the hero's select and the queue's dialog cannot word it differently.
+     */
+    const choices = computed<PlaylistChoice[]>(() =>
+        options.value.map(playlist => ({
+            value: playlist.id,
+            label: !playlist.owner
+                    ? playlist.name
+                    : t("playlists.add.sharedOption", { name: playlist.name, owner: playlist.owner })
+        }))
+    );
+
     const canSave = computed(() => selected.value !== "" && !saving.value);
 
     /**
@@ -162,5 +187,5 @@ export function useAddToPlaylist(
         });
     }
 
-    return { options, selected, saving, canSave, save };
+    return { options, choices, selected, saving, canSave, save };
 }

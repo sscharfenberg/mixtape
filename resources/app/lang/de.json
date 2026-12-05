@@ -657,6 +657,13 @@
             "duration": "Dauer",
             "updatedAt": "Geändert"
         },
+        "ownership": {
+            "label": "Besitz",
+            "owned": "Gehört dir",
+            "shared": "Geteilt von {owner}",
+            "collaborators": "Bearbeiten mit",
+            "collaboratorsValue": "{n} Person | {n} Personen"
+        },
         "menu": {
             "actions": "Aktionen für {name}",
             "editMetadata": "Metadaten bearbeiten",
@@ -718,9 +725,13 @@
             "headline": "Noch keine Wiedergabeliste",
             "text": "Eine Wiedergabeliste ist deine eigene Reihenfolge quer durch die Sammlung — Musik und Hörbuch-Kapitel gemischt, so wie du willst. Leg deine erste an, danach kannst du von jeder Song- oder Album-Seite aus Titel hinzufügen."
         },
+        "sharedList": {
+            "headline": "Mit dir geteilt",
+            "text": "Diese Wiedergabelisten gehören anderen, du darfst sie aber mitbearbeiten: umbenennen, Titel hinzufügen und entfernen, umsortieren, exportieren und teilen. Löschen kann sie nur, wem sie gehört."
+        },
         "form": {
             "nameLabel": "Name",
-            "nameHint": "Nur für dich sichtbar — zwei deiner Wiedergabelisten dürfen aber nicht gleich heißen.",
+            "nameHint": "Sichtbar für dich und alle, die sie mitbearbeiten — zwei Wiedergabelisten derselben Person dürfen nicht gleich heißen.",
             "descriptionLabel": "Beschreibung",
             "descriptionHint": "Optional. Wofür ist diese Wiedergabeliste gedacht?",
             "cancel": "Abbrechen",
@@ -733,6 +744,24 @@
             "editSubmit": "Änderungen speichern",
             "editSubmitting": "Wird gespeichert …"
         },
+        "collaborators": {
+            "headline": "Gemeinsam bearbeiten",
+            "intro": "Wer hier steht, darf diese Wiedergabeliste umbenennen, Titel hinzufügen, umsortieren und entfernen, sie exportieren und teilen und weitere Personen dazuholen. Löschen kann sie nur, wem sie gehört.",
+            "peopleLabel": "Personen",
+            "listLabel": "Personen, die diese Wiedergabeliste bearbeiten",
+            "ownerTag": "gehört die Liste",
+            "you": "{name} (du)",
+            "none": "Bisher bearbeitet niemand mit.",
+            "nameLabel": "Benutzername",
+            "nameHint": "Der Name, mit dem sich die Person anmeldet.",
+            "submit": "Hinzufügen",
+            "submitting": "Wird hinzugefügt …",
+            "remove": "Entfernen",
+            "removeLabel": "{name} entfernen",
+            "removeTooltip": "{name} verliert den Zugriff. Links, die {name} aus dieser Wiedergabeliste geteilt hat, hören sofort auf zu funktionieren.",
+            "leave": "Verlassen",
+            "leaveTooltip": "Du verlierst den Zugriff auf diese Wiedergabeliste. Links, die du daraus geteilt hast, hören sofort auf zu funktionieren."
+        },
         "add": {
             "song": "Diesen Song zu einer Wiedergabeliste hinzufügen",
             "album": "Dieses Album zu einer Wiedergabeliste hinzufügen",
@@ -740,9 +769,10 @@
             "genre": "Dieses Genre zu einer Wiedergabeliste hinzufügen",
             "label": "Wiedergabeliste",
             "placeholder": "Wiedergabeliste wählen",
+            "sharedOption": "{name} (von {owner})",
             "submit": "Hinzufügen",
             "saving": "Wird hinzugefügt …",
-            "exhausted": "Schon in allen deinen Wiedergabelisten enthalten.",
+            "exhausted": "Schon in allen Wiedergabelisten enthalten, die du bearbeiten darfst.",
             "duplicatesHint": "Titel, die schon drin sind, werden übersprungen.",
             "failed": "Das Hinzufügen hat nicht geklappt.",
             "tooMany": "Diese Auswahl ist zu groß — bitte weniger auswählen."

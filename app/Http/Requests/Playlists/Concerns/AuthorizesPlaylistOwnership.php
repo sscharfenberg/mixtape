@@ -6,22 +6,19 @@ use App\Models\Playlist;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * "This playlist is the reader's own", for every request that takes one from the URL.
+ * "This playlist is the reader's own" — the guard on the one act a collaborator may not perform:
+ * deleting it. Everything else asks {@see AuthorizesPlaylistAccess}.
  *
  * The model arrives already resolved: route-model binding is substituted in middleware,
  * before the controller — and therefore before this request — is constructed, so
  * `$this->route('playlist')` is the Playlist itself rather than an id.
  *
- * A trait, not a parent class, for the reason {@see ValidatesPlaylistMetadata} records:
- * the edit form needs this and no fields, the save needs this AND the fields, and one
- * chain cannot serve both.
+ * A trait beside its sibling rather than a branch inside it, so a request says by what it
+ * `use`s which of the two questions it asks.
  */
 trait AuthorizesPlaylistOwnership
 {
-    /**
-     * The routed playlist must belong to the caller. A playlist is the one subject in this app with
-     * an owner, so this is the only place ownership is a question at all.
-     */
+    /** The routed playlist must belong to the caller — owning it, not merely editing it. */
     public function authorize(): bool
     {
         $playlist = $this->route('playlist');
@@ -30,16 +27,21 @@ trait AuthorizesPlaylistOwnership
     }
 
     /**
-     * 404, not the FormRequest default of 403.
+     * 404 for a stranger, 403 for a collaborator.
      *
      * This box is deliberately reachable from the internet and shared with family and
-     * friends, and "you may not edit that" confirms the playlist EXISTS — enough to walk
-     * the id space and learn what other people keep. A 404 answers the same way whether
-     * the playlist never existed or simply isn't theirs.
+     * friends, and "you may not delete that" confirms the playlist EXISTS to someone who
+     * could not otherwise know — so a stranger gets the same 404 as for an id that names
+     * nothing. A collaborator already has the playlist open; for them the existence is no
+     * secret, and the honest answer is that deleting it is its owner's to do.
      */
     protected function failedAuthorization(): never
     {
-        abort(Response::HTTP_NOT_FOUND);
+        $playlist = $this->route('playlist');
+
+        abort($playlist instanceof Playlist && $playlist->isEditableBy($this->user())
+            ? Response::HTTP_FORBIDDEN
+            : Response::HTTP_NOT_FOUND);
     }
 
     /** The playlist this request is about, for the rules and the controller. */
