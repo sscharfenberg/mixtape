@@ -166,7 +166,8 @@ without them, and records the new mtime, so the fast path skips that file from t
 6. **Scan, once the run has finished** — and only then. `systemctl is-active mixtape-replaygain-first`
    no longer says `active`, and the journal's last line reads `ReplayGain written.` (a failed run ends
    on rsgain's error instead, and its unit stays listed as `failed`). Then read the tags in and start
-   the timers again; the backup's catch-up runs at once and takes the rewritten files:
+   the timers again. The backup takes the rewritten files at its next run — at once if its slot came
+   round while the timer was stopped, because the timer is `Persistent`, otherwise at its usual hour:
 
    ```bash
    sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:update
