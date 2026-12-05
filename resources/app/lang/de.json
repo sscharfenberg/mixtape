@@ -752,7 +752,6 @@
             "listLabel": "Personen, die diese Wiedergabeliste bearbeiten",
             "ownerTag": "gehört die Liste",
             "you": "{name} (du)",
-            "none": "Bisher bearbeitet niemand mit.",
             "nameLabel": "Benutzername",
             "nameHint": "Der Name, mit dem sich die Person anmeldet.",
             "submit": "Hinzufügen",

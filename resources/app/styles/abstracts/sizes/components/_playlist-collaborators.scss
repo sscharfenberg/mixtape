@@ -1,9 +1,10 @@
 /******************************************************************************
  * contextual size tokens — component:PlaylistCollaborators
  * @type {Sass}
- * The edit page's "editing together" section: the list of people who edit a playlist, each a
- * line of name, tag or button. Rungs off the shared padding scale, so the list breathes like
- * the form rows under it.
+ * The edit page's "editing together" section: the panel that lists the people who edit a
+ * playlist, each a line of name, tag or button. Rungs off the shared padding scale, so the
+ * list breathes like the form rows under it; the panel's edge and corner are a share row's,
+ * the object it is drawn to look like.
  *
  * Consumed as s.$c-playlist-collaborators via `@use "Abstracts/sizes" as s;`.
  *****************************************************************************/
@@ -11,8 +12,16 @@
 @use "../global-size-tokens" as s;
 
 $playlist-collaborators: (
-    // between two people in the list
+    // the panel round the list
+    "border": map.get(s.$border, "base"),
+    "radius": map.get(s.$radius, "featured"),
+    "padding": map.get(s.$padding, "base") map.get(s.$padding, "portrait"),
+    // between two people in the list, either side of the hairline that divides them
     "row-gap": map.get(s.$padding, "base"),
     // between a person's icon, name and the row's button
     "column-gap": map.get(s.$padding, "base"),
+    // the owner's pip — a share row's pip, for the same kind of label
+    "chip-padding": 0.25ex 1ch,
+    "chip-radius": map.get(s.$radius, "base"),
+    "chip-font-size": 0.9rem
 ) !default;

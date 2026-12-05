@@ -752,7 +752,6 @@
             "listLabel": "People who edit this playlist",
             "ownerTag": "owns it",
             "you": "{name} (you)",
-            "none": "Nobody edits it with you yet.",
             "nameLabel": "Username",
             "nameHint": "The name the person signs in with.",
             "submit": "Add",

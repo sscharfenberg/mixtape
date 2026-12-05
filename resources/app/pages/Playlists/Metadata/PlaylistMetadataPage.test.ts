@@ -213,10 +213,11 @@ describe("PlaylistMetadataPage", () => {
             });
         });
 
-        it("says when nobody edits it yet", () => {
+        it("lists the owner alone when nobody edits it with them", () => {
             const wrapper = page(playlist(), access({ collaborators: 0, people: [] }));
 
-            expect(wrapper.find(".playlist-collaborators__none").text()).toBe("Bisher bearbeitet niemand mit.");
+            // The owner's row is the whole answer, which is why no "nobody yet" line follows it.
+            expect(people(wrapper)).toStrictEqual(["me (du) gehört die Liste"]);
         });
 
         it("adds a person through a form of its own, never the metadata save", async () => {

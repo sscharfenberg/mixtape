@@ -1,0 +1,32 @@
+/******************************************************************************
+ * contextual color tokens — component:PlaylistCollaborators
+ * @type {Sass}
+ * The edit page's list of people who edit a playlist: one panel, a line per person.
+ *
+ * A PANEL, so the list reads as one thing — the playlist's people — beside the form rows
+ * around it, which are fields. Picked from the same globals as a share row: both are a short
+ * list of names with a quiet control on them, and the two should look like one kind of object.
+ *
+ * Consumed as c.$c-playlist-collaborators via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "sass:color"; // https://sass-lang.com/documentation/modules/color
+@use "../global-color-tokens" as c;
+
+$playlist-collaborators: (
+    // the panel's fill
+    "background": light-dark(
+            color.adjust(map.get(c.$grey, "astral"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "ebony"), $alpha: -0.25)
+        ),
+    // the panel's edge, and the hairline between two people
+    "border": light-dark(
+            color.adjust(map.get(c.$grey, "slate"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "charcoal"), $alpha: -0.25)
+        ),
+    // the owner's pip: one step off the panel and no more, so it reads as a label on the row
+    // rather than as a third layer
+    "chip": light-dark(map.get(c.$grey, "mystic"), map.get(c.$grey, "ebony")),
+    // the pip's ink, one step down from the names so they read first
+    "surface-muted": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron"))
+) !default;

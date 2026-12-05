@@ -17,7 +17,8 @@
  * (PlaylistCollaboratorController::destroy).
  *
  * The OWNER heads the list as a row of its own, not a collaborator: they cannot be removed,
- * and a list that left them out would read as though the playlist belonged to nobody.
+ * and a list that left them out would read as though the playlist belonged to nobody. That row
+ * is also why there is no "nobody yet" sentence: a list holding the owner alone already says it.
  *
  * Both writes are ordinary Inertia visits: the server redirects back, flashes the outcome for
  * the toast bridge, and re-sends `access` — so the list redraws itself from the answer rather
@@ -149,9 +150,6 @@ function remove(person: PlaylistPerson): void {
                         </Button>
                     </li>
                 </ul>
-                <p v-if="!(access.people ?? []).length" class="playlist-collaborators__none">
-                    {{ t("playlists.collaborators.none") }}
-                </p>
             </form-row>
 
             <form-row
@@ -190,6 +188,7 @@ function remove(person: PlaylistPerson): void {
 
 <style scoped lang="scss">
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "Abstracts/colors" as c;
 @use "Abstracts/sizes" as s;
 
 /* One block below the metadata form — the gap two cards keep, read rather than minted. */
@@ -197,17 +196,27 @@ function remove(person: PlaylistPerson): void {
     margin-block-start: map.get(s.$c-card, "gap");
 }
 
-/* A plain list of people: name, the owner's tag or the row's one button, on one line that
-   wraps on a phone rather than squeezing the button. */
+/* The people as ONE PANEL, so the list reads as a thing the playlist has rather than one more
+   field among the form rows around it: name, the owner's tag or the row's one button, on one
+   line that wraps on a phone rather than squeezing the button. `flex-grow`, because FormRow's
+   field cell is a flex row: grown like the input under it, the panel spans the same column and
+   each row's button reaches the trailing edge, where it would otherwise hug the longest name. */
 .playlist-collaborators__list {
     display: flex;
+    flex-grow: 1;
     flex-direction: column;
 
-    padding: 0;
+    box-sizing: border-box;
+
+    padding: map.get(s.$c-playlist-collaborators, "padding");
+    border: map.get(s.$c-playlist-collaborators, "border") solid map.get(c.$c-playlist-collaborators, "border");
     margin: 0;
     gap: map.get(s.$c-playlist-collaborators, "row-gap");
 
+    background-color: map.get(c.$c-playlist-collaborators, "background");
+
     list-style: none;
+    border-radius: map.get(s.$c-playlist-collaborators, "radius");
 }
 
 .playlist-collaborators__person {
@@ -216,6 +225,14 @@ function remove(person: PlaylistPerson): void {
     flex-wrap: wrap;
 
     gap: map.get(s.$c-playlist-collaborators, "column-gap");
+
+    /* A hairline between two people, sitting in the middle of the row gap, so a name and the
+       button at the far end of its line are read as one row. */
+    & + & {
+        padding-block-start: map.get(s.$c-playlist-collaborators, "row-gap");
+        border-block-start: map.get(s.$c-playlist-collaborators, "border") solid
+            map.get(c.$c-playlist-collaborators, "border");
+    }
 }
 
 /* The name takes the room; the button keeps to the trailing edge. `min-width: min-content`
@@ -225,8 +242,16 @@ function remove(person: PlaylistPerson): void {
     flex: 1 1 auto;
 }
 
-.playlist-collaborators__tag,
-.playlist-collaborators__none {
-    font-style: italic;
+/* The owner's tag as a pip, like the kind and validity on a share row: a label on the row, quieter
+   than the name beside it. */
+.playlist-collaborators__tag {
+    padding: map.get(s.$c-playlist-collaborators, "chip-padding");
+
+    background-color: map.get(c.$c-playlist-collaborators, "chip");
+    color: map.get(c.$c-playlist-collaborators, "surface-muted");
+    border-radius: map.get(s.$c-playlist-collaborators, "chip-radius");
+
+    font-size: map.get(s.$c-playlist-collaborators, "chip-font-size");
+    white-space: nowrap;
 }
 </style>

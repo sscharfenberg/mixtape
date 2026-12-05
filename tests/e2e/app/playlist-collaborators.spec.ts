@@ -86,5 +86,4 @@ test("an owner lets another account edit a playlist, which that account sees as 
     // And the owner's list of people is back to the owner alone.
     await page.reload();
     await expect(people).toHaveCount(1);
-    await expect(page.locator(".playlist-collaborators__none")).toBeVisible();
 });
