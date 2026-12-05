@@ -33,6 +33,11 @@
  * surfaces on screen, where Escape and light-dismiss then argue about which one they
  * close. Choosing a duration IS the confirmation.
  *
+ * AND WHETHER TRACKS ARE LEVELLED — ReplayGain's switch, between the speed and the sleep
+ * timer because, like the speed, it is about how the track playing sounds. Two named modes
+ * rather than an on/off, for the reason the first two rows are: "as mastered" is a way of
+ * listening with its own name, not the absence of a feature.
+ *
  * The trigger wears a MARK while a timer runs, which is the only ambient sign the app
  * gives one. Deliberately not a countdown: this is a bedtime feature, and a clock
  * ticking in the corner of the screen is a thing a listener lies there and watches. The
@@ -46,6 +51,7 @@ import OptionBubbles from "Components/UI/OptionBubbles.vue";
 import type { BubbleOption } from "Components/UI/OptionBubbles.vue";
 import PopOver from "Components/UI/PopOver.vue";
 import { usePlayerQueue } from "Composables/usePlayerQueue";
+import { usePlayerReplayGain } from "Composables/usePlayerReplayGain";
 import { PLAYER_SPEEDS, usePlayerSpeed } from "Composables/usePlayerSpeed";
 import { SLEEP_CHAPTER, SLEEP_FADE_MINUTES, SLEEP_MINUTES, SLEEP_OFF, useSleepTimer } from "Composables/useSleepTimer";
 import { formatClock } from "Utils/formatting";
@@ -54,6 +60,7 @@ const { t } = useI18n();
 const { current, repeat, shuffle, toggleRepeat, toggleShuffle } = usePlayerQueue();
 const { speed, setSpeed, isSkimming, effectiveRate } = usePlayerSpeed();
 const { arm, isArmed, remaining, selection } = useSleepTimer();
+const { enabled: levelled, setEnabled: setLevelled } = usePlayerReplayGain();
 
 /**
  * The widest clock the countdown can show, used as the hidden row's placeholder.
@@ -139,6 +146,38 @@ const repeatValue = computed<string>({
 const speedValue = computed<string>({
     get: () => String(speed.value),
     set: value => setSpeed(Number(value))
+});
+
+/**
+ * The loudness options: as mastered, or levelled by ReplayGain.
+ *
+ * GLYPHS — uneven bars and even ones — because the words are too long for a bubble (every option
+ * is one nth of the row, so the longest sets them all) and the tooltip is where the sentence
+ * belongs anyway. Each says something different once chosen (`selectedHint`): offering "bring
+ * tracks to one loudness" on the mode already doing it reads as a click that did not register,
+ * and the chosen mode is where a reader learns what it does to an album and an unmeasured file.
+ */
+const loudnessOptions = computed<BubbleOption[]>(() => [
+    {
+        value: "original",
+        icon: "loudness_original",
+        label: t("player.settings.loudnessOriginal"),
+        hint: t("player.settings.loudnessOriginalHint"),
+        selectedHint: t("player.settings.loudnessOriginalSelected")
+    },
+    {
+        value: "levelled",
+        icon: "loudness_levelled",
+        label: t("player.settings.loudnessLevelled"),
+        hint: t("player.settings.loudnessLevelledHint"),
+        selectedHint: t("player.settings.loudnessLevelledSelected")
+    }
+]);
+
+/** The ReplayGain switch as the bubbles' value. A setter, so re-choosing a mode is a no-op. */
+const loudnessValue = computed<string>({
+    get: () => (levelled.value ? "levelled" : "original"),
+    set: value => setLevelled(value === "levelled")
 });
 
 /**
@@ -284,6 +323,18 @@ const sleepReadout = computed<string>(() => {
                         :options="speedOptions"
                         name="playerSpeed"
                         :label="t('player.settings.speed')"
+                        :size="1"
+                    />
+                </li>
+                <!-- Loudness, beside the speed: both are about how the track playing sounds,
+                     and both are heard the moment they change. -->
+                <li class="player-settings__row">
+                    <span class="player-settings__label">{{ t("player.settings.loudness") }}</span>
+                    <option-bubbles
+                        v-model="loudnessValue"
+                        :options="loudnessOptions"
+                        name="playerLoudness"
+                        :label="t('player.settings.loudness')"
                         :size="1"
                     />
                 </li>

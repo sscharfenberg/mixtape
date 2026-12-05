@@ -192,7 +192,8 @@ mount**, for two separate reasons:
   That cost was measurable as a flakier spec.
 
 Following playback also restores the safety claim in full: **open this page and never press play, and your
-audio is never routed.**
+audio is never routed** — by this page. A ReplayGain boost is the one other thing that routes the element,
+under a rule of its own ([`player.md` → *ReplayGain*](player.md#replaygain--levelling-loudness-between-tracks)).
 
 **There is no glow.** There was one, drawn the right way — a single `drop-shadow` over the finished row
 rather than 48 box-shadows, which overlap into a hard band where bars are close — and it still read as a

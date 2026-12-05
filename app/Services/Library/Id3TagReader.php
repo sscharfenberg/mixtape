@@ -59,6 +59,7 @@ final class Id3TagReader implements TagReader
         // id3v2 with id3v1 as the fallback, so re-tagged v2 frames always win.
         $tags = array_merge($info['tags']['id3v1'] ?? [], $info['tags']['id3v2'] ?? []);
         $audio = $info['audio'] ?? [];
+        $userText = $this->userText($tags);
 
         return new TrackMetadata(
             contentHash: $this->hashAudio($absolutePath, (int) $info['avdataoffset'], (int) $info['avdataend']),
@@ -79,7 +80,70 @@ final class Id3TagReader implements TagReader
             bitRate: isset($audio['bitrate']) ? (int) round((float) $audio['bitrate']) : null,
             vbr: ($audio['bitrate_mode'] ?? null) === 'vbr',
             hasCover: ! empty($comments['picture']) || ! empty($info['id3v2']['APIC']) || ! empty($info['id3v2']['PIC']),
+            trackGain: $this->gain($userText['replaygain_track_gain'] ?? null),
+            trackPeak: $this->peak($userText['replaygain_track_peak'] ?? null),
+            albumGain: $this->gain($userText['replaygain_album_gain'] ?? null),
+            albumPeak: $this->peak($userText['replaygain_album_peak'] ?? null),
         );
+    }
+
+    /**
+     * The file's user-defined text frames (ID3v2 `TXXX`), keyed by their description in lower case.
+     *
+     * CASE-INSENSITIVE ON PURPOSE, and getID3 is not: it recognises `replaygain_track_gain` only in
+     * lower case, while `rsgain` — the tool this app's library is measured with — writes
+     * `REPLAYGAIN_TRACK_GAIN` by default, which getID3 then reports nowhere but here. Both spellings
+     * are in the wild, so neither may be the one that silently reads as "not measured".
+     *
+     * ONLY THESE FRAMES, never getID3's own `replay_gain` summary: that also picks up the gain a LAME
+     * encoder stamped into the file's header at encode time, measured with an older algorithm against
+     * a different reference, and it would pass for a measurement of this library.
+     *
+     * @return array<string, string>
+     */
+    private function userText(array $tags): array
+    {
+        $frames = [];
+        foreach ((array) ($tags['text'] ?? []) as $description => $value) {
+            $value = is_array($value) ? reset($value) : $value;
+            if (is_scalar($value)) {
+                $frames[strtolower((string) $description)] = trim((string) $value);
+            }
+        }
+
+        return $frames;
+    }
+
+    /**
+     * A ReplayGain gain tag ("-7.52 dB") as a number of decibels, or null when it is missing or
+     * nonsense. Bounded at ±60 dB, past which no measurement of music lands: a value out there is a
+     * broken tag, and turning a track up by it would be the loudest bug this player could have.
+     */
+    private function gain(?string $value): ?float
+    {
+        if ($value === null || ! preg_match('/^([+-]?\d+(?:\.\d+)?)\s*(?:dB)?$/i', $value, $match)) {
+            return null;
+        }
+
+        $gain = (float) $match[1];
+
+        return abs($gain) <= 60 ? $gain : null;
+    }
+
+    /**
+     * A ReplayGain peak tag ("0.988525") as linear amplitude, or null when it is missing or
+     * nonsense. Must be above zero (the player divides by it to cap a boost) and is bounded at 10,
+     * twenty decibels over full scale, which no decoded file reaches.
+     */
+    private function peak(?string $value): ?float
+    {
+        if ($value === null || ! is_numeric($value)) {
+            return null;
+        }
+
+        $peak = (float) $value;
+
+        return $peak > 0 && $peak <= 10 ? $peak : null;
     }
 
     /**

@@ -37,5 +37,10 @@ final class TrackMetadata
         public readonly ?int $bitRate,
         public readonly bool $vbr,
         public readonly bool $hasCover,
+        // ReplayGain, from the REPLAYGAIN_* tags: dB to the −18 LUFS reference, and linear peaks.
+        public readonly ?float $trackGain = null,
+        public readonly ?float $trackPeak = null,
+        public readonly ?float $albumGain = null,
+        public readonly ?float $albumPeak = null,
     ) {}
 }

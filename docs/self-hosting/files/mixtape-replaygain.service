@@ -1,0 +1,54 @@
+# /etc/systemd/system/mixtape-replaygain.service
+#
+# Weekly ReplayGain measurement (php artisan app:replaygain). Paired with
+# mixtape-replaygain.timer.
+#
+# WHAT IT DOES: runs rsgain's easy mode over each library area, which writes
+# REPLAYGAIN_* tags INTO the files of every folder not yet measured (album gain
+# per folder). The player levels each track by them once the next library scan
+# has read them in — the scan's fast path sees the changed mtime, so nothing more
+# is needed than the 05:30 timer that already runs.
+#
+# THE FIRST RUN IS NOT THIS UNIT'S. Over an unmeasured collection rsgain decodes
+# every file and rewrites all of them, for hours; that run is made by hand, after
+# a verified restore and a trial on a scratch copy (commands.md → "Measuring
+# ReplayGain"). Enable this timer only after it, so the weekly run only ever
+# meets the week's new folders.
+#
+# Runs as www-data, which owns the media and is the user the scan already writes
+# it as — rsgain rewrites tags in place, so ownership and modes are kept.
+#
+# IT HAS AN OnFailure= REPORTER, unlike the library scan. A failed scan is fixed
+# by the next night's; a failed run here is a job that writes into the one thing
+# whose loss is permanent, and it is worth knowing about the day it happens.
+
+[Unit]
+Description=MixTape ReplayGain (app:replaygain — rsgain tags newly added folders)
+RequiresMountsFor=/var/media
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/mixtape.prod
+ExecStart=/usr/bin/php /var/www/mixtape.prod/artisan app:replaygain
+# Sandboxing. These four are the ones that cost nothing here: this job reads and
+# writes only the paths named above and touches nothing in /home or /usr. Left at
+# `full` rather than `strict` deliberately — `strict` makes the whole filesystem
+# read-only and would need every writable path enumerated in ReadWritePaths=.
+# Check the result with `systemd-analyze security <unit>`.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+
+# Decoding audio is CPU work; yield to anyone still listening on a Saturday night.
+Nice=10
+IOSchedulingClass=idle
+
+# NO TimeoutStartSec, DELIBERATELY. `Type=oneshot` has none by default, and adding
+# one would be the only way this job could damage a file: a tag that outgrows the
+# file's padding is written by rewriting the file, and killing rsgain part-way
+# through that leaves a truncated mp3. A week's new folders take minutes; a run
+# that is still going is measuring a large import, not stuck.

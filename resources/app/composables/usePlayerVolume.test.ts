@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { bindVolumeElement, resetPlayerVolumeForTests, usePlayerVolume } from "Composables/usePlayerVolume";
+import {
+    bindVolumeElement,
+    resetPlayerVolumeForTests,
+    setOutputAttenuation,
+    setOutputLevelling,
+    usePlayerVolume
+} from "Composables/usePlayerVolume";
 
 /*
  * The LEVEL, on its own — split out of usePlayerAudio's spec along with the module itself.
@@ -134,6 +140,58 @@ describe("usePlayerVolume", () => {
             expect(element.volume).toBe(0);
             // A non-boolean `muted` is not adopted either.
             expect(usePlayerVolume().isMuted.value).toBe(false);
+        });
+    });
+
+    describe("ReplayGain's turn-down", () => {
+        /*
+         * A per-track correction multiplied onto the element and never written to the level: a
+         * levelling that moved the slider would persist one song's loudness as the listener's
+         * choice. Apart from the sleep timer's fade, because the two have different owners and
+         * lifetimes and one factor shared between them would let either overwrite the other.
+         */
+        it("turns the element down without moving or persisting the level", () => {
+            const element = bindElement();
+            const player = usePlayerVolume();
+            player.setVolume(0.8);
+
+            setOutputLevelling(0.5);
+
+            expect(element.volume).toBeCloseTo(0.4);
+            expect(player.volume.value).toBeCloseTo(0.8);
+            expect(JSON.parse(window.localStorage.getItem("mixtape.volume.v1") ?? "{}").volume).toBeCloseTo(0.8);
+        });
+
+        it("multiplies with the sleep timer's fade rather than replacing it", () => {
+            const element = bindElement();
+            usePlayerVolume().setVolume(1);
+
+            setOutputAttenuation(0.5);
+            setOutputLevelling(0.5);
+            expect(element.volume).toBeCloseTo(0.25);
+
+            // A new track's levelling leaves the fade where it was.
+            setOutputLevelling(1);
+            expect(element.volume).toBeCloseTo(0.5);
+        });
+
+        it("clamps to 0–1 and reads not-a-number as no levelling, either of which would throw", () => {
+            const element = bindElement();
+            usePlayerVolume().setVolume(1);
+
+            setOutputLevelling(2);
+            expect(element.volume).toBe(1);
+            setOutputLevelling(-1);
+            expect(element.volume).toBe(0);
+            setOutputLevelling(Number.NaN);
+            expect(element.volume).toBe(1);
+        });
+
+        it("carries onto a fresh element, as the level does", () => {
+            usePlayerVolume().setVolume(1);
+            setOutputLevelling(0.5);
+
+            expect(bindElement().volume).toBeCloseTo(0.5);
         });
     });
 });

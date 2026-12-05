@@ -298,6 +298,37 @@ class LibraryScanServiceTest extends TestCase
         $this->assertNull(Genre::where('name', 'Rock')->first());
     }
 
+    public function test_measuring_a_file_in_place_keeps_its_id_and_stores_its_replaygain(): void
+    {
+        /*
+         * What the Saturday rsgain run does to every file: the same audio, four new tags, a new
+         * mtime. The track must keep its row (and with it every playlist, play and rating that
+         * points at it) and come out carrying the four values.
+         */
+        $tags = ['hash' => 'h1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb'];
+        $this->media('a/01.mp3', $tags);
+        $this->scan();
+        $id = Track::first()->id;
+        $this->assertNull(Track::first()->replaygain_track_gain);
+
+        $this->media('a/01.mp3', [...$tags, 'trackGain' => -7.52, 'trackPeak' => 0.988525, 'albumGain' => -6.8, 'albumPeak' => 1.023438], time() + 5);
+        $this->scanner->scan([TrackType::Music]);
+
+        $track = Track::first();
+        $this->assertSame($id, $track->id);
+        $this->assertSame(-7.52, $track->replaygain_track_gain);
+        $this->assertSame(0.988525, $track->replaygain_track_peak);
+        $this->assertSame(-6.8, $track->replaygain_album_gain);
+        $this->assertSame(1.023438, $track->replaygain_album_peak);
+
+        // Tags taken off again take the values with them: the row follows the file.
+        $this->media('a/01.mp3', $tags, time() + 10);
+        $this->scanner->scan([TrackType::Music]);
+
+        $this->assertNull(Track::first()->replaygain_track_gain);
+        $this->assertNull(Track::first()->replaygain_album_peak);
+    }
+
     public function test_moved_file_keeps_id_via_content_hash(): void
     {
         $old = $this->media('a/01.mp3', ['hash' => 'h1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb']);

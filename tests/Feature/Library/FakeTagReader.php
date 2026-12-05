@@ -42,6 +42,10 @@ class FakeTagReader implements TagReader
             bitRate: 128000,
             vbr: false,
             hasCover: (bool) ($data['cover'] ?? false),
+            trackGain: $data['trackGain'] ?? null,
+            trackPeak: $data['trackPeak'] ?? null,
+            albumGain: $data['albumGain'] ?? null,
+            albumPeak: $data['albumPeak'] ?? null,
         );
     }
 }

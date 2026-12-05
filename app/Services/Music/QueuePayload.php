@@ -123,6 +123,11 @@ final class QueuePayload
                 'tracks.collection_id',
                 'tracks.duration',
                 'tracks.cover',
+                // The player levels each track by these (docs/player.md → "ReplayGain").
+                'tracks.replaygain_track_gain',
+                'tracks.replaygain_track_peak',
+                'tracks.replaygain_album_gain',
+                'tracks.replaygain_album_peak',
                 'artists.name as artist_name',
                 'collections.name as album_name',
             ]);
@@ -171,6 +176,42 @@ final class QueuePayload
             // the `type` string: the player asks one question of it (may this row offer to
             // stop at the end of the chapter?), never which of several kinds it is.
             ...($audiobook ? ['isChapter' => true] : []),
+            // Present only on a MEASURED track, for the reason `isChapter` is: its absence says
+            // "leave this one alone", and the client stores thousands of these.
+            ...(($replayGain = self::replayGain($track)) !== null ? ['replayGain' => $replayGain] : []),
+        ];
+    }
+
+    /**
+     * A row's ReplayGain as the player reads it, or null for a file nobody has measured.
+     *
+     * Gains in dB to the −18 LUFS reference and peaks as linear amplitude, exactly as the tags
+     * say them; what the player makes of them (its own reference, album or track, the cap) is
+     * decided there, because it is a question about how something is being played. Rounded to the
+     * precision the tags are written in, so the stored queue does not carry float noise.
+     *
+     * `?? null` on each column because a caller may have selected its own row shape and mapped it
+     * through {@see entry}; a row without the columns is simply unmeasured.
+     *
+     * @return array{track: float|null, trackPeak: float|null, album: float|null, albumPeak: float|null}|null
+     */
+    private static function replayGain(object $track): ?array
+    {
+        $trackGain = $track->replaygain_track_gain ?? null;
+        $albumGain = $track->replaygain_album_gain ?? null;
+
+        if ($trackGain === null && $albumGain === null) {
+            return null;
+        }
+
+        $trackPeak = $track->replaygain_track_peak ?? null;
+        $albumPeak = $track->replaygain_album_peak ?? null;
+
+        return [
+            'track' => $trackGain === null ? null : round((float) $trackGain, 2),
+            'trackPeak' => $trackPeak === null ? null : round((float) $trackPeak, 6),
+            'album' => $albumGain === null ? null : round((float) $albumGain, 2),
+            'albumPeak' => $albumPeak === null ? null : round((float) $albumPeak, 6),
         ];
     }
 

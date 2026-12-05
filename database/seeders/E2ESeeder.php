@@ -51,6 +51,8 @@ use Illuminate\Support\Facades\Hash;
  * - Some tracks claim embedded cover art and some do not. The claim is a lie in both
  *   cases (no file exists), which is deliberate: it exercises CoverImage's 404
  *   fallback, the one case that needs a real browser to verify.
+ * - One album, Parklife, carries ReplayGain and the rest does not, so the player's
+ *   levelling has a measured album to level and unmeasured songs to leave alone.
  * - A populated PLAYLIST and an empty one, per account that reads them. Nothing in the UI
  *   adds a track to a playlist yet, so this is the only way either page gets a populated
  *   one — see seedPlaylists() and the PLAYLIST_TRACKS constant.
@@ -142,6 +144,8 @@ class E2ESeeder extends Seeder
             'artist' => 'Blur',
             'genre' => 'Britpop',
             'bitRate' => 192000,
+            // The library's one MEASURED album — see seedTrack() on the values.
+            'replayGain' => true,
             'tracks' => [
                 'Girls & Boys', 'Tracy Jacks', 'End of a Century', 'Parklife',
                 'Bank Holiday', 'Badhead', 'The Debt Collector', 'Far Out',
@@ -325,7 +329,7 @@ class E2ESeeder extends Seeder
                     $number++;
                 }
 
-                $this->seedTrack($collection, $artists[$album['artist']], $genres[$album['genre']], $name, $number, $trackNumber, $album['bitRate']);
+                $this->seedTrack($collection, $artists[$album['artist']], $genres[$album['genre']], $name, $number, $trackNumber, $album['bitRate'], $album['replayGain'] ?? false);
             }
         }
 
@@ -631,8 +635,16 @@ class E2ESeeder extends Seeder
      * sizes and paths unique without a random source. The single untagged track is the
      * seventh: far enough in to sit on the first page of a 25-row listing, so a spec can
      * see it without paging.
+     *
+     * A MEASURED track carries ReplayGain chosen so the player's two scopes land on different,
+     * round levels: a track gain of −10 dB plays at −6 dB (×0.501) and the album gain of −8 dB at
+     * −4 dB (×0.631), after the player's +4 dB shift to −14 LUFS. Both are turn-downs, so the
+     * level is readable straight off `element.volume` (a boost would live in the Web Audio graph,
+     * where no element property shows it). Only Parklife is measured, and none of its titles
+     * sorts into the first rows of the songs listing — which is what the specs reading a
+     * full-scale `element.volume` enqueue from.
      */
-    private function seedTrack(Collection $collection, string $artistId, string $genreId, string $name, int $trackNo, int $position, int $bitRate): void
+    private function seedTrack(Collection $collection, string $artistId, string $genreId, string $name, int $trackNo, int $position, int $bitRate, bool $measured = false): void
     {
         $untagged = $position === 7;
         // Unique, spread across a believable range, and never tied — a tie would make
@@ -666,6 +678,10 @@ class E2ESeeder extends Seeder
             'cover' => $position % 2 === 0,
             'track' => $trackNo,
             'disc' => 1,
+            'replaygain_track_gain' => $measured ? -10.0 : null,
+            'replaygain_track_peak' => $measured ? 0.9 : null,
+            'replaygain_album_gain' => $measured ? -8.0 : null,
+            'replaygain_album_peak' => $measured ? 0.95 : null,
         ]);
     }
 

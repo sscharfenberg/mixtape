@@ -98,6 +98,24 @@ const PERSISTED_VERSION = 3;
 const NOTHING = -1;
 
 /**
+ * A track's ReplayGain as its file's tags say it: gains in dB to the −18 LUFS reference, peaks as
+ * linear amplitude (1 = full scale). Either scope may be missing on its own — a single file is
+ * measured as a track and never as an album. What the player makes of it lives in
+ * usePlayerReplayGain, because the reference and the choice of scope are about how a track is
+ * being played rather than facts about the file.
+ */
+export type ReplayGain = {
+    /** The track's own gain in dB, or null when only the album was measured. */
+    track: number | null;
+    /** The track's own peak, or null. */
+    trackPeak: number | null;
+    /** The album's gain in dB — the same on every track of a folder — or null. */
+    album: number | null;
+    /** The album's peak, or null. */
+    albumPeak: number | null;
+};
+
+/**
  * One track in the queue. A denormalised copy rather than an id, so the panel can
  * draw itself with no server round-trip (see the module note). Raw values only —
  * `duration` is seconds and is formatted at the point of display, per the
@@ -134,6 +152,11 @@ export type QueueTrack = {
      * place somebody would want to stop — for a three-minute song it is just a short timer.
      */
     isChapter?: true;
+    /**
+     * The file's measured loudness, for levelling it against its neighbours; absent on a file
+     * nobody has measured, which then plays exactly as it is.
+     */
+    replayGain?: ReplayGain;
 };
 
 /**
@@ -167,6 +190,12 @@ type PersistedTrack = {
     streamUrl?: string;
     /** Only written for an audiobook chapter, matching `QueueTrack.isChapter`. */
     isChapter?: true;
+    /**
+     * Only written for a measured track: `[track, trackPeak, album, albumPeak]`, nulls in place.
+     * A tuple rather than the object, because its four key names would outweigh its numbers in
+     * a queue of thousands — the budget the module note counts.
+     */
+    replayGain?: [number | null, number | null, number | null, number | null];
 };
 
 /** The stored list. Versioned and user-scoped; see the module note for both. */
@@ -559,6 +588,10 @@ function toPersisted(track: QueueTrack): PersistedTrack {
     // Stored only when true, like the cover flag above: "not a chapter" is what its absence
     // already says, and this is written once per row in a queue that can hold thousands.
     if (track.isChapter === true) entry.isChapter = true;
+    if (track.replayGain !== undefined) {
+        const { track: gain, trackPeak, album, albumPeak } = track.replayGain;
+        entry.replayGain = [gain, trackPeak, album, albumPeak];
+    }
 
     return entry;
 }
@@ -585,8 +618,24 @@ function fromPersisted(entry: PersistedTrack): QueueTrack {
         // Spread rather than `isChapter: entry.isChapter`, so a song comes back WITHOUT the
         // key rather than with an explicit `undefined` — which `toPersisted` would then have
         // to re-drop, and which reads as a third state in devtools.
-        ...(entry.isChapter === true ? { isChapter: true as const } : {})
+        ...(entry.isChapter === true ? { isChapter: true as const } : {}),
+        ...(replayGainFrom(entry.replayGain) ?? {})
     };
+}
+
+/**
+ * Read a stored ReplayGain tuple back into the shape the player reads, or null for a track that
+ * carried none — or for one whose stored value is not four numbers-or-nulls, which a payload
+ * edited by hand or written by a later version could be. A track dropped back to "unmeasured" plays
+ * at its own level, which is the safe reading of a value that cannot be trusted.
+ */
+function replayGainFrom(stored: unknown): { replayGain: ReplayGain } | null {
+    if (!Array.isArray(stored) || stored.length !== 4) return null;
+    if (!stored.every(value => value === null || (typeof value === "number" && Number.isFinite(value)))) return null;
+
+    const [track, trackPeak, album, albumPeak] = stored as (number | null)[];
+
+    return { replayGain: { track, trackPeak, album, albumPeak } };
 }
 
 /**
@@ -1606,6 +1655,46 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
     }
 
     /**
+     * Bring a stored queue's ReplayGain up to date from the server's copy of the same tracks.
+     *
+     * A measurement is a fact about the FILE, written by a weekly job, so the copy this browser
+     * stored can be older than the library: a queue built before a track was measured would carry
+     * no levelling at all, and one built before an album gained a track would carry the old album
+     * gain. The server's payload is rebuilt from the database on every full page load, so for any
+     * track it also holds, its measurement is the current one. Order, pointer and everything else
+     * stay this browser's — only the measurement is the server's to say.
+     *
+     * Written to storage when anything changed, not marked dirty: the server keeps ids, not
+     * measurements, so there is nothing to send it.
+     */
+    function refreshMeasurements(restored: QueueTrack[]): QueueTrack[] {
+        const payload = usePage().props.playerState;
+        if (!payload || !Array.isArray(payload.tracks)) return restored;
+
+        const current = new Map(payload.tracks.map(track => [track.id, track.replayGain ?? null]));
+        let changed = false;
+
+        const refreshed = restored.map(track => {
+            if (!current.has(track.id)) return track;
+
+            const measured = current.get(track.id) ?? null;
+            if (JSON.stringify(measured) === JSON.stringify(track.replayGain ?? null)) return track;
+
+            changed = true;
+            const rest = { ...track };
+            delete rest.replayGain;
+
+            return measured === null ? rest : { ...rest, replayGain: measured };
+        });
+
+        if (changed) {
+            writeEntry(STORAGE_KEY, { version: PERSISTED_VERSION, userId: currentUserId(), tracks: refreshed.map(toPersisted) });
+        }
+
+        return refreshed;
+    }
+
+    /**
      * Restore the queue, once — from the server if it has one, otherwise from storage.
      *
      * Called from FullLayout's setup rather than at module load, because it needs
@@ -1656,7 +1745,7 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
         if (!Array.isArray(payload.tracks)) return;
 
         restoreNonce.value++;
-        tracks.value = payload.tracks.filter(isPersistedTrack).map(fromPersisted);
+        tracks.value = refreshMeasurements(payload.tracks.filter(isPersistedTrack).map(fromPersisted));
         currentIndex.value = tracks.value.length > 0 ? 0 : NOTHING;
         repeat.value = false;
         shuffle.value = false;

@@ -112,6 +112,17 @@ let levelBeforeMute = FULL_VOLUME;
  */
 let attenuation = 1;
 
+/**
+ * ReplayGain's turn-down for the track playing, 0–1 (usePlayerReplayGain).
+ *
+ * Apart from {@link attenuation} because the two have different owners and lifetimes — a fade
+ * runs for five minutes across track changes, a levelling is re-decided at every track — and a
+ * single shared factor would let either one overwrite the other. Like the fade, it is never the
+ * level: the slider keeps saying what the listener chose. A BOOST cannot be expressed here at all
+ * (`element.volume` stops at 1), which is why the part above unity goes to the Web Audio graph.
+ */
+let levelling = 1;
+
 /** Whether the stored level has been read yet — once per page, on the first bind. */
 let hydrated = false;
 
@@ -136,7 +147,7 @@ const isSilent = computed<boolean>(() => isMuted.value || volume.value === 0);
 function applyVolume(): void {
     if (!element) return;
 
-    element.volume = volume.value * attenuation;
+    element.volume = volume.value * attenuation * levelling;
     element.muted = isMuted.value;
 }
 
@@ -154,6 +165,19 @@ function applyVolume(): void {
  */
 export function setOutputAttenuation(factor: number): void {
     attenuation = Math.min(Math.max(factor, 0), 1);
+    applyVolume();
+}
+
+/**
+ * Turn the track playing down by ReplayGain's factor without moving the level — the
+ * {@link setOutputAttenuation} rule for the same reason: a per-track correction that wrote the
+ * slider would persist one song's loudness as the listener's choice.
+ *
+ * @param factor 0–1, where 1 leaves the track as loud as it was mastered
+ */
+export function setOutputLevelling(factor: number): void {
+    // Not-a-number would throw on assignment to `element.volume`; it can only mean "no levelling".
+    levelling = Number.isFinite(factor) ? Math.min(Math.max(factor, 0), 1) : 1;
     applyVolume();
 }
 
@@ -294,5 +318,6 @@ export function resetPlayerVolumeForTests(): void {
     // And the fade factor, which no gesture clears: a spec that leaves a sleep timer
     // mid-fade would otherwise start the next one four fifths of the way to silence.
     attenuation = 1;
+    levelling = 1;
     hydrated = false;
 }

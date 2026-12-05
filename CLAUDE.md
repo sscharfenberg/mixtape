@@ -343,7 +343,8 @@ instance, written for someone else's server.
   DNS-01, changing the canonical host, mail + SPF/DKIM/DMARC + inbound routing, fail2ban, backups
   (restic to the backup drive and B2) and their alerting. **Auth must be in force before any exposure.**
 - `commands.md` — **not a step, a reference**: the commands you run once the box exists. Two scripts
-  on the server (`mixtape-prod-deploy`, `mixtape-dev-deploy`, plus artisan-as-www-data), and on the
+  on the server (`mixtape-prod-deploy`, `mixtape-dev-deploy`, plus artisan-as-www-data and the
+  by-hand first ReplayGain run), and on the
   workstation one **macOS-specific** command, `mt`, whose `mt sync` copies the collection onto a disk
   or a phone. Anything about running a command rather than building the box belongs here, not in `03`.
 - `files/` — installable configs (nginx vhost, fpm pool, rate-limit zones, sudoers, deploy scripts,
@@ -399,6 +400,22 @@ instance, written for someone else's server.
   authority, never a count of ticks**, because the hidden tab it is built for throttles both of its
   tick sources. End-of-chapter is a separate mode with no fade, read once per boundary and gated on
   `QueueTrack.isChapter`.
+
+  **REPLAYGAIN lives here too**: rsgain (`app:replaygain`, weekly, easy mode at **−18 LUFS**) writes
+  the tags INTO THE FILES, the scan reads four `tracks` columns, the queue entry carries `replayGain`
+  only when measured, and `usePlayerReplayGain` applies it. **rsgain writes UPPERCASE `TXXX` frames,
+  which getID3 does not parse into `replay_gain`** — `Id3TagReader` reads the TXXX text itself and
+  never `replay_gain`, which also holds the LAME header's encode-time gain. The player shifts +4 dB
+  to −14 LUFS, caps a boost by the peak (none without a peak, ×4 at most), takes the ALBUM gain when
+  shuffle is off and a neighbour shares album name AND album gain, and **holds the scope per track**.
+  A turn-down is `setOutputLevelling` (never the level); a boost is a GainNode in the analyser's
+  graph, routed only when needed, **only while the page is visible and only once the element plays**
+  (a resume with no gesture may never settle and would wedge the bars' routing too). The first run over a
+  collection rewrites every file and is made by hand after a verified restore and a scratch trial
+  (`self-hosting/commands.md` → *Measuring ReplayGain*) — never by the timer, and never killed.
+  **The files are shared by dev and prod, so one run serves both** — but each database learns the
+  tags only from its own scan, and a scan on OLDER code consumes the changed mtime without reading
+  them (then only `app:update --reread` recovers). Deploy and migrate BOTH sites first.
 - [`docs/play-queue.md`](docs/play-queue.md) — the play queue:
   what it holds, the panel and reordering, **shuffle** (the bag, the walk, what resets it, why none of
   it is stored — and why a small queue looks deterministic), and its **storage** — the trimmed payload,

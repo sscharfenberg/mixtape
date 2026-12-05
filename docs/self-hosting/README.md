@@ -36,7 +36,7 @@ Then there is one document that is **not** a step, because you come back to it r
 
 | | Document | What you get |
 | --- | --- | --- |
-| ↩ | [`commands.md`](commands.md) | The commands you run once the box exists — deploying, rebuilding dev, artisan, and copying the collection to a USB stick or a phone. Two scripts run on the server; on your workstation it is all `mt`, which assumes **macOS** |
+| ↩ | [`commands.md`](commands.md) | The commands you run once the box exists — deploying, rebuilding dev, artisan, measuring ReplayGain, and copying the collection to a USB stick or a phone. Two scripts run on the server; on your workstation it is all `mt`, which assumes **macOS** |
 
 ## Two sites, one box
 
@@ -80,6 +80,7 @@ context in the documents above; this is a jump table for when something is alrea
 | Editing `.env` changes nothing | Prod runs from cached config — `config:cache` is mandatory after every `.env` edit | [04](04-going-public.md#step-5--app-production-config) |
 | Mail "sends" successfully but never arrives | Stale config cache still on `MAIL_MAILER=log`, and the log mailer's debug write is discarded if `LOG_LEVEL` is above debug — silent on both ends | [04](04-going-public.md#step-6--transactional-mail) |
 | A long `Type=oneshot` job is killed part-way through | Only if you set `TimeoutStartSec` yourself — a oneshot has NO default start timeout, so any ceiling on it is one you imposed | [03](03-production-deploy.md#scheduled-library-scan) |
+| Tracks still play unlevelled after `app:replaygain` succeeded | The player reads ReplayGain from the database, and only the next `app:update` moves it there — the changed mtime is what makes the scan re-read a file. Run the scan after measuring by hand | [cmd](commands.md#measuring-replaygain) |
 | A night's backup fails with restic's exit code 3, "at least one source file could not be read" | The library scan deletes junk files under `/var/media`, and a file that vanishes while restic reads it leaves the snapshot incomplete. Keep the two timers well apart | [03](03-production-deploy.md#scheduled-library-scan) |
 | A restic restore with `--include` restores nothing, and reports no error | `--include` is a **pattern**: `[2006]` in a folder name is a character class. Escape `[` and `]` | [04](04-going-public.md#restore-and-rehearse-it) |
 | `restic snapshots` keeps two snapshots from one day after `forget` | The history is shorter than the policy, so `forget` also keeps the oldest snapshot as its period's first. It thins out by itself | [04](04-going-public.md#restore-and-rehearse-it) |

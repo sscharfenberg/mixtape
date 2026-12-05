@@ -95,6 +95,94 @@ Always as `www-data`, so anything artisan writes is owned by the runtime user.
 configuration — particularly the mail and database drivers, which is where a stale config cache shows
 up.
 
+### Measuring ReplayGain
+
+`app:replaygain` writes loudness tags into the media files
+([`player.md` → *ReplayGain*](../player.md#replaygain--levelling-loudness-between-tracks)). Week to
+week its timer meets only the folders added since; **the first run is made by hand**, because over an
+unmeasured collection it decodes every file and rewrites every one of them — the one command in this
+app that writes into the thing whose loss is permanent.
+
+**One run serves every site, and each site's database learns it from its own scan.** The tags are in
+the shared `/var/media`, so the weekly unit runs once, from prod — two sites running rsgain would
+race over the same files. But a site reads them only through its own `app:update`, and only a scan
+running code that knows the tags: an older scan still sees the changed mtime, re-reads the file
+without them, and records the new mtime, so the fast path skips that file from then on. **Deploy
+(and migrate) every site before the first run.** A site that missed it reads the tags in with
+`app:update --reread` once it has the code.
+
+1. **Install rsgain** (a Debian package from Debian 13; it brings the ffmpeg libraries) and the
+   `ffmpeg` tools for the checks below:
+
+   ```bash
+   sudo apt install rsgain ffmpeg
+   ```
+
+2. **Prove the backup restores** — the album, dump and `.env` rehearsal and the `check --read-data` in
+   [`04` → *Restore, and rehearse it*](04-going-public.md#restore-and-rehearse-it), against a snapshot
+   taken after the last change to the collection. "The archive exists" is not "the archive restores";
+   do not go on without both.
+
+3. **Trial on a scratch copy.** Copy a few awkward albums — a multi-disc set, a folder with `[` in its
+   name, a file with an umlaut — and measure the copy:
+
+   ```bash
+   T=/var/tmp/replaygain-trial
+   sudo -u www-data mkdir -p "$T"
+   sudo -u www-data cp -a "/var/media/music/<Artist>/<Album>" "$T/"
+   sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:replaygain --path="$T" -v
+   ```
+
+   Then check each copied file against its original:
+
+   ```bash
+   ffmpeg -v error -i "$F" -f null -                         # decodes to the end: prints nothing
+   ffmpeg -v error -i "$F" -map 0:a -c copy -f md5 -         # the AUDIO's hash: same as the original's
+   ffprobe -v error -show_entries format_tags "$F" | grep -i replaygain   # four tags
+   ```
+
+   The audio hash is the one that matters: a tag is not audio, so the copy and the original must give
+   the same one — the same property the scanner's identity rests on. Remove the scratch copy after.
+
+4. **Stop the backup and the scan for the duration.** The run takes hours, and neither may meet it:
+   restic reading a file mid-rewrite stores whatever half it saw, and a scan records the new mtime of a
+   file whose tags are not written yet — after which its fast path skips that file for good.
+
+   ```bash
+   sudo systemctl stop mixtape-restic.timer mixtape-library-scan.timer
+   ```
+
+5. **Measure the library** as a transient unit, so a dropped SSH session cannot kill it half-way — a
+   tag that outgrows a file's padding is written by rewriting the file, and an interrupted rewrite is a
+   truncated mp3:
+
+   ```bash
+   sudo systemd-run --unit=mixtape-replaygain-first --uid=www-data --gid=www-data \
+     -p Nice=10 -p IOSchedulingClass=idle --working-directory=/var/www/mixtape.prod \
+     /usr/bin/php artisan app:replaygain --threads=4
+   sudo journalctl -fu mixtape-replaygain-first              # Ctrl-C stops following, not the run
+   ```
+
+6. **Scan, once the run has finished** — and only then. `systemctl is-active mixtape-replaygain-first`
+   no longer says `active`, and the journal's last line reads `ReplayGain written.` (a failed run ends
+   on rsgain's error instead, and its unit stays listed as `failed`). Then read the tags in and start
+   the timers again; the backup's catch-up runs at once and takes the rewritten files:
+
+   ```bash
+   sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:update
+   sudo systemctl start mixtape-restic.timer mixtape-library-scan.timer
+   ```
+
+   Nothing plays differently until the scan has read the tags in, and every track keeps its id. A scan
+   that ran too early is recovered with `app:update --reread`.
+
+7. **Expect the one-off cost.** Every mtime moved, so the next `mt sync` copies every file again, and
+   the next backup reads every file again (restic's chunking keeps what it uploads to the parts that
+   changed).
+
+8. **Enable the weekly timer** —
+   [`03` → *Scheduled ReplayGain*](03-production-deploy.md#scheduled-replaygain).
+
 ## On the workstation (macOS)
 
 ### Driving both sites — `mt`

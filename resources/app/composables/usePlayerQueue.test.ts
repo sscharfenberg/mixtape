@@ -932,6 +932,44 @@ describe("usePlayerQueue", () => {
             expect(usePlayerQueue().tracks.value[1].isChapter).toBe(true);
         });
 
+        it("keeps a measured track's ReplayGain as a tuple, and says nothing for an unmeasured one", () => {
+            // Four key names per row would outweigh the numbers in a queue of thousands.
+            const replayGain = { track: -7.52, trackPeak: 0.988525, album: null, albumPeak: null };
+            usePlayerQueue().enqueue([{ ...track("a") }, { ...track("b"), replayGain }]);
+            flushQueueWrites();
+
+            expect(stored().tracks[0]).not.toHaveProperty("replayGain");
+            expect(stored().tracks[1].replayGain).toStrictEqual([-7.52, 0.988525, null, null]);
+
+            closeTab();
+            usePlayerQueue().hydrate();
+
+            expect(usePlayerQueue().tracks.value[0]).not.toHaveProperty("replayGain");
+            expect(usePlayerQueue().tracks.value[1].replayGain).toStrictEqual(replayGain);
+        });
+
+        it("reads a stored ReplayGain it cannot trust as unmeasured, keeping the row", () => {
+            // Unmeasured plays the file as it is — the safe reading of a value that is not four
+            // numbers-or-nulls.
+            window.localStorage.setItem(
+                "mixtape.queue",
+                JSON.stringify({
+                    version: 3,
+                    userId: "user-1",
+                    tracks: [
+                        { id: "a", name: "Track a", artist: null, album: null, duration: null, replayGain: [-3, "loud"] },
+                        { id: "b", name: "Track b", artist: null, album: null, duration: null, replayGain: [1, 2, 3, "x"] }
+                    ]
+                })
+            );
+
+            usePlayerQueue().hydrate();
+
+            expect(ids()).toStrictEqual(["a", "b"]);
+            expect(usePlayerQueue().tracks.value[0]).not.toHaveProperty("replayGain");
+            expect(usePlayerQueue().tracks.value[1]).not.toHaveProperty("replayGain");
+        });
+
         it("drops one unusable row rather than the whole queue", () => {
             // A row with no id cannot be rebuilt at all, but the 200 beside it can.
             window.localStorage.setItem(
@@ -1318,6 +1356,36 @@ describe("usePlayerQueue", () => {
             usePlayerQueue().hydrate();
 
             expect(ids()).toStrictEqual(["a", "b"]);
+        });
+
+        it("keeps the local queue but takes the server's ReplayGain for the tracks they share", () => {
+            /*
+             * A measurement is a fact about the FILE, written by a weekly job — so a queue this
+             * browser stored before a track was measured would otherwise never be levelled here,
+             * however many times the server sent the answer. Order and pointer stay local; only
+             * the measurement is the server's, and a track it no longer measures loses its own.
+             */
+            const old = { track: -3, trackPeak: 0.9, album: null, albumPeak: null };
+            usePlayerQueue().enqueue([track("a"), { ...track("b"), replayGain: old }, track("c")]);
+            closeTab();
+
+            const fresh = { track: -7.5, trackPeak: 0.98, album: -6.8, albumPeak: 1.02 };
+            signedInAs("user-1", {
+                tracks: [{ ...track("a"), replayGain: fresh }, track("b")],
+                currentIndex: 0,
+                repeat: false,
+                shuffle: false,
+                updatedAt: Date.now() - 1_000
+            });
+            usePlayerQueue().hydrate();
+
+            expect(ids()).toStrictEqual(["a", "b", "c"]);
+            expect(usePlayerQueue().tracks.value[0].replayGain).toStrictEqual(fresh);
+            expect(usePlayerQueue().tracks.value[1]).not.toHaveProperty("replayGain");
+            // Not on the server's list, so nothing to say about it.
+            expect(usePlayerQueue().tracks.value[2]).not.toHaveProperty("replayGain");
+            // And remembered, so the next load does not depend on the server saying it again.
+            expect(stored().tracks[0].replayGain).toStrictEqual([-7.5, 0.98, -6.8, 1.02]);
         });
 
         it("keeps the local queue when the server has none", () => {

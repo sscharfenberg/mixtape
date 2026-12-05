@@ -3,6 +3,7 @@ import {
     bindAnalyserElement,
     openAudioTap,
     resetAudioAnalyserForTests,
+    setOutputBoost,
     useAudioAnalyser
 } from "Composables/useAudioAnalyser";
 
@@ -36,8 +37,11 @@ type FakeAnalyser = FakeNode & {
     getByteTimeDomainData: (array: Uint8Array) => void;
 };
 
+/** A gain stage in the fake graph: a node with the one AudioParam the module sets. */
+type FakeGain = FakeNode & { gain: { value: number } };
+
 /** What the fake context has built since the last reset — counted, and kept for inspection. */
-type Created = { sources: number; sourceNodes: FakeNode[]; analysers: FakeAnalyser[] };
+type Created = { sources: number; sourceNodes: FakeNode[]; analysers: FakeAnalyser[]; gains: FakeGain[] };
 
 /** A fresh node that records its own connections. */
 const fakeNode = (): FakeNode => {
@@ -108,6 +112,20 @@ class FakeAudioContext {
         return analyser;
     }
 
+    /** A unity gain stage, kept for inspection. */
+    public createGain(): FakeGain {
+        const gain: FakeGain = { ...fakeNode(), gain: { value: 1 } };
+        gain.connect = to => {
+            gain.connected.push(to);
+        };
+        gain.disconnect = from => {
+            gain.disconnected.push(from);
+        };
+        this.created.gains.push(gain);
+
+        return gain;
+    }
+
     public async close(): Promise<void> {
         // Nothing to release.
     }
@@ -118,7 +136,7 @@ let created: Created;
 
 describe("useAudioAnalyser", () => {
     beforeEach(() => {
-        created = { sources: 0, sourceNodes: [], analysers: [] };
+        created = { sources: 0, sourceNodes: [], analysers: [], gains: [] };
         vi.stubGlobal(
             "AudioContext",
             class extends FakeAudioContext {
@@ -194,7 +212,7 @@ describe("openAudioTap", () => {
     const options = { fftSize: 2048, smoothing: 0.55, minDecibels: -90, maxDecibels: -25 };
 
     beforeEach(() => {
-        created = { sources: 0, sourceNodes: [], analysers: [] };
+        created = { sources: 0, sourceNodes: [], analysers: [], gains: [] };
         vi.stubGlobal(
             "AudioContext",
             class extends FakeAudioContext {
@@ -282,5 +300,219 @@ describe("openAudioTap", () => {
 
         const newest = created.analysers[created.analysers.length - 1];
         expect(created.sourceNodes[1]?.connected).toContain(newest);
+    });
+});
+
+describe("setOutputBoost", () => {
+    /*
+     * REPLAYGAIN'S BOOST. `element.volume` stops at 1, so turning a quiet master UP needs the
+     * graph — the same one the bars use, since an element can be routed once. What is pinned:
+     * the gain sits between the analyser and the speakers, a boost alone routes only a VISIBLE
+     * page (routing in a background tab was never measured) and only a PLAYING element (a restored
+     * queue has had no gesture, and a resume without one may never settle), and nothing routes for
+     * a unity gain.
+     */
+    let visibility: DocumentVisibilityState;
+
+    beforeEach(() => {
+        created = { sources: 0, sourceNodes: [], analysers: [], gains: [] };
+        visibility = "visible";
+        vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+        vi.stubGlobal(
+            "AudioContext",
+            class extends FakeAudioContext {
+                public constructor() {
+                    super(created);
+                }
+            }
+        );
+        vi.stubGlobal("requestAnimationFrame", () => 1);
+        vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    });
+
+    afterEach(() => {
+        resetAudioAnalyserForTests();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    /**
+     * An <audio> that reads as playing. happy-dom's element is always paused, and dispatching
+     * `play` does not change that — so the reading is pinned, and the event sent where a test
+     * needs the moment playback starts.
+     */
+    const playingAudio = (): HTMLAudioElement => {
+        const element = document.createElement("audio");
+        Object.defineProperty(element, "paused", { configurable: true, get: () => false });
+
+        return element;
+    };
+
+    /** Turn the page visible or hidden, the way a browser announces it. */
+    const show = (state: DocumentVisibilityState): void => {
+        visibility = state;
+        document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    it("routes a visible page for a boost, with the gain between the analyser and the speakers", async () => {
+        bindAnalyserElement(playingAudio());
+
+        setOutputBoost(1.5);
+
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+        const [analyser] = created.analysers;
+        const [gain] = created.gains;
+        expect(created.sourceNodes[0]?.connected).toEqual([analyser]);
+        expect(analyser?.connected).toEqual([gain]);
+        expect(gain?.connected).toHaveLength(1);
+        expect(gain?.gain.value).toBe(1.5);
+    });
+
+    it("never routes for a unity gain or a turn-down — those are element.volume's", async () => {
+        bindAnalyserElement(document.createElement("audio"));
+
+        setOutputBoost(1);
+        setOutputBoost(0.5);
+        setOutputBoost(Number.NaN);
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(created.sources).toBe(0);
+    });
+
+    it("waits for the element to play before routing, since a restored queue has had no gesture", async () => {
+        const element = document.createElement("audio");
+        bindAnalyserElement(element);
+
+        setOutputBoost(1.4);
+        await Promise.resolve();
+        await Promise.resolve();
+        // Not even a context: one asked to resume before any gesture may never answer.
+        expect(created.sources).toBe(0);
+
+        element.dispatchEvent(new Event("play"));
+
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+    });
+
+    it("drops a wait that belonged to an element the player has let go of", async () => {
+        const first = document.createElement("audio");
+        bindAnalyserElement(first);
+        setOutputBoost(1.4);
+
+        const second = document.createElement("audio");
+        bindAnalyserElement(second);
+        first.dispatchEvent(new Event("play"));
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(created.sources).toBe(0);
+
+        second.dispatchEvent(new Event("play"));
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+    });
+
+    it("waits for a hidden page to be seen before routing, and routes then", async () => {
+        bindAnalyserElement(playingAudio());
+        visibility = "hidden";
+
+        setOutputBoost(1.4);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(created.sources).toBe(0);
+
+        show("visible");
+
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+        expect(created.gains[0]?.gain.value).toBe(1.4);
+    });
+
+    it("holds a refused resume's retry to the same rule, should the play come while hidden", async () => {
+        // The first resume is refused, as it is before any gesture; the retry is bound to `play`.
+        class RefusingContext extends FakeAudioContext {
+            public refuse = true;
+
+            /** Stays suspended until a later call is let through. */
+            public override async resume(): Promise<void> {
+                if (!this.refuse) await super.resume();
+            }
+        }
+        const made: RefusingContext[] = [];
+        vi.stubGlobal(
+            "AudioContext",
+            class extends RefusingContext {
+                public constructor() {
+                    super(created);
+                    made.push(this);
+                }
+            }
+        );
+        const element = playingAudio();
+        bindAnalyserElement(element);
+        setOutputBoost(1.4);
+        await vi.waitFor(() => expect(made).toHaveLength(1));
+        await Promise.resolve();
+        made[0]!.refuse = false;
+
+        // Played from the lock screen: the retry fires while hidden and must not route.
+        visibility = "hidden";
+        element.dispatchEvent(new Event("play"));
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(created.sources).toBe(0);
+
+        show("visible");
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+    });
+
+    it("does not route on being seen once the boost it waited for has gone", async () => {
+        bindAnalyserElement(playingAudio());
+        visibility = "hidden";
+
+        setOutputBoost(1.4);
+        setOutputBoost(1);
+        show("visible");
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(created.sources).toBe(0);
+    });
+
+    it("moves the gain of a graph that exists, back to unity included", async () => {
+        bindAnalyserElement(playingAudio());
+        setOutputBoost(1.5);
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+
+        setOutputBoost(1.2);
+        expect(created.gains[0]?.gain.value).toBe(1.2);
+
+        // Routing cannot be undone; a unity gain left in the graph is the same as none.
+        setOutputBoost(1);
+        expect(created.gains[0]?.gain.value).toBe(1);
+        expect(created.sources).toBe(1);
+    });
+
+    it("carries the boost onto a new element's graph", async () => {
+        bindAnalyserElement(playingAudio());
+        setOutputBoost(1.3);
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+
+        // The queue emptied and refilled: a new <audio>, a new source, and the boost still wanted.
+        bindAnalyserElement(playingAudio());
+
+        await vi.waitFor(() => expect(created.sources).toBe(2));
+        expect(created.gains[1]?.gain.value).toBe(1.3);
+    });
+
+    it("starts the bars' graph at a boost asked for before it existed", async () => {
+        bindAnalyserElement(document.createElement("audio"));
+        visibility = "hidden";
+        setOutputBoost(1.25);
+
+        // The bars route regardless of visibility — they are only ever on screen — and the graph
+        // they build already carries the boost.
+        useAudioAnalyser().activate();
+
+        await vi.waitFor(() => expect(created.sources).toBe(1));
+        expect(created.gains[0]?.gain.value).toBe(1.25);
     });
 });

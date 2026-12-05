@@ -69,6 +69,7 @@ import { computed, ref, watch } from "vue";
 import { bindAnalyserElement } from "Composables/useAudioAnalyser";
 import type { QueueTrack } from "Composables/usePlayerQueue";
 import { bindPositionSource, notePlaybackProgress, takeRestoredPosition, usePlayerQueue } from "Composables/usePlayerQueue";
+import { watchReplayGain } from "Composables/usePlayerReplayGain";
 import { applyPlaybackRate, bindSpeedElement } from "Composables/usePlayerSpeed";
 import { bindVolumeElement } from "Composables/usePlayerVolume";
 import { bindSleepStop, consumeTrackEndStop, noteSleepProgress } from "Composables/useSleepTimer";
@@ -850,6 +851,14 @@ export function usePlayerAudio(): UsePlayerAudioReturn {
                 }
             )
         );
+
+        /*
+         * ReplayGain follows the same pointer. It runs at once, so a restored track's level is set
+         * before the load below cues it, and from then on in the same flush as each new track's
+         * load — before a sample of it is heard. On the teardown list with everything else, so a
+         * remount cannot leave two watchers levelling one track.
+         */
+        teardown.push(watchReplayGain());
 
         /*
          * A queue restored from storage, or one built before the bar mounted. Pointed at the

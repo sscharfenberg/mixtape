@@ -594,6 +594,38 @@ what happened. `app:update` alerts on its own (fatal / empty-area / skipped-file
 > suits a collection that changes occasionally; steady-state re-scans are
 > near-instant, so a tighter cadence is cheap if you add media often.
 
+## Scheduled ReplayGain
+
+`app:replaygain` runs rsgain over the library, writing loudness tags into every folder not yet
+measured; the player levels tracks by them once the nightly scan has read them in. Install rsgain
+(`sudo apt install rsgain`) and **make the first run by hand** — it rewrites the whole collection, so
+it comes after a verified restore and a trial on a scratch copy
+([`commands.md` → *Measuring ReplayGain*](commands.md#measuring-replaygain)). Only then install the
+units:
+
+| File | Destination | Purpose |
+| --- | --- | --- |
+| [`files/mixtape-replaygain.service`](files/mixtape-replaygain.service) | `/etc/systemd/system/…` | the oneshot unit (www-data, no timeout, `OnFailure=` reporter) |
+| [`files/mixtape-replaygain.timer`](files/mixtape-replaygain.timer) | `/etc/systemd/system/…` | Saturday `23:30`, deliberately **not** `Persistent` |
+
+> **Saturday night, clear of the backup.** rsgain rewrites files in `/var/media`, and restic reading a
+> file while it is rewritten stores whatever half it saw. A week's new folders take minutes, which
+> leaves hours before the backup's 04:00; the 05:30 scan then reads the tags in. That is also why the
+> timer is **not `Persistent`**: a catch-up run starts whenever the box boots, 03:55 included, and a
+> missed week only means the new folders wait for the next Saturday.
+
+> **No `TimeoutStartSec`, on purpose.** A tag that outgrows a file's padding is written by rewriting
+> the whole file, and a unit killed part-way through leaves a truncated mp3.
+
+```bash
+sudo install -m 0644 -o root -g root mixtape-replaygain.service mixtape-replaygain.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now mixtape-replaygain.timer
+```
+
+Verify: `systemctl list-timers mixtape-replaygain.timer` shows the next Saturday;
+`journalctl -u mixtape-replaygain.service` and `storage/logs/library.log` show what was measured.
+
 ## Scheduled share-link prune
 
 Share links expire after seven days, and a dead row is kept for a while after that

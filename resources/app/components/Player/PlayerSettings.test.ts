@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import type { QueueTrack } from "Composables/usePlayerQueue";
 import { resetPlayerQueueForTests, usePlayerQueue } from "Composables/usePlayerQueue";
+import { resetPlayerReplayGainForTests, usePlayerReplayGain } from "Composables/usePlayerReplayGain";
 import { resetPlayerSpeedForTests, usePlayerSpeed } from "Composables/usePlayerSpeed";
 import { resetSleepTimerForTests, useSleepTimer } from "Composables/useSleepTimer";
 import { resetInertia, setPage } from "Testing/inertia";
@@ -24,7 +25,7 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  * Both are layout, and belong to Playwright.
  */
 
-/** The four groups, in template order: play mode, repeat, speed, sleep timer. */
+/** The five groups, in template order: play mode, repeat, speed, loudness, sleep timer. */
 const groups = (wrapper: ReturnType<typeof mountApp>) => wrapper.findAll(".option-bubbles");
 
 /** Choose an option by index inside one group — what a click on a glyph does. */
@@ -38,6 +39,7 @@ describe("PlayerSettings", () => {
         resetInertia();
         resetPlayerQueueForTests();
         resetPlayerSpeedForTests();
+        resetPlayerReplayGainForTests();
         resetSleepTimerForTests();
         window.localStorage.clear();
         setPage({ props: { auth: { user: null } } });
@@ -49,13 +51,13 @@ describe("PlayerSettings", () => {
         resetSleepTimerForTests();
     });
 
-    it("offers four settings: two binary modes, the three speeds and the sleep timer", () => {
+    it("offers five settings: two binary modes, the three speeds, loudness and the sleep timer", () => {
         // The sleep row is four wide on a song — off plus three durations. Its fifth option
         // exists only where a chapter boundary does; see the sleep-timer block below.
         const wrapper = mountApp(PlayerSettings);
 
-        expect(groups(wrapper)).toHaveLength(4);
-        expect(groups(wrapper).map(group => group.findAll("input").length)).toStrictEqual([2, 2, 3, 4]);
+        expect(groups(wrapper)).toHaveLength(5);
+        expect(groups(wrapper).map(group => group.findAll("input").length)).toStrictEqual([2, 2, 3, 2, 4]);
     });
 
     it("names the off state of each mode with its own glyph, not a dimmed one", () => {
@@ -68,7 +70,9 @@ describe("PlayerSettings", () => {
             "#shuffle_off",
             "#shuffle",
             "#repeat_off",
-            "#repeat"
+            "#repeat",
+            "#loudness_original",
+            "#loudness_levelled"
         ]);
     });
 
@@ -76,13 +80,14 @@ describe("PlayerSettings", () => {
         expect(mountApp(PlayerSettings).find(".popover-button use").attributes("xlink:href")).toBe("#settings");
     });
 
-    it("starts with both modes off, normal speed and no sleep timer, matching a fresh player", () => {
+    it("starts with both modes off, normal speed, levelled loudness and no sleep timer, matching a fresh player", () => {
         const wrapper = mountApp(PlayerSettings);
 
         expect(groups(wrapper).map(group => group.attributes("style"))).toStrictEqual([
             expect.stringContaining("--selected: 0"),
             expect.stringContaining("--selected: 0"),
             expect.stringContaining("--selected: 0"),
+            expect.stringContaining("--selected: 1"),
             expect.stringContaining("--selected: 0")
         ]);
     });
@@ -142,7 +147,41 @@ describe("PlayerSettings", () => {
         const wrapper = mountApp(PlayerSettings);
         const names = groups(wrapper).map(group => group.find("input").attributes("name"));
 
-        expect(new Set(names).size).toBe(4);
+        expect(new Set(names).size).toBe(5);
+    });
+
+    describe("the loudness row", () => {
+        /** The loudness row's group — the fourth in the panel. */
+        const loudnessGroup = (wrapper: ReturnType<typeof mountApp>) => groups(wrapper)[3];
+
+        it("switches levelling off and back on, and moves the pill with it", async () => {
+            const wrapper = mountApp(PlayerSettings);
+
+            await choose(wrapper, 3, 0);
+            expect(usePlayerReplayGain().enabled.value).toBe(false);
+            expect(loudnessGroup(wrapper).attributes("style")).toContain("--selected: 0");
+
+            await choose(wrapper, 3, 1);
+            expect(usePlayerReplayGain().enabled.value).toBe(true);
+            expect(loudnessGroup(wrapper).attributes("style")).toContain("--selected: 1");
+        });
+
+        it("starts from the stored choice", () => {
+            window.localStorage.setItem("mixtape.replaygain.v1", JSON.stringify({ enabled: false }));
+
+            expect(loudnessGroup(mountApp(PlayerSettings)).attributes("style")).toContain("--selected: 0");
+        });
+
+        it("names both modes for a screen reader", () => {
+            const labels = loudnessGroup(mountApp(PlayerSettings))
+                .findAll("input")
+                .map(input => input.attributes("aria-label"));
+
+            expect(labels).toStrictEqual([
+                translate("player.settings.loudnessOriginal"),
+                translate("player.settings.loudnessLevelled")
+            ]);
+        });
     });
 
     describe("the speed row", () => {
@@ -281,7 +320,7 @@ describe("PlayerSettings", () => {
         });
 
         /** The sleep row's group and its readout — both the last of their kind in the panel. */
-        const sleepGroup = (wrapper: ReturnType<typeof mountApp>) => groups(wrapper)[3];
+        const sleepGroup = (wrapper: ReturnType<typeof mountApp>) => groups(wrapper)[4];
         const readout = (wrapper: ReturnType<typeof mountApp>) => wrapper.find(".player-settings__countdown");
         /** The clock itself, which is laid over a hidden sizer holding the width open. */
         const clock = (wrapper: ReturnType<typeof mountApp>) => wrapper.find(".player-settings__countdown-value");
@@ -300,7 +339,7 @@ describe("PlayerSettings", () => {
         it("arms the timer from the row, and moves the pill onto the choice", async () => {
             const wrapper = mountApp(PlayerSettings);
 
-            await choose(wrapper, 3, 2);
+            await choose(wrapper, 4, 2);
 
             expect(useSleepTimer().selection.value).toBe("30");
             expect(useSleepTimer().remaining.value).toBe(1800);
@@ -310,8 +349,8 @@ describe("PlayerSettings", () => {
         it("cancels from the off option", async () => {
             const wrapper = mountApp(PlayerSettings);
 
-            await choose(wrapper, 3, 2);
-            await choose(wrapper, 3, 0);
+            await choose(wrapper, 4, 2);
+            await choose(wrapper, 4, 0);
 
             expect(useSleepTimer().isArmed.value).toBe(false);
             expect(sleepGroup(wrapper).attributes("style")).toContain("--selected: 0");
@@ -322,7 +361,7 @@ describe("PlayerSettings", () => {
 
             expect(readout(wrapper).classes()).not.toContain("player-settings__live--on");
 
-            await choose(wrapper, 3, 3);
+            await choose(wrapper, 4, 3);
 
             expect(readout(wrapper).classes()).toContain("player-settings__live--on");
             // The marker is part of the readout, as it is on the speed row: without it the
@@ -353,7 +392,7 @@ describe("PlayerSettings", () => {
 
             expect(wrapper.find(".player-settings__mark").exists()).toBe(false);
 
-            await choose(wrapper, 3, 1);
+            await choose(wrapper, 4, 1);
 
             expect(wrapper.find(".player-settings__mark").exists()).toBe(true);
             expect(wrapper.find(".player-settings__mark use").attributes("xlink:href")).toBe("#dark");
@@ -366,7 +405,7 @@ describe("PlayerSettings", () => {
 
             expect(wrapper.find(".popover-button").attributes("aria-label")).toBe(translate("player.bar.settings"));
 
-            await choose(wrapper, 3, 1);
+            await choose(wrapper, 4, 1);
 
             expect(wrapper.find(".player-settings__mark").attributes("aria-hidden")).toBe("true");
             expect(wrapper.find(".popover-button").attributes("aria-label")).toBe(
@@ -397,7 +436,7 @@ describe("PlayerSettings", () => {
             const wrapper = mountApp(PlayerSettings);
             await nextTick();
 
-            await choose(wrapper, 3, 4);
+            await choose(wrapper, 4, 4);
             expect(useSleepTimer().isArmed.value).toBe(true);
 
             usePlayerQueue().clear();
@@ -413,7 +452,7 @@ describe("PlayerSettings", () => {
             // come back to "off" without being told.
             const wrapper = mountApp(PlayerSettings);
 
-            await choose(wrapper, 3, 1);
+            await choose(wrapper, 4, 1);
             useSleepTimer().cancel();
             await nextTick();
 

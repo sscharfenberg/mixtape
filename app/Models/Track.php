@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'composer', 'publisher', 'name', 'path', 'content_hash', 'size',
     'modified_at', 'codec', 'channel', 'duration', 'sample_rate', 'bit_rate',
     'vbr', 'cover', 'track', 'disc', 'year',
+    'replaygain_track_gain', 'replaygain_track_peak', 'replaygain_album_gain', 'replaygain_album_peak',
 ])]
 class Track extends Model
 {
@@ -43,7 +44,13 @@ class Track extends Model
      */
     const UPDATED_AT = null;
 
-    /** @return array<string, string> */
+    /**
+     * Enums for the two coded columns, numbers as numbers and the flags as booleans — so a page
+     * reading a track never compares a numeric string, and the four ReplayGain values arrive as
+     * the floats the player multiplies with.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -58,6 +65,10 @@ class Track extends Model
             'year' => 'integer',
             'vbr' => 'boolean',
             'cover' => 'boolean',
+            'replaygain_track_gain' => 'float',
+            'replaygain_track_peak' => 'float',
+            'replaygain_album_gain' => 'float',
+            'replaygain_album_peak' => 'float',
             'modified_at' => 'datetime',
             'created_at' => 'datetime',
         ];

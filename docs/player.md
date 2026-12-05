@@ -405,6 +405,117 @@ sleep timer is a fact about tonight, not a preference. For the same reason it is
 player lets go of the element**: the queue was emptied, the bar carrying its mark has gone, and a timer
 still counting would be invisible state with an interval behind it.
 
+## ReplayGain — levelling loudness between tracks
+
+A record mastered in 1986 and one mastered in 2016 can sit ten decibels apart, so a mixed queue has
+the listener reaching for the volume at every other track. ReplayGain fixes that with a measurement
+per file: how loud it is, and how far to turn it to meet a common reference. **The files carry the
+measurement; the player decides what to do with it.**
+
+The chain, end to end:
+
+| step | where | what |
+| --- | --- | --- |
+| measure | `app:replaygain` (rsgain easy mode, weekly) | writes `REPLAYGAIN_*` tags **into the files**, album gain per folder |
+| read | `Id3TagReader` → `LibraryScanService` | four nullable `tracks` columns (data-model.md) |
+| carry | `QueuePayload::entry` | `replayGain` on a queue entry — present only on a measured track |
+| apply | `usePlayerReplayGain` | one linear factor for the track playing |
+
+**Into the files rather than the database**, because the database is rebuilt from the files and the
+files travel: a measurement in a column would be lost to a rebuild, and would not follow a file
+copied onto a phone or opened in any other player.
+
+### What the tags say, and what the player makes of them
+
+The tags are rsgain easy mode's defaults: gains in dB to the **ReplayGain 2.0 reference of −18 LUFS**,
+sample peaks as linear amplitude (1 = full scale), track and album each. The player turns them into
+one factor:
+
+- **It aims at −14 LUFS**, four decibels above the tags (`REFERENCE_SHIFT_DB`). At −18 a modern master
+  is turned down by ten decibels and the whole library sounds quiet beside every other app; at −14 the
+  same master comes down by six and an old, quiet one comes UP to meet it. **Both directions** are the
+  point — turn-down-only levelling is a library levelled to its quietest record.
+- **A boost is capped by the peak**: `factor × peak ≤ 1`, so turning a track up is never what makes it
+  clip. A track with no peak on record is never boosted, and nothing is ever boosted past ×4 (+12 dB),
+  which only matters for a tag that is simply wrong.
+- **An unmeasured track is left alone**, at any setting. A half-measured library plays its measured
+  half levelled and the rest as it always has.
+- **A queue stored before a track was measured still learns it.** The measurement rides on each queue
+  entry, and a queue this browser restores from its own storage would otherwise keep what it had. So
+  on a full page load the queue takes each track's current ReplayGain from the server's copy of the
+  same tracks (`refreshMeasurements`) — order and pointer stay local, only the measurement is the
+  server's to say.
+
+The tags MUST be at −18 LUFS. A preset with another target would leave every track off by the
+difference, and nothing in a tag says which reference it was written for.
+
+### Album or track — decided by how it is playing
+
+An album heard in order takes the **album gain**, so the quiet intro stays quieter than the single
+after it, as the record was mastered. Everything else takes each track's own. The rule
+(`replayGainScope`): **shuffle is off, and the entry before or after is from the same album** —
+recognised by the album NAME and the album GAIN together, because two records that merely share a
+title ("Greatest Hits") do not share a gain, while every file of one folder carries the same one. A
+neighbour rather than the whole album, because that is what "in order" means at the moment it is
+heard: the transition into and out of this track.
+
+**The scope is held for the length of a track.** It is decided when a track starts and kept until the
+next one does, so queueing the rest of the record under a single that is playing changes nothing until
+the next track — rather than jumping the level mid-song. "Starts" is the moment the player loads a new
+queue ENTRY, compared by identity rather than id: pressing play on the song already playing builds a
+one-entry queue, restarts it, and decides afresh. The switch (below) is the exception and
+applies at once, because it is the listener asking to hear the difference.
+
+### Two halves, because `element.volume` stops at 1
+
+- **A turn-down is `element.volume`'s**: `setOutputLevelling` in `usePlayerVolume`, multiplied with the
+  level and with the sleep timer's fade — each its own factor, because they have different owners and
+  lifetimes, and one shared factor would let either overwrite the other. Like the fade, it is **never
+  written to the level**: the slider keeps saying what the listener chose, and one song's loudness is
+  never persisted as their preference.
+- **A boost can only be a Web Audio gain**: `setOutputBoost` in `useAudioAnalyser`, a `GainNode`
+  between the analyser and the speakers in the graph the Now Playing bars already use — an element can
+  be routed once, so there is one graph or none. A boost is therefore a second reason to route, and it
+  routes under the same rules plus two. **Only while the page is visible**: routed audio surviving a
+  locked screen was measured (`/dev/audio-probe`, below) on an element routed in the foreground, and
+  routing one mid-queue in a background tab is not what was measured. **Only once the element is
+  playing**: a queue restored at page load has had no gesture, and a context asked to resume without
+  one may leave that promise pending rather than refuse it — wedging the routing the bars and the taps
+  wait on as well. Until both hold, a boosted track plays at unity — quieter than meant, never louder —
+  and the routing, once made, stays for the session as the bars' does. When the player lets go of the
+  element, both factors go back to unity, so the next element is never routed for the last one's boost.
+
+### The switch
+
+A row in the settings popover, between the speed and the sleep timer: **as mastered** or **levelled**,
+two glyphs (uneven bars, even bars) with the sentences in their tooltips. On by default, remembered per
+machine in `mixtape.replaygain.v1` like the speed — how a listener wants their speakers to behave is a
+fact about the speakers, not the account.
+
+### Reading the tags — the case trap
+
+rsgain writes **uppercase** `TXXX` frames (`REPLAYGAIN_TRACK_GAIN`, …), and getID3 parses only the
+lowercase spelling into its `replay_gain` block — uppercase frames reach `tags.id3v2.text` and nowhere
+else. So `Id3TagReader` reads the TXXX text frames itself, case-insensitively, and **never** reads
+`replay_gain`: that block also carries the LAME header's encode-time gain, a different measurement to a
+different reference, which would level a file nobody has measured. Both spellings are fixtures
+(`tests/Fixtures/audio/replaygain*.mp3`).
+
+**Four columns** — track gain and peak, album gain and peak — because the two scopes each need both: a
+gain to apply and a peak to cap it by. The album's own peak is what keeps a whole record moving by one
+factor in album mode, where capping each track by its own peak would reshape the album the scope
+exists to preserve.
+
+### Rewriting the files has a cost, paid once
+
+rsgain rewrites each file it measures, so its mtime changes — and that is required rather than
+tolerated: the scanner's fast path and `mt sync` both key on size + mtime, and a tag that fits the ID3
+padding leaves the size unchanged, so with the old mtime neither would notice. The next `app:update`
+re-reads the tags and keeps every track's id (identity is the audio hash, which a tag never touches).
+The first measurement of a collection therefore means a full `mt sync` re-copy and one large backup
+upload; after it, the weekly run touches only the week's new folders. How to make that first run
+safely is in [`self-hosting/commands.md` → *Measuring ReplayGain*](self-hosting/commands.md#measuring-replaygain).
+
 ## The listening history
 
 `GET /history` (route `history`, behind auth): the events in `plays` themselves. Every other
@@ -835,6 +946,13 @@ update, or a listener reporting silence.
   `getBoundingClientRect`, and `:popover-open` is true from the first frame — so a box read on the click
   is a couple of pixels from where it lands, which makes a geometry assertion a coin flip that happens
   to keep landing heads.
+
+  **ReplayGain** is read straight off `element.volume`: the fixture's one measured album (Parklife) is
+  tagged to land on round levels, ×0.631 heard as an album and ×0.501 as a lone song, and the switch
+  takes it back to 1 and keeps it there across a reload. Both are turn-downs on purpose — a boost lives
+  in the Web Audio graph, where no element property can be read back. Which scope and which factor are
+  `usePlayerReplayGain.test.ts`'s; the graph's routing rule (a boost, visible pages only) is
+  `useAudioAnalyser.test.ts`'s.
 
   The shuffle spec asserts a **set**, not a sequence — three tracks each heard once and then the queue
   stops — which is what makes a random control testable without stubbing the randomness.

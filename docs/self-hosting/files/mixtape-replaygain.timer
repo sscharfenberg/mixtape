@@ -1,0 +1,25 @@
+# /etc/systemd/system/mixtape-replaygain.timer
+#
+# Enable with: sudo systemctl enable --now mixtape-replaygain.timer
+# — only after the first, by-hand run (see the service file).
+
+[Unit]
+Description=Weekly MixTape ReplayGain measurement
+
+[Timer]
+# SATURDAY NIGHT, AND BEFORE THE NIGHT'S BACKUP. rsgain rewrites files in /var/media,
+# and restic reading a file while it is rewritten would store whatever half it saw.
+# 23:30 leaves the steady-state run — minutes — four and a half hours before the
+# backup's 04:00, and the 05:30 library scan then reads the new tags in.
+OnCalendar=Sat *-*-* 23:30:00
+
+# NOT Persistent, unlike the scan and the backups. A catch-up run starts shortly after
+# boot, whenever that is — and a box that comes up at 03:55 would have rsgain rewriting
+# files while restic reads them at 04:00, which is the one thing this schedule exists
+# to prevent. A missed week costs a week: the new folders play unlevelled until the
+# next Saturday, and nothing is lost.
+
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

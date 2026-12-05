@@ -16,6 +16,7 @@ and package commands (`migrate`, `queue:work`, …) are not listed here — run
 | [`app:update`](#appupdate) | Scan the media library into the database (cleanup + content-hash diff) |
 | [`app:clean`](#appclean) | Delete OS/Samba junk files from the library shares (the cleanup step, standalone) |
 | [`app:audit`](#appaudit) | Report everything that can be wrong with the library — tags, structure, scan drift |
+| [`app:replaygain`](#appreplaygain) | Write ReplayGain tags into the library's files with rsgain (weekly; first run by hand) |
 | [`app:playlist`](#appplaylist) | Fill a playlist with random tracks from the scanned library |
 | [`app:db-backup`](#appdb-backup) | Dump the database to the backup drive, verify it, prune old dumps |
 | [`app:db-restore`](#appdb-restore) | Restore the database from one of those dumps (interactive, destructive) |
@@ -312,6 +313,55 @@ error.
 - `app/Console/Commands/Concerns/ResolvesLibraryAreas.php` — `--area` parsing +
   narration shared with `app:update`.
 - `app/Services/Library/LibraryCleanupService.php` — the cleanup logic.
+
+---
+
+## `app:replaygain`
+
+Measures each library area's loudness with **rsgain** and writes the result **into the files** as
+`REPLAYGAIN_*` tags — the measurement the player levels tracks by
+([`player.md` → *ReplayGain*](player.md#replaygain--levelling-loudness-between-tracks)).
+
+```
+php artisan app:replaygain {--area=*} {--path=} {--threads=2} {-v}
+```
+
+### What it does
+
+Runs `rsgain easy -S -m <threads> [-q] <area root>` once per area, stopping at the first failure:
+
+- **easy mode** treats every folder as one album and tags each file with its track gain and peak plus
+  the folder's album gain and peak, at the −18 LUFS reference the player shifts from. Do not point it at
+  a preset with another target.
+- **`-S`** skips what is already measured — per FOLDER: one new file in an album re-measures, and
+  rewrites, the whole album, because the album's gain has changed.
+- **`-q`** unless `-v`: the progress bar is for a person watching, and under the timer it would be
+  thousands of journal lines of carriage returns.
+
+It never touches the database. The files' mtimes change, so the next [`app:update`](#appupdate) reads
+the tags in (track ids are kept). Exit codes: `0` measured, `1` rsgain failed or is not installed (the
+unit's failure reporter fires), `2` a refused invocation — an unknown area, an area with no directory,
+a `--path` that is not a directory, `--threads` outside 1–16.
+
+### Arguments & options
+
+| Name | Kind | Default | Meaning |
+| --- | --- | --- | --- |
+| `--area` | option (repeatable) | all | Limit to `music` and/or `audiobooks`. |
+| `--path` | option | — | Measure this directory **instead of** the library — a scratch copy, for a trial run. |
+| `--threads` | option | `2` | How many folders rsgain measures at once (1–16). |
+| `-v` | flag | off | Show rsgain's own progress. |
+
+**The first run over a collection is made by hand**, after a verified restore and a trial with
+`--path` — it decodes everything and rewrites every file. The procedure is in
+[`self-hosting/commands.md` → *Measuring ReplayGain*](self-hosting/commands.md#measuring-replaygain);
+the weekly unit is in [`03-production-deploy.md`](self-hosting/03-production-deploy.md#scheduled-replaygain).
+
+### Related code
+
+- `app/Console/Commands/MeasureReplayGain.php` — the command.
+- `app/Services/Library/Id3TagReader.php` — reads the tags back (both spellings of the frame names).
+- `tests/Feature/Console/MeasureReplayGainTest.php` — the argv and every refusal, rsgain faked.
 
 ---
 

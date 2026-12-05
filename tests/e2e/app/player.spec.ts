@@ -649,6 +649,77 @@ test.describe("the player", () => {
     });
 });
 
+test.describe("levelling by ReplayGain", () => {
+    /*
+     * The decisions — which scope, what factor, the held scope — are usePlayerReplayGain's and
+     * pinned in Vitest. What only a browser can say is that the factor REACHES THE ELEMENT making
+     * the sound, from a queue entry the server built off the database's columns: four layers,
+     * any one of which could drop it without another noticing.
+     *
+     * The fixture's Parklife is measured to land on round levels (E2ESeeder::seedTrack): ×0.631 as
+     * an album, ×0.501 as a lone song. Both are turn-downs on purpose — a boost lives in the Web
+     * Audio graph, where no element property can be read back.
+     */
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    /** Parklife, the fixture's one measured album. */
+    const PARKLIFE = "/music/albums/019e0003-0000-7000-8000-000000000003";
+
+    /** "Tracy Jacks", one of its songs. */
+    const TRACY_JACKS = "/music/songs/019e0004-0000-7000-8000-000000000026";
+
+    /** The element's volume, as the player left it. */
+    const volume = async (page: Page): Promise<number> => (await audioState(page)).volume;
+
+    /** Choose a loudness mode in the settings popover, by its label as a listener would. */
+    const setLoudness = async (page: Page, value: "original" | "levelled"): Promise<void> => {
+        await openPopover(page, ".player-settings");
+        await page.locator(`label[for="playerLoudness-${value}"]`).click();
+        await expect(page.locator(`#playerLoudness-${value}`)).toBeChecked();
+        await page.keyboard.press("Escape");
+    };
+
+    test("plays an album in order at its album level, and a lone song at its own", async ({ page }) => {
+        await page.goto(PARKLIFE);
+        await page.locator(".subject-actions__play").click();
+        await expect(page.locator(".play-queue__row")).toHaveCount(10);
+
+        // −8 dB to −18 LUFS, shifted to −14: −4 dB.
+        await expect.poll(() => volume(page)).toBeCloseTo(10 ** (-4 / 20), 2);
+
+        // The same file alone has no album-mate beside it, so it takes its own −10 dB: −6 dB.
+        await page.goto(TRACY_JACKS);
+        await page.locator(".subject-actions__play").click();
+        await expect(page.locator(".play-queue__row")).toHaveCount(1);
+
+        await expect.poll(() => volume(page)).toBeCloseTo(10 ** (-6 / 20), 2);
+    });
+
+    test("plays at the mastered level once switched, and remembers that across a reload", async ({ page }) => {
+        await page.goto(TRACY_JACKS);
+        await page.locator(".subject-actions__play").click();
+        // The bar — and with it the <audio> — mounts once the queue has a track.
+        await expect(page.locator(".play-queue__row")).toHaveCount(1);
+        await expect.poll(() => volume(page)).toBeCloseTo(10 ** (-6 / 20), 2);
+
+        // At once, mid-track — the listener is asking to hear the difference.
+        await setLoudness(page, "original");
+        await expect.poll(() => volume(page)).toBe(1);
+
+        // The level slider never moved: levelling is not the volume.
+        await openPopover(page, ".player-volume");
+        await expect(page.locator(".player-volume__input")).toHaveValue("1");
+        await page.keyboard.press("Escape");
+
+        await page.reload();
+        await expect(page.locator(".player-bar")).toBeVisible();
+        await expect.poll(() => volume(page)).toBe(1);
+
+        await setLoudness(page, "levelled");
+        await expect.poll(() => volume(page)).toBeCloseTo(10 ** (-6 / 20), 2);
+    });
+});
+
 test.describe("the player's settings popover", () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -734,8 +805,9 @@ test.describe("the player's settings popover", () => {
             expect(fit.left).toBeGreaterThanOrEqual(0);
             expect(fit.right).toBeLessThanOrEqual(fit.viewport);
             // Every option still reachable, which is what the two above are really about:
-            // two modes, three speeds and the sleep timer's four, across the four rows.
-            await expect(page.locator(".player-settings .option-bubbles__item")).toHaveCount(11);
+            // two modes, three speeds, two loudness modes and the sleep timer's four, across
+            // the five rows.
+            await expect(page.locator(".player-settings .option-bubbles__item")).toHaveCount(13);
 
             await page.keyboard.press("Escape");
         }

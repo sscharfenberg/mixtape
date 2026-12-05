@@ -118,7 +118,32 @@ class SubjectQueueTest extends TestCase
                 // ABSENT on a song, rather than `false`. Its absence is what says "not a
                 // chapter", so the flag is one word on the rows that have it instead of a
                 // field on every row of a queue that can hold the library.
-            ->assertJsonMissingPath('props.queueTracks.0.isChapter');
+            ->assertJsonMissingPath('props.queueTracks.0.isChapter')
+                // Unmeasured, so no ReplayGain at all — absent, never zeros, which would be a claim.
+            ->assertJsonMissingPath('props.queueTracks.0.replayGain');
+    }
+
+    public function test_a_measured_song_carries_its_replaygain_to_the_player(): void
+    {
+        // The four tag values travel as they were measured — the player decides what to make of
+        // them, so nothing is pre-multiplied here.
+        $song = Track::factory()->create([
+            'replaygain_track_gain' => -7.52,
+            'replaygain_track_peak' => 0.988525,
+            'replaygain_album_gain' => -6.8,
+            'replaygain_album_peak' => 1.023438,
+        ]);
+
+        $this->actingAs(User::factory()->create());
+
+        $this->reloadOnly("/music/songs/{$song->id}", 'Music/Songs/Song/SongPage', 'queueTracks')
+            ->assertOk()
+            ->assertJsonPath('props.queueTracks.0.replayGain', [
+                'track' => -7.52,
+                'trackPeak' => 0.988525,
+                'album' => -6.8,
+                'albumPeak' => 1.023438,
+            ]);
     }
 
     public function test_a_cover_the_scan_found_becomes_a_url(): void

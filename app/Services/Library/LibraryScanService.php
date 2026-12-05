@@ -386,6 +386,11 @@ final class LibraryScanService
             'bit_rate' => $meta->bitRate,
             'vbr' => $meta->vbr,
             'cover' => $meta->hasCover,
+            // Written on every read, so a file whose tags lose their ReplayGain loses it here too.
+            'replaygain_track_gain' => $meta->trackGain,
+            'replaygain_track_peak' => $meta->trackPeak,
+            'replaygain_album_gain' => $meta->albumGain,
+            'replaygain_album_peak' => $meta->albumPeak,
             'track' => $meta->track,
             'disc' => $meta->disc,
             // The year THIS FILE claims, which is not the same question as the year its album

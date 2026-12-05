@@ -191,6 +191,8 @@ tracks
   size, modified_at                                     # with path, the "unchanged" fast-path
   codec, channel, duration, sample_rate, bit_rate, vbr, cover, track, disc
   year             int    nullable                     # what THIS FILE's tag claims — see below
+  replaygain_track_gain, replaygain_album_gain  float nullable  # dB to −18 LUFS, from the file's tags
+  replaygain_track_peak, replaygain_album_peak  float nullable  # linear; see player.md → ReplayGain
   name, name_fold
   created_at                                            # a real "date added"
   UNIQUE (type, path)

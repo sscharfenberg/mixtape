@@ -13,9 +13,11 @@ use Tests\TestCase;
  * reader), this guards the getID3 tag mapping and the audio-frame hashing itself
  * — the layer a fake can't cover, and where a real bug once hid.
  *
- * Both fixtures share byte-identical audio frames; `retagged.mp3` differs only in
+ * The fixtures share byte-identical audio frames; `retagged.mp3` differs only in
  * its ID3 tags (and their size), so it is the frozen proof that a re-tag keeps
- * the content hash — the anchor for stable track identity.
+ * the content hash — the anchor for stable track identity. `replaygain.mp3` and
+ * `replaygain-lowercase.mp3` are `tagged.mp3` plus the four REPLAYGAIN_* frames, in
+ * the two spellings found in the wild.
  */
 class Id3TagReaderTest extends TestCase
 {
@@ -56,6 +58,48 @@ class Id3TagReaderTest extends TestCase
 
         // …yet the audio-frame hash is identical, so the row id would be kept.
         $this->assertSame($original->contentHash, $retagged->contentHash);
+    }
+
+    public function test_it_reads_replaygain_in_the_upper_case_rsgain_writes(): void
+    {
+        /*
+         * `replaygain.mp3` carries the four TXXX frames the way rsgain writes them by default —
+         * REPLAYGAIN_TRACK_GAIN and friends, in upper case. getID3 recognises only the lower-case
+         * spelling, so this is the fixture that fails if the reader ever leans on getID3's own
+         * summary again: the whole library would read as unmeasured, with nothing wrong anywhere.
+         */
+        $meta = (new Id3TagReader)->read($this->fixture('replaygain.mp3'));
+
+        $this->assertSame(-7.52, $meta->trackGain);
+        $this->assertSame(0.988525, $meta->trackPeak);
+        $this->assertSame(-6.8, $meta->albumGain);
+        $this->assertSame(1.023438, $meta->albumPeak);
+    }
+
+    public function test_it_reads_replaygain_in_lower_case_too(): void
+    {
+        $meta = (new Id3TagReader)->read($this->fixture('replaygain-lowercase.mp3'));
+
+        $this->assertSame(-7.52, $meta->trackGain);
+        $this->assertSame(1.023438, $meta->albumPeak);
+    }
+
+    public function test_an_unmeasured_file_has_no_replaygain_and_tagging_keeps_its_identity(): void
+    {
+        // The untagged original reads as unmeasured — null, never 0 dB, which would be a claim.
+        $reader = new Id3TagReader;
+        $plain = $reader->read($this->fixture('tagged.mp3'));
+
+        $this->assertNull($plain->trackGain);
+        $this->assertNull($plain->trackPeak);
+        $this->assertNull($plain->albumGain);
+        $this->assertNull($plain->albumPeak);
+
+        // Measuring a file rewrites its tags and nothing else: same audio hash, same track row.
+        $this->assertSame($plain->contentHash, $reader->read($this->fixture('replaygain.mp3'))->contentHash);
+        // And the tags fitted the existing ID3 padding, so the file did not even change size —
+        // which is why the scan must notice a measured file by its mtime, not its size.
+        $this->assertSame(filesize($this->fixture('tagged.mp3')), filesize($this->fixture('replaygain.mp3')));
     }
 
     public function test_an_unreadable_file_throws_with_getid3_detail(): void

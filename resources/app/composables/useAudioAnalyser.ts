@@ -32,6 +32,20 @@
  * element away, and pulling the graph out from under a playing track to save a few objects would
  * be trading silence for nothing.
  *
+ * IT ALSO CARRIES THE ONE GAIN ABOVE UNITY THE PLAYER EVER APPLIES: a ReplayGain boost
+ * ({@link setOutputBoost}). `element.volume` stops at 1, so turning a quiet master UP can only
+ * happen in a graph, and an element can only ever have one — so the graph that exists for the
+ * bars is the graph the boost rides on, as a GainNode between the analyser and the speakers. A
+ * boost is therefore a second thing that may ask for routing, and it asks under the same rules:
+ * lazily (only a track that actually needs turning up), never into a dead context, and with two
+ * additions of its own. NEVER WHILE THE PAGE IS HIDDEN: routed audio surviving a locked screen was
+ * measured on an element routed in the foreground, and routing one mid-queue in a background tab
+ * is not what was measured. And NEVER BEFORE THE ELEMENT PLAYS: a queue restored at page load has
+ * had no gesture, and a context asked to resume without one may leave that promise pending rather
+ * than refuse it — which would wedge `routing` for the bars and the taps too. A playing element
+ * means the page has been interacted with, which is what lets a context start. Until both hold,
+ * the track plays at unity: quieter than meant, never louder.
+ *
  * A SECOND READER TAPS THE SAME GRAPH rather than routing anything of its own — see
  * {@link openAudioTap}. Only `createMediaElementSource` is one-shot; the source node it returns
  * can feed any number of analysers, so a consumer that wants a different resolution (party mode
@@ -129,6 +143,15 @@ let context: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let frame: number | null = null;
 
+/** The stage between the analyser and the speakers that carries a boost, once routed. */
+let gain: GainNode | null = null;
+
+/** The boost asked for, ≥ 1 — kept so a graph built later starts at it. */
+let boost = 1;
+
+/** Removes the listener a boost is waiting on before it may route (seen, or playing), or null. */
+let unbindBoostWait: (() => void) | null = null;
+
 /**
  * The routed element's source node — kept because it is the one thing every tap hangs off, and
  * because it can never be made a second time for the same element.
@@ -172,6 +195,15 @@ async function routeOnce(): Promise<void> {
      */
     if (typeof AudioContext === "undefined") return;
 
+    // A boost is the only reason left, and the page is hidden — which a `play` retry from the
+    // lock screen can arrive in. Wait to be seen, as {@link setOutputBoost} would have; with no
+    // boost wanted either, there is no reason to route at all.
+    if (consumers === 0 && taps === 0 && document.visibilityState !== "visible") {
+        routeForBoost();
+
+        return;
+    }
+
     context ??= new AudioContext();
 
     if (context.state !== "running") {
@@ -192,11 +224,17 @@ async function routeOnce(): Promise<void> {
     analyser ??= context.createAnalyser();
     analyser.fftSize = FFT_SIZE;
 
+    // The boost's stage, built before the routing so the element is never heard unboosted for a
+    // frame once a boost is what asked for the graph.
+    gain = context.createGain();
+    gain.gain.value = boost;
+
     // The one irreversible call in this file. Guarded by `routed` above, because a second one on
     // the same element throws rather than being ignored.
     source = context.createMediaElementSource(element);
     source.connect(analyser);
-    analyser.connect(context.destination);
+    analyser.connect(gain);
+    gain.connect(context.destination);
     routed = element;
 
     isAnalysing.value = consumers > 0;
@@ -280,6 +318,9 @@ export function setAnalyserBands(count: number): void {
 export function bindAnalyserElement(audio: HTMLAudioElement | null): void {
     unbindRetry?.();
     unbindRetry = null;
+    // A boost's wait belonged to the element it was waiting on.
+    unbindBoostWait?.();
+    unbindBoostWait = null;
 
     element = audio;
 
@@ -287,6 +328,7 @@ export function bindAnalyserElement(audio: HTMLAudioElement | null): void {
         stopReading();
         routed = null;
         analyser = null;
+        gain = null;
         source = null;
 
         return;
@@ -298,10 +340,67 @@ export function bindAnalyserElement(audio: HTMLAudioElement | null): void {
     if (routed !== audio) {
         routed = null;
         analyser = null;
+        gain = null;
         source = null;
     }
 
     if (consumers > 0 || taps > 0) void route();
+    else routeForBoost();
+}
+
+/**
+ * Route the element for a boost once it may be: the page visible AND the element playing — see
+ * the module note on why each. Whichever is missing is waited for with one listener (the page's
+ * `visibilitychange`, the element's `play`), which comes back here to check the other; a boost
+ * that has gone by then routes nothing.
+ *
+ * @param playing true when called from the element's own `play`, where `paused` is the one
+ *                reading not to trust: the event is the proof
+ */
+function routeForBoost(playing = false): void {
+    unbindBoostWait?.();
+    unbindBoostWait = null;
+
+    const target = element;
+    if (target === null || routed === target || boost <= 1) return;
+
+    if (document.visibilityState !== "visible") {
+        const onChange = (): void => routeForBoost();
+        document.addEventListener("visibilitychange", onChange);
+        unbindBoostWait = () => document.removeEventListener("visibilitychange", onChange);
+
+        return;
+    }
+
+    if (!playing && target.paused) {
+        const onPlay = (): void => routeForBoost(true);
+        target.addEventListener("play", onPlay);
+        unbindBoostWait = () => target.removeEventListener("play", onPlay);
+
+        return;
+    }
+
+    void route();
+}
+
+/**
+ * Turn the output UP by a factor — ReplayGain's boost for a quiet master (usePlayerReplayGain).
+ *
+ * Only the part above unity comes here; the part below is `element.volume`'s, which needs no graph
+ * (usePlayerVolume's `setOutputLevelling`). A factor above 1 routes the element if nothing has yet,
+ * under the rules in the module note; until the graph exists the track simply plays at unity,
+ * which is quieter than meant and never louder. Back at 1 the GainNode stays in the graph at
+ * unity — routing cannot be undone, and a unity gain is the same as none — and a wait for the
+ * moment to route is dropped.
+ *
+ * @param factor the linear gain to apply, clamped to at least 1; the caller has already capped it
+ *               by the track's peak, so it cannot push a sample past full scale
+ */
+export function setOutputBoost(factor: number): void {
+    boost = Number.isFinite(factor) ? Math.max(1, factor) : 1;
+
+    if (gain !== null) gain.gain.value = boost;
+    routeForBoost();
 }
 
 /** Options for {@link openAudioTap} — the analyser settings a tap's own node is built with. */
@@ -449,8 +548,12 @@ export function resetAudioAnalyserForTests(): void {
     stopReading();
     unbindRetry?.();
     unbindRetry = null;
+    unbindBoostWait?.();
+    unbindBoostWait = null;
     consumers = 0;
     taps = 0;
+    boost = 1;
+    gain = null;
     bands = ANALYSER_DEFAULT_BANDS;
     element = null;
     routed = null;
