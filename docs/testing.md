@@ -175,6 +175,11 @@ the script or stream that never loaded. That makes every spec a CSP test for the
 enforcing one and the nonced theme snippet runs under it, since a run that fell back to report-only
 would leave the guard watching nothing.
 
+**Chromium runs every spec; one also runs in WebKit.** `app/tooltip-webkit.spec.ts` sets
+`browserName: "webkit"`, because Safari's layout hangs (a page that stops answering, with nothing in the
+console) appear in no other engine. It detects one by racing a trivial `page.evaluate` against a timer.
+CI installs both browsers; on a workstation, `npx playwright install webkit` once.
+
 **It needs a seeded database and playable audio — but no real media library.** The rows come from the
 seeder; the *files* are written by `seedMediaFiles`, which drops a copy of the committed one-second mp3
 fixture at every path the seeder claims and points `MIXTAPE_MUSIC_PATH` at that throwaway directory. Nothing

@@ -231,10 +231,11 @@ jobs:
           restore-keys: |
             playwright-${{ runner.os }}-
 
-      # --with-deps also installs the system libraries headless Chromium needs, which
-      # the runner does not ship and which the cache above cannot supply.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # --with-deps also installs the system libraries the headless browsers need, which
+      # the runner does not ship and which the cache above cannot supply. WebKit is for
+      # tooltip-webkit.spec.ts alone: Safari's layout hangs show in no other engine.
+      - name: Install Chromium and WebKit
+        run: npx playwright install --with-deps chromium webkit
 
       # Stands the app up itself: throwaway sqlite, E2ESeeder, artisan serve on :8100.
       # CI is set by Actions, which the Playwright config keys off — one worker (no
