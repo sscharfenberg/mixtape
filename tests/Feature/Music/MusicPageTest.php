@@ -9,6 +9,7 @@ use App\Models\Play;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -267,6 +268,39 @@ class MusicPageTest extends TestCase
             );
     }
 
+    public function test_every_latest_set_breaks_a_tied_date_on_the_id(): void
+    {
+        /*
+         * One bulk copy stamps a whole batch of files with the same second, so a tied date is the
+         * ORDINARY state of `latest` — and LIMIT over a tie answers with whichever rows the engine
+         * meets first, a card that changes on reload with nothing new. Every row here is inserted
+         * in DESCENDING id order, so an order that stopped at the date would hand back the
+         * insertion order rather than the ids the assertion expects.
+         */
+        $ids = fn () => collect(range(1, 5))->map(fn () => (string) Str::uuid())->sortDesc()->values();
+        [$songs, $albums, $performers, $owners, $genres] = [$ids(), $ids(), $ids(), $ids(), $ids()];
+        $stamp = now()->subDay()->startOfSecond();
+
+        foreach (range(0, 4) as $i) {
+            $owner = Artist::factory()->create(['id' => $owners[$i]]);
+            Track::factory()->create([
+                'id' => $songs[$i],
+                'collection_id' => Collection::factory()->create(['id' => $albums[$i], 'album_artist_id' => $owner->id])->id,
+                'artist_id' => Artist::factory()->create(['id' => $performers[$i]])->id,
+                'genre_id' => Genre::factory()->create(['id' => $genres[$i]])->id,
+                'modified_at' => $stamp,
+            ]);
+        }
+
+        $response = $this->actingAs(User::factory()->create())->get('/music');
+        $first4 = fn ($all) => $all->sort()->values()->take(4)->all();
+
+        $this->assertSame($first4($songs), collect($this->inertiaProp($response, 'songs.latest'))->pluck('id')->all());
+        $this->assertSame($first4($albums), collect($this->inertiaProp($response, 'albums.latest'))->pluck('id')->all());
+        $this->assertSame($first4($performers->merge($owners)), collect($this->inertiaProp($response, 'artists.latest'))->pluck('id')->all());
+        $this->assertSame($first4($genres), collect($this->inertiaProp($response, 'genres.latest'))->pluck('id')->all());
+    }
+
     public function test_songs_popular_ranks_by_plays_and_includes_a_single_play(): void
     {
         $user = User::factory()->create();
@@ -403,8 +437,9 @@ class MusicPageTest extends TestCase
 
     public function test_stats_count_music_only(): void
     {
-        // Three music files (each mints its own album/artist/genre) plus one
-        // audiobook chapter, which must NOT count toward the music stats.
+        // Three music files (each mints its own album/genre, a performer AND the album's own
+        // album-artist — six artists, every one credited with a song) plus one audiobook
+        // chapter, which must NOT count toward the music stats.
         Track::factory()->count(3)->create(['size' => 1000]);
         Track::factory()->audiobook()->create(['size' => 999999]);
 
@@ -414,9 +449,31 @@ class MusicPageTest extends TestCase
                 ->where('stats.songs', 3)
                 ->where('stats.sizeBytes', 3000) // audiobook's size excluded
                 ->where('stats.albums', 3)
-                ->where('stats.artists', 3)
+                ->where('stats.artists', 6)
                 ->where('stats.genres', 3)
             );
+    }
+
+    public function test_the_artist_count_is_the_artists_listings_own_total(): void
+    {
+        /*
+         * A compilation owner performs nothing — every track tags somebody else — yet the Artists
+         * listing lists them, and ArtistCredits credits them with their records' songs. Counting
+         * only performers would make the card report fewer artists than the page it sits beside.
+         */
+        $owner = Artist::factory()->create(['name' => 'Various Artists']);
+        $compilation = Collection::factory()->create(['album_artist_id' => $owner->id]);
+        $performer = Artist::factory()->create(['name' => 'Somebody']);
+        Track::factory()->count(2)->create(['collection_id' => $compilation->id, 'artist_id' => $performer->id]);
+
+        $user = User::factory()->create();
+        $listed = $this->inertiaProp($this->actingAs($user)->get('/music/artists'), 'stats.total');
+
+        $this->assertSame(2, $listed);
+
+        $this->actingAs($user)
+            ->get('/music')
+            ->assertInertia(fn (Assert $page) => $page->where('stats.artists', $listed));
     }
 
     public function test_the_listening_time_is_everybodys_music_and_not_the_viewers_alone(): void

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mountApp } from "Testing/mount";
 import DataTablePagination from "./DataTablePagination.vue";
 
@@ -41,6 +41,14 @@ describe("DataTablePagination", () => {
         it("reads sensibly for an empty listing", () => {
             expect(paginate(1, 25, 0).find(".dt-pagination__info").text()).toBe("1–0 / 0");
         });
+
+        it("groups the digits in the reader's locale, like the stats tile above the table", () => {
+            // A bare "9949" under a tile reading "9.949" looks like two different numbers.
+            expect(paginate(398, 25, 9949).find(".dt-pagination__info").text()).toBe("9.926–9.949 / 9.949");
+
+            const english = mountApp(DataTablePagination, { props: { page: 1, pageSize: 25, total: 9949 }, locale: "en" });
+            expect(english.find(".dt-pagination__info").text()).toBe("1–25 / 9,949");
+        });
     });
 
     describe("the page-number window", () => {
@@ -63,6 +71,23 @@ describe("DataTablePagination", () => {
 
         it("marks more pages behind but not ahead at the end", () => {
             expect(pageStrip(paginate(20, 25, 500))).toStrictEqual(["…", "18", "19", "20"]);
+        });
+
+        it("keys the two gaps apart when the window grows from none to both", async () => {
+            /*
+             * Both gaps are "…", and keyed by their text they collide. The collision only reaches
+             * Vue's diff when both gaps are new at once — a short list growing into a long one —
+             * because otherwise the trailing gap is matched from the end before the middle is
+             * compared. Vue says so in a warning, which is all a test can see of it.
+             */
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const wrapper = paginate(1, 25, 75);
+
+            await wrapper.setProps({ page: 5, total: 500 });
+
+            expect(pageStrip(wrapper)).toStrictEqual(["…", "3", "4", "5", "6", "7", "…"]);
+            expect(warn.mock.calls.flat().join(" ")).not.toContain("Duplicate keys");
+            warn.mockRestore();
         });
 
         it("marks the current page for assistive tech", () => {
@@ -150,6 +175,43 @@ describe("DataTablePagination", () => {
 
         it("is hidden when there is only one page", () => {
             expect(paginate(1, 25, 20).find("#jumpToPage").exists()).toBe(false);
+        });
+
+        it("follows the page being shown, so Enter does not jump back to where the reader started", async () => {
+            // The bar survives every visit (they are all preserveState): seeded once, the field
+            // would still say 1 after two presses of Next.
+            const wrapper = paginate(1, 25, 500);
+            const input = wrapper.find("#jumpToPage");
+
+            await wrapper.setProps({ page: 3 });
+            expect((input.element as HTMLInputElement).value).toBe("3");
+
+            await input.trigger("keydown.enter");
+            expect(wrapper.emitted("navigate")).toStrictEqual([[3]]);
+        });
+
+        it("refuses something that is not a number, rather than sending ?page=NaN", async () => {
+            const wrapper = paginate(4, 25, 500);
+            const input = wrapper.find("#jumpToPage");
+
+            await input.setValue("abc");
+            await input.trigger("keydown.enter");
+            await input.setValue("");
+            await input.trigger("keydown.enter");
+
+            expect(wrapper.emitted("navigate")).toBeUndefined();
+            // And the field goes back to the page on screen instead of keeping the junk.
+            expect((input.element as HTMLInputElement).value).toBe("4");
+        });
+
+        it("reads a fractional page as the whole page it falls on", async () => {
+            const wrapper = paginate(1, 25, 500);
+            const input = wrapper.find("#jumpToPage");
+
+            await input.setValue("12.7");
+            await input.trigger("keydown.enter");
+
+            expect(wrapper.emitted("navigate")).toStrictEqual([[12]]);
         });
     });
 

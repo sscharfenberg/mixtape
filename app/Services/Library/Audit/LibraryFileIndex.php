@@ -79,9 +79,11 @@ final class LibraryFileIndex
             $other[$key] = [];
 
             foreach ((new Finder)->files()->in($root)->followLinks() as $file) {
-                // Backslashes normalised for the same reason the scanner does it: a path that
-                // came in from a Samba client must compare equal to the one in the database.
-                $relative = str_replace('\\', '/', $file->getRelativePathname());
+                // Finder's relative path UNALTERED, because it is the same string the scanner
+                // stores (the area root sliced off the absolute path) and scan drift compares the
+                // two byte for byte. On Linux a backslash is an ordinary character in a name, not a
+                // separator, so rewriting one here would make that file disagree with its own row.
+                $relative = $file->getRelativePathname();
 
                 if (in_array(strtolower($file->getExtension()), $extensions, true)) {
                     $audio[$key][] = $relative;

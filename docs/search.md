@@ -202,8 +202,11 @@ path.
   a clock and a count picks up its locale's separators in the client, and a bag because the kinds do not
   agree on which two they carry. **A count or a name, never a phrase** — `"12 Alben"` composed in PHP would
   be German on a page being read in English, which is the app's raw-values rule doing exactly what it is
-  for. **A null fact draws no pip**: an artist credited on albums who performs no tracks, and a file whose
-  tags carried no duration, are both real, and "0:00" reads as a broken row rather than as an absence.
+  for. **A null fact draws no pip**: an artist credited with nothing playable, and a file whose tags
+  carried no duration, are both real, and "0:00" reads as a broken row rather than as an absence. An
+  artist's runtime is over everything CREDITED to them (`ArtistCredits`, music only), the same number the
+  Artists listing and their own page print — so a compilation owner who performs nothing still has one.
+  Correlated rather than the listing's grouped join: nothing sorts by it and the group returns five rows.
   Which glyph and which order belongs to `SearchResults`, since both are layout decisions.
 
 ### On the client

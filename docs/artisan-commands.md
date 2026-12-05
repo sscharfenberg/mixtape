@@ -162,7 +162,7 @@ php artisan app:role <login-name> user          # a listener again (see below)
 Scans the media library on disk into the database.
 
 ```
-php artisan app:update {--area=*} {--skip-cleanup} {--reread}
+php artisan app:update {--area=*} {--skip-cleanup} {--reread} {--allow-mass-delete}
 ```
 
 ### Why it exists
@@ -182,8 +182,8 @@ whenever files are added, removed, re-tagged, or moved.
    Per area, in one transaction: unchanged files fast-path on
    `(path, size, mtime)`; a same-path byte change is a re-tag (update in place); a
    new path is hash-matched against vanished rows to catch renames; the rest are
-   inserts; gone files are relink-then-cascade deleted; orphan
-   taxonomy/collections are pruned.
+   inserts; gone files are relink-then-cascade deleted (unless the mass-delete guard below
+   keeps them); orphan taxonomy/collections are pruned.
 3. **Reconcile each container** — an album's or book's cover image, and its **year**. Both are
    facts about a CONTAINER derived from its files, so neither can be written by a single track:
    the year moves only when **every file of the container agrees** on one, which is what stops a
@@ -233,6 +233,7 @@ the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
 | `--area` | option (repeatable) | all | Limit to `music` and/or `audiobooks`. |
 | `--skip-cleanup` | flag | off | Skip the junk-file cleanup step. |
 | `--reread` | flag | off | Read every file's tags again, ignoring the unchanged-file fast path (slow — see the note above). |
+| `--allow-mass-delete` | flag | off | Delete the rows of missing files however many there are — lifts both deletion guards below, for a removal that is meant. |
 
 ### Config (`config/mixtape.php`)
 
@@ -240,8 +241,8 @@ the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
   area (`MIXTAPE_*_PATH`; default under `/var/media`).
 - `scan.extensions` — audio extensions to scan (default `['mp3']`).
 - `scan.cleanup_masks` — junk-file patterns for the cleanup step.
-- `scan.alert_email` — where a **fatal** scan error is e-mailed
-  (`MIXTAPE_SCAN_ALERT_EMAIL`; empty → log only). The run always logs to the
+- `scan.alert_email` — where a **fatal** scan error, a tripped deletion guard and the
+  skipped-files summary are e-mailed (`MIXTAPE_SCAN_ALERT_EMAIL`; empty → log only). The run always logs to the
   `library` channel (`storage/logs/library.log`) and exits non-zero on failure.
 
 > **Unused areas:** leave an area's path **empty (or unset)** to disable it — the
@@ -258,7 +259,23 @@ the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
 > problem, it is **escalated like a failure**: logged, e-mailed to
 > `scan.alert_email` (`LibraryAreasEmpty`), and the command **exits non-zero** —
 > but healthy areas in the same run still scan normally. To genuinely empty an
-> area, remove the rows deliberately rather than via a scan that found nothing.
+> area, run the scan with `--allow-mass-delete`, never rely on a scan that found nothing.
+
+> **Mass-delete guard:** the empty-directory guard only sees a WHOLE area vanish. A folder
+> under the area that is a mount or a symlink of its own, and is not there when the scan runs,
+> leaves the rest of the area in place — so the scan finds thousands of files and calls every
+> row beneath the missing folder an orphan. Deleting those is unrecoverable: the cascades take
+> their plays, playlist entries, ratings, shares and bookmarks, and when the folder returns its
+> files come back as new rows with new ids. So when the rows a scan would delete are **more
+> than 50 AND more than 10 % of the area** (`LibraryScanService::MASS_DELETE_MIN_ROWS` /
+> `MASS_DELETE_MAX_SHARE`), it deletes **none** of them, still applies everything else it found
+> (new, changed and moved files), and escalates like the empty area: logged, e-mailed
+> (`LibraryDeletionsWithheld`, with "N of M rows" per area), exit non-zero. Both limits must be
+> passed: the floor keeps a small library curatable, the share keeps a large one protected.
+> Ordinary curation — an album, a discography — stays under a tenth of a library this size; a
+> single long audiobook can be more than a tenth of the audiobook area, and removing one takes
+> the flag. If the files should be there, fix the mount and scan again; if they were removed on
+> purpose, `app:update --allow-mass-delete`.
 
 > **Resilience:** a file that can't be read is skipped rather than aborting the
 > run — but never silently:
@@ -267,7 +284,15 @@ the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
 > files were skipped the run e-mails an end-of-run summary (`LibraryScanSkipped`,
 > each path + reason) to `scan.alert_email`. Skips are non-fatal (exit 0); only a
 > structural failure (a configured-but-missing path, a DB error) aborts and
-> triggers the failure alert. Malformed files often re-mux clean with
+> triggers the failure alert.
+>
+> **A file whose path cannot be stored is skipped the same way**: a name that is not valid
+> UTF-8 (Postgres refuses it — `app:audit`'s encoding check lists every one) or a path longer
+> than the 512-character column. Tags are **cut to their columns** instead (255 for names, title
+> and composer, 128 for the publisher; a name whose `name_fold` would be longer is cut until the
+> fold fits), and a disc or track number outside 1–32767 reads as none — the columns are
+> `smallint`. Each of those would otherwise fail the whole area's transaction on Postgres while
+> sqlite, which ignores widths, stored it. Malformed files often re-mux clean with
 > `ffmpeg -i in.mp3 -c copy fixed.mp3`, after which the next scan imports them.
 
 ### Related code
@@ -278,7 +303,9 @@ the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
 - `app/Services/Library/LibraryScanService.php` — the content-hash diff.
 - `app/Services/Library/Id3TagReader.php` (+ `Contracts/TagReader.php`) — getID3
   tag/stream reading and the audio-frame hash.
-- `app/Mail/LibraryScanFailed.php` — the failure alert e-mail.
+- `app/Mail/LibraryScanFailed.php` — the failure alert e-mail; `LibraryAreasEmpty.php` and
+  `LibraryDeletionsWithheld.php` — the two guard alerts; `LibraryScanSkipped.php` — the
+  skipped-files summary.
 - `config/mixtape.php`, the `library` channel in `config/logging.php`.
 
 ---
@@ -563,7 +590,8 @@ affordable.
 
 ### What it does
 
-1. Refuses if the backup drive is not mounted — see the trap below.
+1. Refuses if the backup drive is not mounted — see the trap below — or the retention window
+   is not a whole number of days, at least 1.
 2. `pg_dump --format=custom --no-owner --no-privileges` to a `.partial` file.
 3. Reads the archive's table of contents back with `pg_restore --list`.
 4. Renames it into place only if that succeeded.
@@ -587,7 +615,7 @@ user) and never on the command line.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--path=` | `config('mixtape.backup.path')` | Where to write. |
-| `--retention-days=` | `config('mixtape.backup.retention_days')` (30) | Delete dumps older than this. |
+| `--retention-days=` | `config('mixtape.backup.retention_days')` (30) | Delete dumps older than this. Must be a whole number ≥ 1 — anything else (a blank env value, `thirty`, `0`, a negative) refuses the run before it dumps or prunes, because cast to a number those are a window of 0 days, which prunes every dump but today's. Not checked with `--keep-all`, which prunes nothing. |
 | `--keep-all` | off | Write the dump and prune nothing. |
 
 ### The trap it guards

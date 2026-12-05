@@ -15,9 +15,11 @@
  * / total" in the same place, so a reader meets one pager throughout the app. What
  * a size Select would offer on a list with one column is a setting nobody came for.
  *****************************************************************************/
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import Select from "Components/Form/Select/Select.vue";
 import Icon from "Components/UI/Icon.vue";
+import { formatDecimals } from "Utils/formatting";
 const props = withDefaults(
     defineProps<{
         /** Current page number (1-based). */
@@ -42,12 +44,22 @@ const emit = defineEmits<{
     /** Emitted when the user changes the page size. */
     pageSizeChange: [size: number];
 }>();
+const { locale } = useI18n();
 /** Total number of pages for the current total + page size. */
 const totalPages = computed(() => Math.ceil(props.total / props.pageSize));
 /** First row number displayed on the current page (1-based). */
 const from = computed(() => (props.page - 1) * props.pageSize + 1);
 /** Last row number displayed on the current page. */
 const to = computed(() => Math.min(props.page * props.pageSize, props.total));
+/**
+ * The "from–to / total" readout in the reader's locale — "1–25 / 9.949" in German. Grouped like
+ * every other count in the app, so the total under a listing reads as the same number as the
+ * stats tile above it rather than as a bare "9949".
+ */
+const readout = computed(() => {
+    const count = (value: number): string => formatDecimals(value, locale.value);
+    return `${count(from.value)}–${count(to.value)} / ${count(props.total)}`;
+});
 /**
  * Visible page numbers with ellipsis truncation — a sliding window of NEIGHBORS
  * pages either side of the current page. First/last already have dedicated icon
@@ -67,11 +79,43 @@ const visiblePages = computed(() => {
     if (end < total) pages.push("...");
     return pages;
 });
-/** User-entered page number for the "jump to page" input. */
-const jumpToPage = ref(props.page);
-/** Clamp the entered page to the valid range before navigating. */
+/**
+ * A key for one entry of the strip. A page's own number is unique, but the two gaps would both
+ * be "...", and duplicate keys let Vue patch one gap's node into the other's place — so each gap
+ * is named for the side it stands on (the leading one is always first, the trailing one never).
+ */
+const pageKey = (entry: number | "...", index: number): string | number =>
+    entry === "..." ? (index === 0 ? "gap-before" : "gap-after") : entry;
+/**
+ * What the reader has typed into the "jump to page" input. A string as well as a number,
+ * because `v-model.number` hands back the raw text whenever it cannot parse it ("abc").
+ */
+const jumpToPage = ref<number | string>(props.page);
+/**
+ * Keep the field on the page being shown. The bar survives every visit (they are all
+ * `preserveState`), so a value seeded once would still read "1" after two presses of Next — and
+ * Enter in it would jump straight back there.
+ */
+watch(
+    () => props.page,
+    page => {
+        jumpToPage.value = page;
+    }
+);
+/**
+ * Navigate to the entered page, read as a whole number and clamped to the pages that exist.
+ *
+ * Anything that is not a number (blank, "abc") is refused and the field reset to the current
+ * page, rather than sent on — `Number("abc")` is NaN, and NaN goes into the URL as `?page=NaN`.
+ */
 function onJumpToPage() {
-    const clamped = Math.max(1, Math.min(totalPages.value, jumpToPage.value));
+    const raw = String(jumpToPage.value).trim();
+    const entered = raw === "" ? Number.NaN : Math.trunc(Number(raw));
+    if (!Number.isFinite(entered)) {
+        jumpToPage.value = props.page;
+        return;
+    }
+    const clamped = Math.max(1, Math.min(totalPages.value, entered));
     jumpToPage.value = clamped;
     emit("navigate", clamped);
 }
@@ -98,7 +142,7 @@ const pageSizeOptions = [25, 50, 100].map(s => ({ value: String(s), label: Strin
             >
                 <icon name="chevron" :size="1" :additional-classes="['left']" />
             </button>
-            <template v-for="p in visiblePages" :key="p">
+            <template v-for="(p, index) in visiblePages" :key="pageKey(p, index)">
                 <span v-if="p === '...'" class="dt-pagination__ellipsis">…</span>
                 <button
                     v-else
@@ -142,7 +186,7 @@ const pageSizeOptions = [25, 50, 100].map(s => ({ value: String(s), label: Strin
             />
         </div>
         <div class="dt-pagination__col">
-            <span class="dt-pagination__info">{{ from }}–{{ to }} / {{ total }}</span>
+            <span class="dt-pagination__info">{{ readout }}</span>
             <Select
                 v-if="!fixedPageSize"
                 :options="pageSizeOptions"

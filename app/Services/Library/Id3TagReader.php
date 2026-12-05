@@ -79,7 +79,8 @@ final class Id3TagReader implements TagReader
             sampleRate: isset($audio['sample_rate']) ? (int) $audio['sample_rate'] : null,
             bitRate: isset($audio['bitrate']) ? (int) round((float) $audio['bitrate']) : null,
             vbr: ($audio['bitrate_mode'] ?? null) === 'vbr',
-            hasCover: ! empty($comments['picture']) || ! empty($info['id3v2']['APIC']) || ! empty($info['id3v2']['PIC']),
+            // APIC (ID3v2.3/2.4) or PIC (ID3v2.2) — the frames an embedded picture lives in.
+            hasCover: ! empty($info['id3v2']['APIC']) || ! empty($info['id3v2']['PIC']),
             trackGain: $this->gain($userText['replaygain_track_gain'] ?? null),
             trackPeak: $this->peak($userText['replaygain_track_peak'] ?? null),
             albumGain: $this->gain($userText['replaygain_album_gain'] ?? null),
@@ -196,14 +197,28 @@ final class Id3TagReader implements TagReader
         return null;
     }
 
-    /** Leading integer of a tag, so `"3/12"` → `3` and a bare `"5"` → `5`. */
+    /**
+     * Leading integer of a tag, so `"3/12"` → `3` and a bare `"5"` → `5` — or null above 32767.
+     *
+     * BOUNDED BECAUSE THE COLUMNS ARE `smallint` on Postgres, and a digit run can be anything: a
+     * tag reading "20210512" is a date somebody typed into the wrong frame. Postgres refuses it,
+     * inside the area's transaction, so one such file would fail the whole area's scan every
+     * night while sqlite stored it happily. Zero stays a number: track 0 is how a hidden track
+     * before the first one is tagged, and it belongs ahead of track 1.
+     */
     private function num(?string $value): ?int
     {
         if ($value === null || ! preg_match('/\d+/', $value, $m)) {
             return null;
         }
 
-        return (int) $m[0];
+        $number = ltrim($m[0], '0');
+
+        if ($number === '') {
+            return 0;
+        }
+
+        return strlen($number) <= 5 && (int) $number <= 32767 ? (int) $number : null;
     }
 
     /** First 4-digit year found in the year/date/recording-time frames. */

@@ -17,6 +17,7 @@ use App\Models\Track;
 use App\Models\User;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Library\LibraryScanService;
+use App\Services\Search\FoldedSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -1057,5 +1058,221 @@ class LibraryScanServiceTest extends TestCase
 
         $this->assertSame(1, $summary->covers());
         $this->assertSame('rock/cover.jpg', Collection::sole()->cover_path);
+    }
+
+    /**
+     * Write `$count` files under `$folder`, one album's worth of tags each, so a mass-delete test
+     * can make a whole folder vanish the way an unmounted share does.
+     *
+     * @return list<string> the files' absolute paths
+     */
+    private function folderOf(string $folder, int $count): array
+    {
+        return array_map(fn (int $n) => $this->media(sprintf('%s/%03d.mp3', $folder, $n), [
+            'hash' => "{$folder}-{$n}", 'title' => "Song {$n}", 'artist' => ucfirst($folder), 'album' => ucfirst($folder), 'track' => $n,
+        ]), range(1, $count));
+    }
+
+    public function test_a_folder_vanishing_past_the_mass_delete_guard_deletes_nothing(): void
+    {
+        /*
+         * THE DATA LOSS THIS GUARD EXISTS FOR. A folder under the area that is its own mount (or a
+         * symlink) is down at scan time: the area still yields files, so the empty-area guard never
+         * trips, and every row beneath the folder reads as an orphan. The cascades would take their
+         * plays, playlist entries, ratings, shares and bookmarks — and when the folder comes back,
+         * its files return as new rows with new ids. 60 of 70 rows is past both limits.
+         */
+        $this->folderOf('mount', 60);
+        $this->folderOf('local', 10);
+        $this->scan();
+
+        $doomed = Track::where('path', 'mount/001.mp3')->sole();
+        $listener = User::factory()->create();
+        Play::create(['user_id' => $listener->id, 'track_id' => $doomed->id, 'played_at' => now()]);
+
+        $this->removeDir($this->root.'/mount');
+        $this->media('local/new.mp3', ['hash' => 'brand-new', 'title' => 'New', 'artist' => 'Local', 'album' => 'Local']);
+
+        $summary = $this->scanner->scan([TrackType::Music]);
+        $result = $summary->results[TrackType::Music->value];
+
+        $this->assertSame(0, $summary->deleted());
+        $this->assertSame(60, $result->withheldDeletions);
+        $this->assertSame(70, $result->areaRows);
+        $this->assertSame(71, Track::count(), 'every row kept, and the rest of the diff still applied');
+        $this->assertNotNull(Track::find($doomed->id));
+        $this->assertSame(1, Play::count());
+    }
+
+    public function test_the_flag_lets_a_deliberate_mass_removal_through(): void
+    {
+        $this->folderOf('mount', 60);
+        $this->folderOf('local', 10);
+        $this->scan();
+
+        $this->removeDir($this->root.'/mount');
+
+        $summary = $this->scanner->scan([TrackType::Music], allowMassDelete: true);
+
+        $this->assertSame(60, $summary->deleted());
+        $this->assertSame(0, $summary->results[TrackType::Music->value]->withheldDeletions);
+        $this->assertSame(10, Track::count());
+    }
+
+    public function test_a_removal_within_either_limit_still_deletes(): void
+    {
+        // BOTH limits must be passed. 40 of 45 is nearly the whole area but within the 50-row floor,
+        // which is what keeps a small library curatable; a large share of rows alone is not enough.
+        $this->folderOf('gone', 40);
+        $this->folderOf('kept', 5);
+        $this->scan();
+        $this->removeDir($this->root.'/gone');
+
+        $this->assertSame(40, $this->scanner->scan([TrackType::Music])->deleted());
+
+        // And past the floor but within a tenth: 51 of 520 rows is a box set out of a library, the
+        // ordinary curation the share exists to leave alone.
+        $this->folderOf('box', 51);
+        $this->folderOf('rest', 464);
+        $this->scan();
+        $this->removeDir($this->root.'/box');
+
+        $this->assertSame(51, $this->scanner->scan([TrackType::Music])->deleted());
+        $this->assertSame(469, Track::count());
+    }
+
+    public function test_the_flag_also_empties_an_area_on_purpose(): void
+    {
+        // The empty-area guard has the same release: a deliberate clear is the flag, never a scan
+        // that merely found nothing.
+        $this->folderOf('all', 3);
+        $this->scan();
+        $this->removeDir($this->root.'/all');
+
+        $summary = $this->scanner->scan([TrackType::Music], allowMassDelete: true);
+
+        $this->assertFalse($summary->results[TrackType::Music->value]->skippedEmpty);
+        $this->assertSame(3, $summary->deleted());
+        $this->assertSame(0, Track::count());
+    }
+
+    public function test_tags_longer_than_their_columns_are_cut_to_fit(): void
+    {
+        /*
+         * Postgres refuses a value wider than its column, inside the area's transaction — so one
+         * over-long tag failed the WHOLE area's scan every night, while sqlite (which ignores the
+         * width) stored it and kept this suite green. The widths are the migrations'.
+         */
+        $long = str_repeat('Longer', 70); // 420 characters
+        $this->media('a/01.mp3', [
+            'hash' => 'w1', 'title' => $long, 'artist' => $long, 'album' => $long, 'genre' => $long,
+            'composer' => $long, 'publisher' => $long,
+        ]);
+
+        $this->scan();
+
+        $track = Track::query()->sole();
+        $this->assertSame(255, mb_strlen($track->name));
+        $this->assertSame(mb_substr($long, 0, 255), $track->name);
+        $this->assertSame(255, mb_strlen($track->composer));
+        $this->assertSame(128, mb_strlen($track->publisher));
+        $this->assertLessThanOrEqual(255, mb_strlen(Artist::query()->sole()->name));
+        $this->assertLessThanOrEqual(255, mb_strlen(Collection::query()->sole()->name));
+        $this->assertLessThanOrEqual(255, mb_strlen(Genre::query()->sole()->name));
+
+        // The cut name is the lookup as well as the INSERT, so reading the file again finds the
+        // same rows instead of minting a second, differently truncated set.
+        $this->scanner->scan([TrackType::Music], reread: true);
+        $this->assertSame(1, Artist::count());
+        $this->assertSame(1, Collection::count());
+        $this->assertSame(1, Genre::count());
+    }
+
+    public function test_a_name_whose_fold_grows_is_cut_until_the_fold_fits_too(): void
+    {
+        // `name_fold` has the name's width, and folding can LENGTHEN a name: ß → "ss", … → "...".
+        // 200 ß fit the name column and fold to 400 characters, so the name is shortened until its
+        // fold fits — keeping the fold exactly the fold of the stored name.
+        $this->media('a/01.mp3', ['hash' => 'f1', 'title' => str_repeat('ß', 200), 'artist' => str_repeat('…', 200), 'album' => 'Fold']);
+
+        $this->scan();
+
+        foreach ([Track::query()->sole(), Artist::query()->sole()] as $row) {
+            $this->assertLessThanOrEqual(255, mb_strlen($row->name_fold));
+            $this->assertSame(FoldedSearch::fold($row->name), $row->name_fold);
+        }
+
+        $this->assertSame(str_repeat('ß', 127), Track::query()->sole()->name);
+    }
+
+    public function test_a_path_longer_than_its_column_is_skipped_and_not_fatal(): void
+    {
+        // A path cannot be cut — it is the scan's anchor — so one that cannot be stored is a
+        // per-file skip, listed for the alert mail like an unreadable file, and the area scans on.
+        $folder = implode('/', array_fill(0, 3, str_repeat('d', 180)));
+        $this->media($folder.'/01.mp3', ['hash' => 'p1', 'title' => 'Deep', 'artist' => 'A', 'album' => 'Alb']);
+        $this->media('a/01.mp3', ['hash' => 'p2', 'title' => 'Shallow', 'artist' => 'A', 'album' => 'Alb']);
+
+        $summary = $this->scanner->scan([TrackType::Music]);
+        $skipped = $summary->results[TrackType::Music->value]->skipped;
+
+        $this->assertSame(['Shallow'], Track::query()->pluck('name')->all());
+        $this->assertSame(1, $summary->errors());
+        $this->assertStringContainsString('longer than 512', $skipped[0]['reason']);
+    }
+
+    public function test_a_path_that_is_not_utf8_is_skipped_and_not_fatal(): void
+    {
+        // Postgres refuses bytes that are not UTF-8 outright, so such a name failed the whole
+        // area. Skipped like an unreadable file instead, its path scrubbed for the log and the mail.
+        if (@file_put_contents($this->root."/Caf\xE9.mp3", json_encode(['hash' => 'u1', 'title' => 'Latin-1'])) === false) {
+            $this->markTestSkipped('this filesystem refuses a name that is not UTF-8');
+        }
+        $this->media('a/01.mp3', ['hash' => 'u2', 'title' => 'Fine', 'artist' => 'A', 'album' => 'Alb']);
+
+        $summary = $this->scanner->scan([TrackType::Music]);
+        $skipped = $summary->results[TrackType::Music->value]->skipped;
+
+        $this->assertSame(['Fine'], Track::query()->pluck('name')->all());
+        $this->assertSame(1, $summary->errors());
+        $this->assertTrue(mb_check_encoding($skipped[0]['path'], 'UTF-8'));
+        $this->assertStringContainsString('not valid UTF-8', $skipped[0]['reason']);
+    }
+
+    public function test_a_bookmark_follows_a_culled_chapter_to_its_clone_in_the_same_book(): void
+    {
+        /*
+         * The relink path saves playlists, plays and ratings by repointing them to a surviving
+         * copy of the same audio — and a reader's place too, but only to a copy in the SAME book.
+         * A bookmark is a place in one book; a clone filed under another book is somewhere else,
+         * so there the cascade is right.
+         */
+        $ab = $this->makeAudiobookRoot();
+        @mkdir($ab.'/Stand', 0777, true);
+        @mkdir($ab.'/Anthology', 0777, true);
+        $chapter = fn (string $path, string $hash, string $book) => file_put_contents($ab.'/'.$path, json_encode([
+            'hash' => $hash, 'title' => basename($path), 'composer' => 'King', 'artist' => 'Reader', 'album' => $book,
+        ]));
+        $chapter('Stand/07.mp3', 'dup-same', 'The Stand');
+        $chapter('Stand/07 (copy).mp3', 'dup-same', 'The Stand');
+        $chapter('Stand/08.mp3', 'dup-other', 'The Stand');
+        $chapter('Anthology/08.mp3', 'dup-other', 'Anthology');
+        $this->scanner->scan([TrackType::Audiobook]);
+
+        $stand = Collection::query()->where('name', 'The Stand')->sole();
+        $copy = Track::where('path', 'Stand/07 (copy).mp3')->sole();
+        $sameBookReader = User::factory()->create();
+        $otherBookReader = User::factory()->create();
+        AudiobookBookmark::create(['user_id' => $sameBookReader->id, 'collection_id' => $stand->id, 'track_id' => Track::where('path', 'Stand/07.mp3')->sole()->id, 'position_ms' => 5_000]);
+        AudiobookBookmark::create(['user_id' => $otherBookReader->id, 'collection_id' => $stand->id, 'track_id' => Track::where('path', 'Stand/08.mp3')->sole()->id, 'position_ms' => 9_000]);
+
+        unlink($ab.'/Stand/07.mp3');
+        unlink($ab.'/Stand/08.mp3');
+        $this->scanner->scan([TrackType::Audiobook]);
+
+        $kept = AudiobookBookmark::query()->where('user_id', $sameBookReader->id)->sole();
+        $this->assertSame($copy->id, $kept->track_id);
+        $this->assertSame(5_000, $kept->position_ms);
+        $this->assertSame(0, AudiobookBookmark::query()->where('user_id', $otherBookReader->id)->count(), 'a clone in another book is another story');
     }
 }

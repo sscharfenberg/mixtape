@@ -2,9 +2,9 @@
 
 A server-driven, accessible data table for paginated, sortable, searchable data.
 Built for Inertia.js — the **server owns the state**, the component renders it and
-emits changes via `router.get()`. Ported from cantrip.me and adapted to mixtape's
-conventions (styles-in-component, `v-model` Checkbox, the `Select` page-size
-picker, the `sr-only` utility, `components.datatable.*` i18n).
+emits changes via `router.get()`. It follows mixtape's conventions
+(styles-in-component, `v-model` Checkbox, the `Select` page-size picker, the
+`sr-only` utility, `components.datatable.*` i18n).
 
 ## Quick Start
 
@@ -222,10 +222,12 @@ visible rather than implied. Three things worth knowing:
   unique, so disc/track almost never separates two rows, and four columns wearing an
   ascending arrow when the reader picked one makes the marking mean less.
 
-**Pass tiebreakers even when you don't need a multi-column order.** SQL guarantees no
-order at all between rows the sort column cannot separate, so with hundreds of albums
-sharing a year, one row can appear on page 1 _and_ page 2 across two requests. A
-unique-ish trailing key makes paging deterministic.
+**The order is always total.** SQL guarantees no order at all between rows the sort
+column cannot separate, so with hundreds of albums sharing a year, one row could appear on
+page 1 _and_ page 2 across two requests. `DataTableService` therefore appends the table's
+own primary key after the sort and its tiebreakers, on every listing, without echoing it in
+the `tiebreakers` prop — so a new listing cannot forget it. Pass tiebreakers for the order a
+reader expects among equals (an artist's songs by album, disc, track), not for stability.
 
 ### Clickable rows
 
@@ -299,6 +301,14 @@ The component reads initial state from the `response` prop (the server is the
 source of truth) and emits changes via `router.get()` with `preserveState` and
 `preserveScroll`. Existing query params are preserved across navigations (changing
 page keeps the current sort and pageSize).
+
+**The search field does not take the server's echo of its own query.** Every search comes
+back as a new `response.search`, and writing that into the input would replace letters typed
+while the request was in flight — and, because Laravel's TrimStrings returns `black ` as
+`black`, glue the next word onto the last. The toolbar remembers the query it sent and passes
+over the answer to it. A value it did not send (Back / Forward) is written in and **not** sent
+back, since it already is what the server is showing. The pager's jump-to-page field follows
+`page` the same way, so after two presses of Next it reads 3, not the 1 it was mounted with.
 
 ### `searchIn=name` — the narrow search
 
@@ -460,9 +470,9 @@ rest are internal.
 
 The component uses CSS **container queries** (not media queries), so it adapts to
 its own width, not the viewport, via the `cq` mixin at the `landscape` breakpoint
-(**768px** container width — lowered from `desktop`/1024px when the play queue
-started taking 240px out of `<main>`; see the token's own note). Both the `<table>` and the card grid are always in the
-DOM; `display` toggles which shows. With ≤100 rows per page the DOM duplication is
+(**768px** container width — `landscape` rather than `desktop`/1024px, because the play
+queue takes 240px out of `<main>`; see the token's own note). Both the `<table>` and the
+card grid are always in the DOM; `display` toggles which shows. With ≤100 rows per page the DOM duplication is
 negligible.
 
 In the card layout: only `visibleInCard` columns show, the `cardPrimary` column is

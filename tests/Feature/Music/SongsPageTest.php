@@ -8,6 +8,7 @@ use App\Models\Genre;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -228,5 +229,46 @@ class SongsPageTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get('/music/songs?search=black&searchIn=nonsense')
             ->assertInertia(fn (Assert $page) => $page->has('table.rows', 2)->where('table.searchIn', null));
+    }
+
+    public function test_rows_tied_on_every_sorted_column_page_in_id_order(): void
+    {
+        /*
+         * Sorted by artist, every song by one artist ties on the sort column; two copies of one
+         * track tie on album, disc, track and title as well. SQL promises no order between such
+         * rows, so Postgres may answer page 1 and page 2 from two different orders — one song on
+         * both pages and another on neither. The id closes the order. The rows go in in
+         * DESCENDING id order, so an order that stopped short of the id would come back in
+         * insertion order instead.
+         */
+        $artist = Artist::factory()->create(['name' => 'Same']);
+        $album = Collection::factory()->create(['name' => 'Same', 'album_artist_id' => $artist->id]);
+        $genre = Genre::factory()->create(['name' => 'Same']);
+        $ids = collect(range(1, 30))->map(fn () => (string) Str::uuid())->sortDesc()->values();
+
+        foreach ($ids as $id) {
+            Track::factory()->create([
+                'id' => $id, 'name' => 'Same', 'artist_id' => $artist->id, 'collection_id' => $album->id,
+                'genre_id' => $genre->id, 'disc' => 1, 'track' => 1, 'duration' => 200.0,
+            ]);
+        }
+
+        $user = User::factory()->create();
+        $paged = [];
+
+        foreach (['name', 'artist', 'album', 'genre', 'duration'] as $sort) {
+            $page = fn (int $n) => collect($this->inertiaProp(
+                $this->actingAs($user)->get("/music/songs?sort={$sort}&pageSize=25&page={$n}"),
+                'table.rows',
+            ))->pluck('id')->all();
+
+            $paged[$sort] = [...$page(1), ...$page(2)];
+        }
+
+        $expected = $ids->sort()->values()->all();
+
+        foreach ($paged as $sort => $rows) {
+            $this->assertSame($expected, $rows, "sorted by {$sort}, the two pages must hold every song once, in id order");
+        }
     }
 }

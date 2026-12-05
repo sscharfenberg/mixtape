@@ -64,10 +64,14 @@ class SearchRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        $query = trim((string) $this->input('q'));
+        // Only a STRING is a query. `?q[]=x` arrives as an array, and casting one to string is a
+        // 500 before any rule runs; read as absent, it fails `required` like the missing query
+        // it is.
+        $raw = $this->input('q');
+        $query = is_string($raw) ? trim($raw) : '';
 
-        $raw = $this->input('kinds');
-        $list = is_array($raw) ? $raw : explode(',', (string) $raw);
+        $kinds = $this->input('kinds');
+        $list = is_array($kinds) ? $kinds : explode(',', (string) $kinds);
 
         $this->merge([
             'q' => $query === '' ? null : $query,

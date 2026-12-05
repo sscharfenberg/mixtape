@@ -13,8 +13,8 @@ use App\Enums\TrackType;
  *  - renamed   — new path, matched an existing row by content hash → id kept
  *  - deleted   — a row whose file vanished (relink-then-cascade, then removed)
  *
- * `errors` counts files skipped because they could not be read — non-fatal, so
- * one bad file never aborts the run.
+ * `errors` counts files skipped because they could not be read, or because their
+ * path cannot be stored — non-fatal, so one bad file never aborts the run.
  */
 final class ScanResult
 {
@@ -84,6 +84,20 @@ final class ScanResult
     public bool $skippedEmpty = false;
 
     public int $protectedRows = 0;
+
+    /**
+     * Rows whose file has gone that the MASS-DELETE GUARD kept this scan — 0 when it did not trip.
+     *
+     * Set when more of the area vanished than one scan may delete on its own
+     * (LibraryScanService::MASS_DELETE_MIN_ROWS): every such row stays, with its plays, playlist
+     * entries, ratings, shares and bookmarks, while the rest of the diff is applied. The command
+     * escalates it like an empty area — an alert and a non-zero exit — because the likeliest
+     * cause is a folder under the area that is a mount or a symlink and was not there.
+     */
+    public int $withheldDeletions = 0;
+
+    /** The area's row count when the mass-delete guard tripped — the "of N" the alert reports `withheldDeletions` against. */
+    public int $areaRows = 0;
 
     /** One result per area; the scanner mutates the counters above in place as it reconciles (so they aren't readonly). */
     public function __construct(public readonly TrackType $type) {}

@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 /**
  * Builds the paginated / sorted / searchable payload the frontend DataTable
  * consumes (the TableResponse<T> contract in resources/app/types/dataTable.ts).
- * Ported from cantrip.me. The component is server-driven: sort/page/search live
- * in the URL query, the controller hands its base query here, and this validates
+ * The component is server-driven: sort/page/search live in the URL query, the
+ * controller hands its base query here, and this validates
  * the inputs, applies them, and shapes the response — so the controller stays a
  * few lines and every table behaves identically.
  */
@@ -80,7 +80,8 @@ class DataTableService
      * @param  string[]  $tiebreakers  Sort KEYS appended after the chosen sort, always ascending;
      *                                 mapped through $sortColumnMap like the primary. Always
      *                                 applied; echoed back in `tiebreakers` only while the table
-     *                                 is on its default sort — see there.
+     *                                 is on its default sort — see there. The query's own primary
+     *                                 key is appended after them without being asked for.
      * @param  array<string, string|list<string>>|null  $filters  What is narrowing this table BESIDES
      *                                                            the search, echoed back untouched — the caller applies it to
      *                                                            the query itself (only the caller knows what its filters mean).
@@ -164,7 +165,8 @@ class DataTableService
         // matters to every table — SQL guarantees no order at all between rows the sort
         // column can't separate, so with hundreds of albums sharing a year, or two songs
         // sharing a title, a row can appear on page 1 AND page 2 across two requests.
-        // Appending a unique-ish column makes paging deterministic.
+        // A caller's tiebreakers give the readable order among the tied rows; the primary key
+        // appended after them (below) is what makes paging deterministic.
         //
         // Always ascending: a tiebreak is about determinism, not about the reader's intent,
         // and tracks within a disc still read 1, 2, 3 when the discs are reversed. The
@@ -180,6 +182,21 @@ class DataTableService
 
             $query->orderBy($tiebreakColumn);
             $applied[] = $tiebreakKey;
+        }
+
+        /*
+         * AND THE PRIMARY KEY LAST, on every table, which is what makes the order TOTAL. A caller's
+         * tiebreakers end on a column that is only near-unique — a title, a name — and "near" is
+         * where paging breaks: two songs called "Intro" by one artist, two albums called "Greatest
+         * Hits", or two names a case-insensitive collation calls equal, and Postgres may hand the
+         * tied rows back in a different order on the next request, so one shows on two pages and
+         * the other on none. Appended here rather than left to each caller, so a new listing cannot
+         * forget it; never advertised, because no column on screen is sorted by an id.
+         */
+        $primaryKey = $query->getModel()->getQualifiedKeyName();
+
+        if ($primaryKey !== $sortColumn) {
+            $query->orderBy($primaryKey);
         }
 
         /*

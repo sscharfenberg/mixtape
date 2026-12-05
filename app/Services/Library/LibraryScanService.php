@@ -17,6 +17,7 @@ use App\Models\Share;
 use App\Models\Track;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Media\CoverService;
+use App\Services\Search\FoldedSearch;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -43,7 +44,9 @@ use Symfony\Component\Finder\SplFileInfo;
  *        · exactly one same-hash candidate → a rename/move: update path, id kept;
  *        · several                          → disambiguate on directory/filename;
  *        · none                             → genuinely new audio: INSERT.
- *   4. Orphans — rows whose file is gone → relink-then-cascade → hard delete.
+ *   4. Orphans — rows whose file is gone → relink-then-cascade → hard delete, unless
+ *      so many have gone that a missing mount is the likelier story
+ *      (MASS_DELETE_MIN_ROWS): then they are all kept and the command alerts.
  *   5. Prune orphaned taxonomy + empty collections the diff left behind.
  *   6. Record each surviving container's cover image as a path (see
  *      syncCollectionCovers) — the step that keeps cover lookup off the
@@ -55,6 +58,46 @@ use Symfony\Component\Finder\SplFileInfo;
  */
 final class LibraryScanService
 {
+    /**
+     * The MASS-DELETE GUARD: a scan deletes the rows whose files have gone only while they are
+     * at most this many rows, or at most {@see MASS_DELETE_MAX_SHARE} of the area. Past both, it
+     * keeps every one of them, applies the rest of the diff, and the command alerts.
+     *
+     * WHY A SECOND GUARD, when an area that yields no files at all is already protected: that one
+     * only sees the WHOLE area vanish. A folder under it that is a mount or a symlink of its own,
+     * and is not there when the scan runs, leaves the rest of the area in place — so the scan finds
+     * thousands of files, calls every row beneath the missing folder an orphan, and the cascades
+     * take their plays, playlist entries, ratings, shares and bookmarks with them. Nothing brings
+     * those back: when the folder returns, its files come back as new rows with new ids.
+     *
+     * BOTH LIMITS MUST BE EXCEEDED. The floor keeps a small library usable — culling one album
+     * there can be a large share of the area — and the share keeps a large one protected, since
+     * fifty rows is a single box set. Ordinary curation (an album, a discography) stays under a
+     * tenth of a collection this size; a removal bigger than that is deliberate, and
+     * `app:update --allow-mass-delete` says so.
+     */
+    public const MASS_DELETE_MIN_ROWS = 50;
+
+    /** The share of an area's rows the mass-delete guard lets one scan delete — see {@see MASS_DELETE_MIN_ROWS}. */
+    public const MASS_DELETE_MAX_SHARE = 0.10;
+
+    /**
+     * Column widths the scan writes into, from the migrations: `name` on tracks, collections and
+     * every taxonomy table (and each table's `name_fold`), `composer`, `publisher` and `path`.
+     *
+     * Postgres REFUSES a longer value where sqlite stores it, and the refusal is an exception
+     * inside the area's transaction — one over-long tag on one file would roll back the whole
+     * area, every night, while the test suite stays green. So a tag is cut to fit before it is
+     * written ({@see fit}), and a path that cannot fit is a per-file skip ({@see unstorablePath}).
+     */
+    private const NAME_WIDTH = 255;
+
+    private const COMPOSER_WIDTH = 255;
+
+    private const PUBLISHER_WIDTH = 128;
+
+    private const PATH_WIDTH = 512;
+
     /**
      * The tag reader is injected (not `new`ed) so the scan tests can swap getID3 for a
      * fake reader. CoverService comes in for one method — the directory-image
@@ -73,13 +116,15 @@ final class LibraryScanService
      * @param  bool  $reread  ignore the `(path, size, mtime)` fast path and read EVERY file's tags
      *                        again, rebuilding every derived value from them — see {@see scanArea}
      *                        for what that fixes and what it costs
+     * @param  bool  $allowMassDelete  lift both deletion guards (an area found empty, and
+     *                                 {@see MASS_DELETE_MIN_ROWS}) for a removal that is meant
      */
-    public function scan(array $areas, ?Closure $progress = null, bool $reread = false): ScanSummary
+    public function scan(array $areas, ?Closure $progress = null, bool $reread = false, bool $allowMassDelete = false): ScanSummary
     {
         $results = [];
 
         foreach ($areas as $type) {
-            $results[$type->value] = $this->scanArea($type, $progress, $reread);
+            $results[$type->value] = $this->scanArea($type, $progress, $reread, $allowMassDelete);
         }
 
         return new ScanSummary($results);
@@ -111,8 +156,12 @@ final class LibraryScanService
      * what they were keeps its cached cover (the picture cannot have moved) and is tallied as
      * `reread` rather than `updated`, so the summary never claims 12,000 files changed when none
      * did.
+     *
+     * `$allowMassDelete` lifts both deletion guards — the empty area below and the share-of-the-
+     * area one before the orphan pass ({@see MASS_DELETE_MIN_ROWS}) — for an operator who has
+     * removed that much on purpose.
      */
-    private function scanArea(TrackType $type, ?Closure $progress, bool $reread = false): ScanResult
+    private function scanArea(TrackType $type, ?Closure $progress, bool $reread = false, bool $allowMassDelete = false): ScanResult
     {
         $result = new ScanResult($type);
 
@@ -143,10 +192,10 @@ final class LibraryScanService
         // more likely a mount/permission problem than a real mass-deletion. Refuse
         // to prune — leave every row intact — so a dropped share can't wipe an
         // area, and flag it so the command alerts. (A genuine full-clear is rare;
-        // do it deliberately, not via a scan that found nothing.) With no existing
-        // rows there's nothing to protect, so the normal path runs and does nothing.
+        // it is `--allow-mass-delete`, never a scan that merely found nothing.) With no
+        // existing rows there's nothing to protect, so the normal path runs and does nothing.
         $existingRows = Track::query()->where('type', $type)->count();
-        if ($result->discovered === 0 && $existingRows > 0) {
+        if ($result->discovered === 0 && $existingRows > 0 && ! $allowMassDelete) {
             $result->skippedEmpty = true;
             $result->protectedRows = $existingRows;
             $this->announce($progress, "{$type->value}: found 0 files but {$existingRows} row(s) exist — skipped (no pruning; likely a mount problem)");
@@ -155,7 +204,7 @@ final class LibraryScanService
             return $result;
         }
 
-        DB::transaction(function () use ($type, $files, $result, $root, $reread) {
+        DB::transaction(function () use ($type, $files, $result, $root, $reread, $allowMassDelete, $progress) {
             /** @var Collection<string, Track> $existing keyed by area-relative path */
             $existing = Track::query()->where('type', $type)->get()->keyBy('path');
 
@@ -184,6 +233,18 @@ final class LibraryScanService
             foreach ($files as $file) {
                 $absPath = $file->getPathname();
                 $relPath = $this->relativePath($root, $absPath);
+
+                // Before the path is looked up or stored: Postgres would refuse it inside this
+                // transaction, so it is skipped like an unreadable file instead of failing the area.
+                // It is never claimed either — such a path cannot have been stored by a scan that
+                // ran on Postgres in the first place.
+                $unstorable = $this->unstorablePath($relPath);
+                if ($unstorable !== null) {
+                    $this->skip($absPath, $unstorable, $result);
+
+                    continue;
+                }
+
                 $size = (int) $file->getSize();
                 $mtime = (int) $file->getMTime();
 
@@ -268,13 +329,20 @@ final class LibraryScanService
             }
 
             // --- Orphans: file gone → relink-then-cascade → delete ------------
-            foreach ($existing as $row) {
-                if (isset($claimed[$row->getKey()])) {
-                    continue;
-                }
+            // Unless so many have gone that a missing mount is the likelier story — then every one
+            // of them is kept, and the rest of the diff above stands (MASS_DELETE_MIN_ROWS).
+            $orphans = $existing->reject(fn (Track $t) => isset($claimed[$t->getKey()]));
 
-                $this->relinkThenDelete($row);
-                $result->deleted++;
+            if (! $allowMassDelete && $this->isMassDeletion($orphans->count(), $existing->count())) {
+                $result->withheldDeletions = $orphans->count();
+                $result->areaRows = $existing->count();
+                $this->announce($progress, "{$type->value}: {$orphans->count()} of {$existing->count()} row(s) have no file — none deleted (likely a missing mount; --allow-mass-delete if it was meant)");
+                Log::channel('library')->warning("scan: {$type->value} would delete {$orphans->count()} of {$existing->count()} rows — kept them all, past the mass-delete guard");
+            } else {
+                foreach ($orphans as $row) {
+                    $this->relinkThenDelete($row);
+                    $result->deleted++;
+                }
             }
 
             // --- Carry what hangs off a container the diff emptied ---------------
@@ -340,6 +408,68 @@ final class LibraryScanService
             : ltrim($absolute, '/');
     }
 
+    /**
+     * Whether deleting `$orphans` of an area's `$rows` is past the mass-delete guard — more than
+     * {@see MASS_DELETE_MIN_ROWS} rows AND more than {@see MASS_DELETE_MAX_SHARE} of the area,
+     * which is where a missing mount becomes likelier than somebody's curation.
+     */
+    private function isMassDeletion(int $orphans, int $rows): bool
+    {
+        return $orphans > self::MASS_DELETE_MIN_ROWS && $orphans > $rows * self::MASS_DELETE_MAX_SHARE;
+    }
+
+    /**
+     * Why an area-relative path cannot be stored, or null when it can.
+     *
+     * Two ways for a real file to have one: bytes that are not UTF-8 (a name written in Latin-1 or
+     * CP437 by an old tool or a zip), which Postgres refuses outright in a UTF-8 database, and a
+     * path longer than the column. Either would fail the whole area's transaction rather than the
+     * file, so the scan asks before it writes. The filename-fallback title is derived from the
+     * path, so a path that passes here also yields a title that can be stored.
+     */
+    private function unstorablePath(string $relativePath): ?string
+    {
+        if (! mb_check_encoding($relativePath, 'UTF-8')) {
+            return 'the path is not valid UTF-8 — rename the file or folder (app:audit lists every one)';
+        }
+
+        if (mb_strlen($relativePath) > self::PATH_WIDTH) {
+            return 'the path is longer than '.self::PATH_WIDTH.' characters — shorten the file or folder name';
+        }
+
+        return null;
+    }
+
+    /**
+     * Cut a tag to the width of the column it is written to, or null when nothing is left.
+     *
+     * Invalid UTF-8 is replaced rather than passed on, for the reason the widths exist: Postgres
+     * refuses it, and the refusal fails the area. Trailing whitespace a cut exposes is trimmed, so
+     * the stored value is the same string a dedup lookup will be asked for next time.
+     *
+     * `$folded` is for a column with a `name_fold` companion. The fold can be LONGER than the name
+     * — ß folds to "ss", "…" to "..." — and both columns have the same width, so the name is
+     * shortened until its fold fits too. Cutting the name rather than the fold keeps the fold
+     * exactly `FoldedSearch::fold(name)`, which is what the mutator, the backfill and every search
+     * assume it is. A pure-ASCII name folds to its own length, so it never enters the loop.
+     */
+    private function fit(?string $value, int $width, bool $folded = false): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = rtrim(mb_substr(mb_scrub($value, 'UTF-8'), 0, $width));
+
+        if ($folded && strlen($value) !== mb_strlen($value)) {
+            while ($value !== '' && mb_strlen((string) FoldedSearch::fold($value)) > $width) {
+                $value = rtrim(mb_substr($value, 0, mb_strlen($value) - 1));
+            }
+        }
+
+        return $value === '' ? null : $value;
+    }
+
     /** The steady-state fast-path: same path, same size, same mtime → untouched. */
     private function unchanged(Track $row, int $size, int $mtime): bool
     {
@@ -355,12 +485,27 @@ final class LibraryScanService
         try {
             return $this->reader->read($path);
         } catch (\Throwable $e) {
-            $result->errors++;
-            $result->skipped[] = ['path' => $path, 'reason' => $e->getMessage()];
-            Log::channel('library')->warning("scan: skipped file {$path} — {$e->getMessage()}");
+            $this->skip($path, $e->getMessage(), $result);
 
             return null;
         }
+    }
+
+    /**
+     * Record one file the scan could not take — counted, logged, and listed for the alert mail,
+     * never a silent drop. Shared by an unreadable file and an unstorable path, so the operator
+     * gets one list of everything to fix.
+     *
+     * The path is scrubbed to valid UTF-8 on the way in: it is about to go into a log line and a
+     * mail, and a path that is not UTF-8 is exactly one of the reasons a file lands here.
+     */
+    private function skip(string $path, string $reason, ScanResult $result): void
+    {
+        $path = mb_scrub($path, 'UTF-8');
+
+        $result->errors++;
+        $result->skipped[] = ['path' => $path, 'reason' => $reason];
+        Log::channel('library')->warning("scan: skipped file {$path} — {$reason}");
     }
 
     /**
@@ -376,8 +521,11 @@ final class LibraryScanService
         $attributes = [
             'type' => $type,
             // Fall back to the filename when a file carries no title tag, so a
-            // track is never nameless in the UI.
-            'name' => $meta->title ?? pathinfo($relativePath, PATHINFO_FILENAME),
+            // track is never nameless in the UI (the whole basename for a stem that is only
+            // spaces). Cut to the column, fold and all (`fit`).
+            'name' => $this->fit($meta->title, self::NAME_WIDTH, folded: true)
+                ?? $this->fit(pathinfo($relativePath, PATHINFO_FILENAME), self::NAME_WIDTH, folded: true)
+                ?? (string) $this->fit(basename($relativePath), self::NAME_WIDTH, folded: true),
             'path' => $relativePath,
             'content_hash' => $meta->contentHash,
             'size' => $size,
@@ -422,13 +570,14 @@ final class LibraryScanService
 
                 $attributes['artist_id'] = $artist?->id;
                 $attributes['genre_id'] = $genre?->id;
-                $attributes['composer'] = $meta->composer;
-                $attributes['publisher'] = $meta->publisher;
+                $attributes['composer'] = $this->fit($meta->composer, self::COMPOSER_WIDTH);
+                $attributes['publisher'] = $this->fit($meta->publisher, self::PUBLISHER_WIDTH);
                 $attributes['collection_id'] = $collection?->id;
                 break;
 
             case TrackType::Audiobook:
-                // Legacy remapping: composer (TCOM) → author, artist (TPE1) → narrator.
+                // An audiobook reads two tags differently: composer (TCOM) is the author,
+                // artist (TPE1) the narrator.
                 //
                 // BOTH LAND ON THE CHAPTER, and the book is keyed on its title alone. TCOM is
                 // a per-file tag and an anthology uses it per story: "Necrophobia 1" names
@@ -450,13 +599,14 @@ final class LibraryScanService
 
     /**
      * firstOrCreate a taxonomy row by name — case-insensitively, via the column's own
-     * collation. Blank/absent tag → no row.
+     * collation. Blank/absent tag → no row. The name is cut to the column first (`fit`), so the
+     * lookup asks for exactly the string that would be stored.
      *
      * @param  class-string<Model>  $model
      */
     private function taxonomy(string $model, ?string $name): ?object
     {
-        $name = $name !== null ? trim($name) : '';
+        $name = $this->fit($name !== null ? trim($name) : null, self::NAME_WIDTH, folded: true) ?? '';
         if ($name === '') {
             return null;
         }
@@ -641,7 +791,8 @@ final class LibraryScanService
      */
     private function collection(CollectionType $type, ?string $name, array $owner, ?int $year): ?MediaCollection
     {
-        $name = $name !== null ? trim($name) : '';
+        // Cut to the column like a taxonomy name, so the dedup lookup and the INSERT agree.
+        $name = $this->fit($name !== null ? trim($name) : null, self::NAME_WIDTH, folded: true) ?? '';
         if ($name === '') {
             return null;
         }
@@ -701,12 +852,23 @@ final class LibraryScanService
      * Ratings are one row per listener per track (a unique index), so a listener who
      * already rated the survivor keeps the stars they gave THAT row and the orphan's are
      * dropped: the survivor is the copy they will meet from now on.
+     *
+     * An audiobook BOOKMARK follows only to a clone in the SAME BOOK. A bookmark is a place in one
+     * book (its `collection_id` is half its key), so a clone of the chapter filed under another
+     * book is somewhere else entirely — resuming there would land the reader in the wrong story,
+     * and the cascade is the honest answer. That is also why a clone in the row's own collection
+     * is preferred when there are several: every other relink is indifferent to which copy
+     * survives, and the bookmark is not. Through the base query, so the bookmark's `updated_at`
+     * (when its reader was last in the book) does not move — the same rule
+     * relinkEmptiedCollections follows.
      */
     private function relinkThenDelete(Track $row): void
     {
         $survivor = Track::query()
             ->where('content_hash', $row->content_hash)
             ->whereKeyNot($row->getKey())
+            ->when($row->collection_id !== null, fn ($query) => $query
+                ->orderByRaw('case when collection_id = ? then 0 else 1 end', [$row->collection_id]))
             ->first();
 
         if ($survivor !== null) {
@@ -717,6 +879,14 @@ final class LibraryScanService
                 ->whereIn('user_id', Rating::query()->where('track_id', $survivor->getKey())->select('user_id'))
                 ->delete();
             Rating::query()->where('track_id', $row->getKey())->update(['track_id' => $survivor->getKey()]);
+
+            if ($survivor->collection_id !== null) {
+                AudiobookBookmark::query()
+                    ->where('track_id', $row->getKey())
+                    ->where('collection_id', $survivor->collection_id)
+                    ->toBase()
+                    ->update(['track_id' => $survivor->getKey()]);
+            }
         }
 
         // The row is going, so its cached cover is dead weight — nothing will ever ask
@@ -884,6 +1054,15 @@ final class LibraryScanService
                 $resolved = $seen[$directory] === null
                     ? null
                     : $this->relativePath($root, $seen[$directory]);
+
+                // An image whose path cannot be stored (not UTF-8, or longer than the column) is
+                // recorded as no image rather than failing the area's transaction — the same
+                // per-file rule the tracks get. The cover route still finds embedded art.
+                $unstorable = $resolved === null ? null : $this->unstorablePath($resolved);
+                if ($unstorable !== null) {
+                    Log::channel('library')->warning('scan: cover image not recorded for '.mb_scrub($directory, 'UTF-8')." — {$unstorable}");
+                    $resolved = null;
+                }
             }
 
             if ($container->cover_path !== $resolved) {

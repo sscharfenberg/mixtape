@@ -147,7 +147,10 @@ class MusicController extends Controller
             ->tap(fn (Builder $q) => match ($mode) {
                 'random' => $q->inRandomOrder(),
                 'popular' => $this->mostPlayed($q, PlayCounts::ownPerAlbum($reader), 'collections.id'),
-                default => $q->withMax('tracks', 'modified_at')->orderByDesc('tracks_max_modified_at'),
+                // The id after the date, here and in every `latest` below: one bulk copy stamps a
+                // whole batch with the same second, and LIMIT over a tie hands back whichever rows
+                // the engine meets first — a card that changes on every reload with nothing new.
+                default => $q->withMax('tracks', 'modified_at')->orderByDesc('tracks_max_modified_at')->orderBy('collections.id'),
             })
             ->limit(self::LIMIT)
             ->get()
@@ -201,7 +204,7 @@ class MusicController extends Controller
             ->tap(fn (Builder $q) => match ($mode) {
                 'random' => $q->inRandomOrder(),
                 'popular' => $this->mostPlayed($q, PlayCounts::ownPerTrack($reader), 'tracks.id'),
-                default => $q->orderByDesc('modified_at'),
+                default => $q->orderByDesc('tracks.modified_at')->orderBy('tracks.id'),
             })
             ->limit(self::LIMIT)
             ->get()
@@ -265,7 +268,7 @@ class MusicController extends Controller
             ->tap(fn (Builder $q) => match ($mode) {
                 'random' => $q->inRandomOrder(),
                 'popular' => $this->mostPlayed($q, PlayCounts::ownPerArtist($reader), 'artists.id'),
-                default => $q->orderByDesc('credited.modified_at'),
+                default => $q->orderByDesc('credited.modified_at')->orderBy('artists.id'),
             })
             ->limit(self::LIMIT)
             ->get()
@@ -339,7 +342,7 @@ class MusicController extends Controller
             ->tap(fn (Builder $q) => match ($mode) {
                 'random' => $q->inRandomOrder(),
                 'popular' => $this->mostPlayed($q, PlayCounts::ownPerGenre($reader), 'genres.id'),
-                default => $q->withMax('tracks', 'modified_at')->orderByDesc('tracks_max_modified_at'),
+                default => $q->withMax('tracks', 'modified_at')->orderByDesc('tracks_max_modified_at')->orderBy('genres.id'),
             })
             ->limit(self::LIMIT)
             ->get()

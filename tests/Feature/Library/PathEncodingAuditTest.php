@@ -222,6 +222,44 @@ class PathEncodingAuditTest extends TestCase
         $this->assertStringContainsString('no Unicode name', $report);
     }
 
+    public function test_a_name_that_is_not_utf8_is_a_finding_and_not_a_clean_path(): void
+    {
+        /*
+         * The worst name this audit can meet — the scan cannot even store it — and the one a `/u`
+         * split FAILS on, where a failed split read as an empty list would call the path clean.
+         * Its undecodable bytes are reported as U+FFFD, which Windows-1252 cannot carry;
+         * never as mbstring's `?`, which it can, and which would make the name look fine.
+         * String level, like the decomposed accents: APFS refuses to create such a name at all.
+         */
+        $latin1 = "Caf\xE9 del Mar/01 - Entr\xE9e.mp3";
+
+        $this->assertSame(["\u{FFFD}"], PathEncodingAudit::offendersIn($latin1));
+        $this->assertSame("Caf\u{FFFD} del Mar/01 - Entr\u{FFFD}e.mp3", PathEncodingAudit::readable($latin1));
+        $this->assertSame('Motörhead/Ace.mp3', PathEncodingAudit::readable('Motörhead/Ace.mp3'));
+
+        $report = PathEncodingReport::section(new PathEncodingAuditResult(1, [
+            new PathEncodingFinding(TrackType::Music, PathEncodingAudit::readable($latin1), ["\u{FFFD}"], false),
+        ]));
+
+        $this->assertTrue(mb_check_encoding($report, 'UTF-8'), 'the report itself must stay valid UTF-8');
+        $this->assertStringContainsString('U+FFFD', $report);
+        $this->assertStringContainsString('not UTF-8', $report);
+    }
+
+    public function test_a_file_whose_name_is_not_utf8_is_flagged_on_disk(): void
+    {
+        // The same through the real walk, where the filesystem allows the name (Linux does; APFS
+        // refuses it, and the string-level test above carries the rule there).
+        if (@file_put_contents($this->root."/Caf\xE9.mp3", 'x') === false) {
+            $this->markTestSkipped('this filesystem refuses a name that is not UTF-8');
+        }
+
+        $result = $this->audit();
+
+        $this->assertSame(["Caf\u{FFFD}.mp3"], $this->flagged($result));
+        $this->assertSame(["\u{FFFD}"], $result->findings[0]->offenders);
+    }
+
     public function test_the_report_says_so_plainly_when_there_is_nothing_to_fix(): void
     {
         $this->rawFile('Radiohead/01 - Airbag.mp3');

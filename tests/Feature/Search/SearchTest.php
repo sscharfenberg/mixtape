@@ -65,6 +65,18 @@ class SearchTest extends TestCase
             ->assertJsonValidationErrors('q');
     }
 
+    /**
+     * `?q[]=x` is an array, not a query — refused like a missing one. Cast to a string it would
+     * throw before any rule ran, answering a hand-written URL with a 500.
+     */
+    public function test_a_query_sent_as_an_array_is_refused_rather_than_a_crash(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->getJson('/search?q[]=black')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('q');
+    }
+
     public function test_it_refuses_a_kind_it_does_not_know(): void
     {
         $this->actingAs(User::factory()->create())

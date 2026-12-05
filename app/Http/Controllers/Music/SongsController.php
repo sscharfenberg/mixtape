@@ -82,8 +82,19 @@ class SongsController extends Controller
                 'album' => 'collections.name',
                 'genre' => 'genres.name',
                 'duration' => 'tracks.duration',
+                // Tiebreak keys only — not in `sortable`, so no URL can sort by them; mapped so
+                // they are qualified against the joins.
+                'disc' => 'tracks.disc',
+                'track' => 'tracks.track',
             ],
             defaultSort: 'name',
+            // The order AMONG tied rows, which every sort but duration has thousands of: sorted by
+            // artist (or genre), each artist's records, each in its running order; sorted by
+            // title, every "Intro" grouped by who recorded it. Without any, Postgres hands tied
+            // rows back in whatever order it likes, and a song could appear on two pages and
+            // vanish from a third. `name` closes the readable part; DataTableService appends
+            // `tracks.id` after it, which is what makes the order total.
+            tiebreakers: ['artist', 'album', 'disc', 'track', 'name'],
             // Searches exactly the four columns the table shows, so every hit is
             // explainable from the row in front of you — a "Moto" that matched
             // *Badmotorfinger* has that album sitting in its Album cell. Matching

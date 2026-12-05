@@ -74,7 +74,13 @@ A scan needs exactly one column the naive schema would not have — `content_has
    row is deleted outright (no soft-delete flag). Before deleting, the scan runs
    *relink-then-cascade* — if a surviving **clone** shares the row's `content_hash`, its
    `playlist_tracks`, `plays` and `ratings` are repointed to the clone (a listener who rated both
-   copies keeps the stars they gave the clone); otherwise the FK cascade drops them.
+   copies keeps the stars they gave the clone); otherwise the FK cascade drops them. An
+   `audiobook_bookmarks` row follows only to a clone in the **same book** — a bookmark is a place in
+   one book, and a copy filed under another is somewhere else — so a clone there is preferred when
+   there are several. **Unless too many rows are going at once:** past 50 rows AND a tenth of the
+   area, the scan deletes none of them and alerts, since a folder that is a mount of its own and is
+   down looks exactly like that (`app:update --allow-mass-delete` for a removal that is meant —
+   [`artisan-commands.md`](artisan-commands.md) → *Mass-delete guard*).
 6. **Carry what hangs off an emptied container:** a container is keyed on its type, name and owner,
    so a corrected ALBUM, album-artist or book-title tag files the same tracks under a NEW collection
    and leaves the old one empty. Its `ratings`, its `shares` and its `audiobook_bookmarks` hang off
@@ -438,7 +444,7 @@ so title and artist come from the join and no denormalised snapshot is needed; a
 playlists for free**, because `tracks` is unified, so a playlist row list is just `track_id`s and can
 hold music *and* audiobook chapters with no polymorphism.
 
-**Reordering rewrites contiguous integers inside a transaction** — the client PATCHes the full
+**Reordering rewrites contiguous integers inside a transaction** — the client PUTs the full
 sequence and the server writes `position = 0…n−1`, one UPDATE per row. At tens to hundreds of
 tracks that is a few hundred statements inside one transaction, which is fast enough that the
 write amplification gap-based schemes and LexoRank optimise away is not worth the complexity they
@@ -453,7 +459,7 @@ book dragged into a playlist writes 673 statements, so collapse this into a sing
 mixes                            # a saved rule set, resolved on every request — mixes.md
   id            uuid pk
   user_id       uuid fk → users  (cascade)
-  name          string(255)
+  name          string(255)      # en_GB.utf8 collation — this column is sorted by
   description   text nullable
   rules         json             # only the rules that are set, keyed by App\Enums\MixRule
   sort          string(16)       # App\Enums\MixSort

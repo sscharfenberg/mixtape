@@ -3,6 +3,7 @@
 namespace Tests\Feature\Library;
 
 use App\Mail\LibraryAreasEmpty;
+use App\Mail\LibraryDeletionsWithheld;
 use App\Mail\LibraryScanFailed;
 use App\Mail\LibraryScanSkipped;
 use App\Models\Collection;
@@ -144,6 +145,52 @@ class UpdateLibraryCommandTest extends TestCase
 
         $this->assertSame(2, Track::count()); // rows left intact
         Mail::assertSent(LibraryAreasEmpty::class);
+    }
+
+    /** `$count` files under one folder of the temp library, for the mass-delete cases. */
+    private function folderOf(string $folder, int $count): void
+    {
+        foreach (range(1, $count) as $n) {
+            $this->media(sprintf('%s/%03d.mp3', $folder, $n), ['hash' => "{$folder}-{$n}", 'title' => "Song {$n}", 'artist' => 'A', 'album' => $folder]);
+        }
+    }
+
+    public function test_withheld_deletions_alert_and_exit_nonzero(): void
+    {
+        // The mass-delete guard protected the rows — not a crash — but a folder under the area
+        // is probably missing, so it is escalated exactly like an empty area: mail + exit 1.
+        Mail::fake();
+        config(['mixtape.scan.alert_email' => 'ops@example.com']);
+        $this->folderOf('mount', 60);
+        $this->folderOf('local', 10);
+        $this->artisan('app:update', ['--area' => ['music'], '--skip-cleanup' => true])->assertExitCode(0);
+
+        $this->removeDir($this->root.'/mount');
+
+        $this->artisan('app:update', ['--area' => ['music'], '--skip-cleanup' => true])
+            ->expectsOutputToContain('--allow-mass-delete')
+            ->assertExitCode(1);
+
+        $this->assertSame(70, Track::count());
+        Mail::assertSent(LibraryDeletionsWithheld::class, fn (LibraryDeletionsWithheld $m) => $m->areas === [['area' => 'music', 'withheld' => 60, 'rows' => 70]]);
+    }
+
+    public function test_allow_mass_delete_reaches_the_scan_and_says_so(): void
+    {
+        Mail::fake();
+        config(['mixtape.scan.alert_email' => 'ops@example.com']);
+        $this->folderOf('mount', 60);
+        $this->folderOf('local', 10);
+        $this->artisan('app:update', ['--area' => ['music'], '--skip-cleanup' => true])->assertExitCode(0);
+
+        $this->removeDir($this->root.'/mount');
+
+        $this->artisan('app:update', ['--area' => ['music'], '--skip-cleanup' => true, '--allow-mass-delete' => true])
+            ->expectsOutputToContain('Deletion guards lifted')
+            ->assertExitCode(0);
+
+        $this->assertSame(10, Track::count());
+        Mail::assertNothingSent();
     }
 
     public function test_empty_area_still_exits_nonzero_without_a_configured_address(): void

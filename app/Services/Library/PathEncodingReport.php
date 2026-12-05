@@ -278,10 +278,20 @@ final class PathEncodingReport
      * Categories rather than a lookup table of known offenders, so a collection this was never
      * run against still gets useful advice: the four cases below are how these actually arrive —
      * a Mac decomposing an accent, a tagger substituting an illegal character, a word processor
-     * inserting a typographic space, and genuinely foreign text.
+     * inserting a typographic space, and genuinely foreign text — plus the name that is not UTF-8
+     * at all, which the audit reports as U+FFFD.
      */
     private static function advice(string $character): string
     {
+        // Not a character the name holds but the audit's stand-in for bytes that are not UTF-8
+        // (PathEncodingAudit::readable) — a fifth way these arrive, and the one the scan cannot
+        // even index.
+        if ($character === "\u{FFFD}") {
+            return 'Bytes that are not UTF-8 — the name was written in an older encoding (Latin-1, CP437) '
+                .'by an old tool or an archive. `app:update` skips the file until it is renamed; retype the '
+                .'name, or convert it with `convmv -f latin1 -t utf8`.';
+        }
+
         $ascii = self::transliterate($character);
 
         return match (IntlChar::charType($character)) {

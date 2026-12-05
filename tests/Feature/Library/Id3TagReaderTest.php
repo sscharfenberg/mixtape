@@ -4,6 +4,8 @@ namespace Tests\Feature\Library;
 
 use App\Enums\Channel;
 use App\Services\Library\Id3TagReader;
+use getID3;
+use getid3_writetags;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -113,5 +115,54 @@ class Id3TagReaderTest extends TestCase
             $this->assertStringContainsString('getID3', $e->getMessage());
             $this->assertStringContainsString('MPEG synch', $e->getMessage());
         }
+    }
+
+    public function test_a_number_no_smallint_can_hold_reads_as_no_number_and_zero_stays_zero(): void
+    {
+        /*
+         * The disc and track columns are `smallint` on Postgres, which refuses 40000 inside the
+         * area's transaction — one mistyped tag failing the whole area's scan every night, while
+         * sqlite stored it happily. A date typed into the track frame is the real case. Zero stays
+         * a number (a hidden track before track 1 is tagged 0). Written with getID3's own writer
+         * onto a copy of the tagged fixture, so the bytes are a real ID3v2 tag rather than a fake
+         * reader's say-so.
+         */
+        $cases = [['40000', '0/2', null, 0], ['20210512', '2/2', null, 2], ['32767/32767', '007', 32767, 7], ['00', '1', 0, 1]];
+
+        foreach ($cases as [$track, $disc, $expectedTrack, $expectedDisc]) {
+            $meta = (new Id3TagReader)->read($this->retaggedCopy(['track_number' => [$track], 'part_of_a_set' => [$disc]]));
+
+            $this->assertSame($expectedTrack, $meta->track, "track tag {$track}");
+            $this->assertSame($expectedDisc, $meta->disc, "disc tag {$disc}");
+        }
+    }
+
+    /**
+     * A temp copy of `tagged.mp3` with the given ID3v2.3 frames written over its tags.
+     *
+     * Through getID3's writer, so each case is a real tag on real audio — and a temp copy, so no
+     * committed fixture changes and every case starts from the same file.
+     *
+     * @param  array<string, list<string>>  $frames  getID3 tag names → values
+     */
+    private function retaggedCopy(array $frames): string
+    {
+        $base = tempnam(sys_get_temp_dir(), 'mixtape-id3-');
+        $path = $base.'.mp3';
+        copy($this->fixture('tagged.mp3'), $path);
+        $this->beforeApplicationDestroyed(fn () => array_map(fn (string $file) => @unlink($file), [$path, $base]));
+
+        new getID3; // defines GETID3_INCLUDEPATH, which the writer requires
+        $writer = new getid3_writetags;
+        $writer->filename = $path;
+        $writer->tagformats = ['id3v2.3'];
+        $writer->overwrite_tags = true;
+        $writer->remove_other_tags = true;
+        $writer->tag_encoding = 'UTF-8';
+        $writer->tag_data = ['title' => ['Numbers'], ...$frames];
+
+        $this->assertTrue($writer->WriteTags(), implode('; ', $writer->errors));
+
+        return $path;
     }
 }

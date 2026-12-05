@@ -22,7 +22,7 @@ use App\Services\Player\ListeningTotals;
  * describes is right while each set is asked for once — but the welcome page shows BOTH cards to
  * a visitor who has no account, so a second copy of each query would exist. Two copies of "how
  * big is this collection" are two answers waiting to disagree the day one of them learns a new
- * rule, and the `has('tracks')` filters below are exactly that kind of rule.
+ * rule — which artists count is exactly that kind of rule.
  *
  * EVERY NUMBER IS RAW, per the app's server-sends-raw rule: bytes and seconds, never a
  * formatted size or a clock. The cards format them, because only the client knows the locale.
@@ -36,11 +36,13 @@ class LibraryStats
     /**
      * The music collection's totals.
      *
-     * MUSIC ONLY, matching the browse widgets it sits above: artists and genres are restricted
-     * to those that actually have tracks, exactly as their listings are. That filter is not
-     * tidiness — an artist can exist as an album-artist alone (a compilation owner whose songs
-     * credit the individual performers), and counting those would report more artists than the
-     * artist listing shows.
+     * MUSIC ONLY, matching the browse widgets it sits above. Artists and genres count every row,
+     * which is exactly what their listings list — so the card and the listing's total cannot
+     * disagree. That includes an artist who is an album-artist alone (a compilation owner whose
+     * songs credit the individual performers): the Artists listing lists them, and under
+     * App\Services\Music\ArtistCredits they are credited with those songs. Neither table needs a
+     * filter to stay honest: the scanner prunes an artist credited with nothing and a genre no
+     * track carries.
      *
      * `size` / `duration` are cast so a null SUM on an empty library becomes 0 rather than null.
      *
@@ -62,8 +64,8 @@ class LibraryStats
             'playtimeSeconds' => (float) $music()->sum('duration'),
             'listenedSeconds' => ListeningTotals::everyone(TrackType::Music),
             'albums' => Collection::query()->where('type', CollectionType::Album)->count(),
-            'artists' => Artist::query()->has('tracks')->count(),
-            'genres' => Genre::query()->has('tracks')->count(),
+            'artists' => Artist::query()->count(),
+            'genres' => Genre::query()->count(),
             ...self::years(CollectionType::Album),
         ];
     }

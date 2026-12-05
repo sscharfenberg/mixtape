@@ -19,11 +19,11 @@ use Tests\TestCase;
 /**
  * WHAT "THIS ARTIST'S SONGS" MEANS, asked of every reader of the question at once.
  *
- * ITS OWN FILE BECAUSE THE INVARIANT IS THE AGREEMENT, not any one of the answers. Nine
+ * ITS OWN FILE BECAUSE THE INVARIANT IS THE AGREEMENT, not any one of the answers. Ten
  * features narrow to an artist — the detail page's hero and its songs tab, the hero's Play,
  * the artists listing, the Music page's widget, "add this artist to a playlist", a listing's
- * ticked rows, a share link, the play counts printed beside all of them, and the reader's year
- * in listening, which ranks artists by those same listens — and each one
+ * ticked rows, a share link, the play counts printed beside all of them, the search's runtime
+ * pip, and the reader's year in listening, which ranks artists by those same listens — and each one
  * has its own feature test that would stay green while the definition drifted underneath it.
  * The way that shows up to a reader is a number contradicting the table beneath it, or a share
  * link whose player stops silently on one song out of ninety.
@@ -178,6 +178,29 @@ class ArtistCreditsTest extends TestCase
         $this->assertNotNull($entry);
         $this->assertSame(3, $entry['songs']);
         $this->assertSame(100.5 + 200.25 + 400.125, $entry['duration']);
+    }
+
+    public function test_the_search_rows_runtime_is_the_same_three(): void
+    {
+        // The dropdown's runtime pip sits one press away from the artist's page, so a pip summing
+        // only what they PERFORM would read short of the hero it leads to — here by the feature
+        // credit, which reaches the artist through their album alone.
+        $response = $this->actingAs(User::factory()->create())->getJson('/search?q=horizon&kinds=artist')->assertOk();
+        $row = collect($response->json('groups.0.rows'))->firstWhere('id', $this->artist->id);
+
+        $this->assertNotNull($row, 'the artist is missing from the search');
+        $this->assertSame(100.5 + 200.25 + 400.125, $row['facts']['duration']);
+    }
+
+    public function test_the_music_pages_artist_count_is_the_listings_total(): void
+    {
+        // Every artist row the listing lists — the stranger and the "feat." row included — so
+        // the card's number and the listing's total are one number.
+        $user = User::factory()->create();
+        $listed = $this->inertiaProp($this->actingAs($user)->get('/music/artists'), 'table.total');
+
+        $this->assertSame(3, $listed);
+        $this->assertSame($listed, $this->inertiaProp($this->actingAs($user)->get('/music'), 'stats.artists'));
     }
 
     public function test_adding_the_artist_to_a_playlist_adds_all_three(): void

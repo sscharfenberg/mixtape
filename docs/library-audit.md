@@ -145,6 +145,11 @@ folder name is one job rather than one per track, the full file list, and the re
 
 Its findings count is therefore **renames**, not paths.
 
+**A name that is not UTF-8 at all is one of its findings**, reported as `U+FFFD` for each byte that does
+not decode — never as mbstring's `?`, which Windows-1252 can carry and which would make the name look
+fine. It is the worst case the check meets: an old tool or an archive wrote the name in Latin-1 or CP437,
+`app:update` skips the file because Postgres refuses the path, and no playlist in any encoding can name it.
+
 ## Running it
 
 ```bash

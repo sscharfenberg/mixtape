@@ -4,10 +4,18 @@
  * The bar above the DataTable: a debounced search field (leading search icon), a chip saying so
  * when the search has been NARROWED to the row's own name, a selection-count badge (when rows are
  * selected), and a `#actions` slot for bulk-action buttons. Typing is debounced 600ms before the `search` event fires
- * (so we don't navigate on every keystroke); the input re-syncs when the server
- * echoes a new `search` value back after navigation. The search field is styled
+ * (so we don't navigate on every keystroke). The search field is styled
  * locally in the scoped block (c/s.$c-datatable) so the component is
  * self-contained.
+ *
+ * THE FIELD BELONGS TO THE READER, AND THE SERVER'S ECHO OF IT IS NOT AN EDIT. Every search
+ * comes back as a new `search` prop, and writing that into the input would undo the reader in
+ * two ways: keystrokes typed while the request was in flight are replaced by the older query
+ * (which the watcher then sends again, so the new letters never reach the server), and Laravel's
+ * TrimStrings returns "black " as "black", so the space just typed vanishes and the next word
+ * runs into the last ("blacksabbath"). So the toolbar remembers what it last sent and passes
+ * over the answer to it. Only a value it did not send is written in — Back / Forward, arriving
+ * with `?search=` — and that value is the server's state already, so it is never sent back.
  *
  * THE NARROWING CHIP IS NOT DECORATION. A listing arrived at from the cross-kind search dropdown
  * matches titles ONLY (`?searchIn=name`), because that is what the dropdown counted — and a table
@@ -41,17 +49,49 @@ const emit = defineEmits<{
 /** Local search input value, debounced before emitting to the parent. */
 const query = ref(props.search ?? "");
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * The query this toolbar last sent up and has not yet seen answered, untrimmed — null once its
+ * answer has arrived. Compared TRIMMED against the incoming prop, because that is how the server
+ * hands it back.
+ */
+let awaitingEcho: string | null = null;
+/**
+ * The value the prop watcher last wrote into the field, so the query watcher can tell it from
+ * typing. It is already the server's state; sending it again would reset the table to page one
+ * and push a history entry on top of the one Back just restored.
+ */
+let adopted: string | null = null;
 watch(query, value => {
     if (debounceTimer) clearTimeout(debounceTimer);
+    const fromServer = value === adopted;
+    adopted = null;
+    if (fromServer) return;
     debounceTimer = setTimeout(() => {
+        awaitingEcho = value;
         emit("search", value);
     }, 600);
 });
-/** Sync the external search prop back to the local input (e.g. on Inertia navigation). */
+/**
+ * Write the server's `search` into the field, unless it is the answer to this toolbar's own
+ * search (see the banner: overwriting with that loses keystrokes and a trailing space).
+ *
+ * The remembered query is spent on the first change that arrives, matching or not: a later
+ * Back / Forward to a page with that same query is an outside change, and has to be written in.
+ */
 watch(
     () => props.search,
     value => {
-        query.value = value ?? "";
+        const incoming = value ?? "";
+        const ownEcho = awaitingEcho !== null && incoming === awaitingEcho.trim();
+        awaitingEcho = null;
+        if (ownEcho) return;
+        if (debounceTimer) clearTimeout(debounceTimer);
+        // Only a value that CHANGES the field fires the query watcher, which is what spends
+        // `adopted`; left armed by a no-op write, it would swallow a later keystroke that
+        // happens to spell the same query.
+        if (incoming === query.value) return;
+        adopted = incoming;
+        query.value = incoming;
     }
 );
 </script>

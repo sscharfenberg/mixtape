@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\ResolvesLibraryAreas;
 use App\Mail\LibraryAreasEmpty;
+use App\Mail\LibraryDeletionsWithheld;
 use App\Mail\LibraryScanFailed;
 use App\Mail\LibraryScanSkipped;
 use App\Services\Library\LibraryCleanupService;
@@ -35,16 +36,18 @@ class UpdateLibrary extends Command
     protected $signature = 'app:update
                             {--area=* : Limit to one or more areas (music, audiobooks). Default: all}
                             {--skip-cleanup : Skip the junk-file cleanup step}
-                            {--reread : Re-read every file\'s tags, ignoring the unchanged-file fast path (slow)}';
+                            {--reread : Re-read every file\'s tags, ignoring the unchanged-file fast path (slow)}
+                            {--allow-mass-delete : Delete the rows of missing files however many there are (lifts the empty-area and mass-delete guards)}';
 
     protected $description = 'Scan the media library into the database (cleanup, then a content-hash diff)';
 
     /**
      * Run one scan: resolve areas, optionally clean, then run the content-hash diff
-     * and narrate the totals. Skipped (unreadable) files and guard-tripped empty
-     * areas are reported by e-mail + log but don't abort — an empty area still exits
-     * non-zero so it's noticed. Any thrown error is the fatal path: log critical,
-     * e-mail the alert, and return FAILURE so a broken nightly scan is never silent.
+     * and narrate the totals. Skipped (unreadable) files and guard-tripped areas —
+     * found empty, or missing more files than one scan deletes — are reported by
+     * e-mail + log but don't abort; a guard-tripped area still exits non-zero so it's
+     * noticed. Any thrown error is the fatal path: log critical, e-mail the alert,
+     * and return FAILURE so a broken nightly scan is never silent.
      */
     public function handle(LibraryCleanupService $cleanup, LibraryScanService $scanner, CoverService $covers): int
     {
@@ -99,7 +102,19 @@ class UpdateLibrary extends Command
                 $this->narrate('Re-reading every file, ignoring the unchanged-file fast path (slow).');
             }
 
-            $summary = $scanner->scan($areas, fn (string $line) => $this->narrate('  '.$line), $reread);
+            /*
+             * `--allow-mass-delete` is for a removal that is MEANT: an area emptied on purpose, or more
+             * of one deleted than the mass-delete guard lets a scan act on alone
+             * (LibraryScanService::MASS_DELETE_MIN_ROWS). Said out loud, because a run that may
+             * delete thousands of rows should not look like any other.
+             */
+            $allowMassDelete = (bool) $this->option('allow-mass-delete');
+
+            if ($allowMassDelete) {
+                $this->narrate('Deletion guards lifted: the rows of every missing file are deleted, however many.');
+            }
+
+            $summary = $scanner->scan($areas, fn (string $line) => $this->narrate('  '.$line), $reread, $allowMassDelete);
 
             $this->narrate(sprintf(
                 'Library scan finished in %s — %d new, %d changed, %d re-read, %d moved, %d removed, '
@@ -135,14 +150,22 @@ class UpdateLibrary extends Command
                 $this->reportSkipped($skipped);
             }
 
-            // A suspiciously-empty area (guard tripped) is not a crash — the data
-            // was protected — but it needs attention, so alert + exit non-zero.
+            // A guard that tripped is not a crash — the data was protected — but it needs
+            // attention, so alert + exit non-zero. Both guards are checked, since one run can
+            // trip each in a different area and each has its own mail.
+            $status = self::SUCCESS;
+
             $emptyAreas = array_filter($summary->results, fn (ScanResult $r) => $r->skippedEmpty);
             if ($emptyAreas !== []) {
-                return $this->reportEmptyAreas($emptyAreas);
+                $status = $this->reportEmptyAreas($emptyAreas);
             }
 
-            return self::SUCCESS;
+            $withheld = array_filter($summary->results, fn (ScanResult $r) => $r->withheldDeletions > 0);
+            if ($withheld !== []) {
+                $status = $this->reportWithheldDeletions($withheld);
+            }
+
+            return $status;
         } catch (Throwable $e) {
             $message = 'Library scan aborted: '.$e->getMessage();
             Log::channel('library')->critical($message, ['exception' => $e]);
@@ -216,6 +239,31 @@ class UpdateLibrary extends Command
         $this->error($message);
 
         $this->sendAlert(new LibraryAreasEmpty($areas, gethostname() ?: 'unknown'), 'empty-area');
+
+        return self::FAILURE;
+    }
+
+    /**
+     * Escalate areas where the mass-delete guard kept the rows of missing files: log, e-mail the
+     * alert, and return non-zero. Nothing was deleted in those areas, so the operator's choice is
+     * between fixing the mount and re-running with `--allow-mass-delete`.
+     *
+     * @param  array<string, ScanResult>  $results
+     */
+    private function reportWithheldDeletions(array $results): int
+    {
+        $areas = array_values(array_map(
+            fn (ScanResult $r) => ['area' => $r->type->value, 'withheld' => $r->withheldDeletions, 'rows' => $r->areaRows],
+            $results,
+        ));
+        $detail = implode(', ', array_map(fn (array $a) => "{$a['area']} {$a['withheld']} of {$a['rows']}", $areas));
+
+        $message = "Library scan: too many rows have no file ({$detail}) — none were deleted "
+            .'(likely a missing mount; re-run with --allow-mass-delete if the removal was meant).';
+        Log::channel('library')->error($message);
+        $this->error($message);
+
+        $this->sendAlert(new LibraryDeletionsWithheld($areas, gethostname() ?: 'unknown'), 'withheld-deletions');
 
         return self::FAILURE;
     }

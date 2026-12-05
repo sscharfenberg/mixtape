@@ -70,6 +70,10 @@ final class PathEncodingAudit
 
             foreach ($files->audio($type) as $relative) {
                 $scanned++;
+                // Readable before anything else touches it: the finding carries the path into a
+                // Markdown report, and every step below it (NFC, segments, transliteration) needs
+                // valid UTF-8 to mean anything.
+                $relative = self::readable($relative);
                 $offenders = self::offendersIn($relative);
 
                 if ($offenders !== []) {
@@ -97,19 +101,48 @@ final class PathEncodingAudit
      * Iterated per CODE POINT (`preg_split` with `/u`), not per byte — a byte walk would report
      * halves of a multi-byte character, which are meaningless to a reader and unsearchable.
      *
+     * Text that is not valid UTF-8 is read through {@see readable} first, so its undecodable bytes
+     * arrive as U+FFFD — which Windows-1252 cannot carry, so they are reported. Split raw, the
+     * `/u` split would FAIL on such text, and a failed split reads as a clean path.
+     *
      * @return string[]
      */
     public static function offendersIn(string $text): array
     {
         $found = [];
 
-        foreach (preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $character) {
+        foreach (preg_split('//u', self::readable($text), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $character) {
             if (! self::survives($character) && ! in_array($character, $found, true)) {
                 $found[] = $character;
             }
         }
 
         return $found;
+    }
+
+    /**
+     * The text as valid UTF-8, each byte sequence that is not UTF-8 replaced by U+FFFD.
+     *
+     * A NAME THAT IS NOT UTF-8 IS THE WORST CASE THIS AUDIT CAN MEET, not one to wave through: an
+     * old tool or a zip wrote it in Latin-1 or CP437, the scan skips the file because Postgres
+     * refuses the path, and no playlist in any encoding can name it. U+FFFD rather than mbstring's
+     * default `?` on purpose — `?` IS in Windows-1252, so substituting it would make the broken
+     * name look encodable. Valid text comes back unchanged.
+     */
+    public static function readable(string $text): string
+    {
+        if (mb_check_encoding($text, 'UTF-8')) {
+            return $text;
+        }
+
+        $previous = mb_substitute_character();
+        mb_substitute_character(0xFFFD);
+
+        try {
+            return mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        } finally {
+            mb_substitute_character($previous);
+        }
     }
 
     /**
