@@ -415,7 +415,10 @@ instance, written for someone else's server.
   (`self-hosting/commands.md` → *Measuring ReplayGain*) — never by the timer, and never killed.
   **The files are shared by dev and prod, so one run serves both** — but each database learns the
   tags only from its own scan, and a scan on OLDER code consumes the changed mtime without reading
-  them (then only `app:update --reread` recovers). Deploy and migrate BOTH sites first.
+  them (then only `app:update --reread` recovers). Deploy and migrate BOTH sites first — and make the
+  first scan after the run a `--reread` anyway: `-S` skips folders an older tool already tagged, whose
+  untouched mtimes a plain scan never re-opens. Here that is 107 folders (907 files), measured again
+  without `-S`, so every file carries rsgain's own tags.
 - [`docs/play-queue.md`](docs/play-queue.md) — the play queue:
   what it holds, the panel and reordering, **shuffle** (the bag, the walk, what resets it, why none of
   it is stored — and why a small queue looks deterministic), and its **storage** — the trimmed payload,

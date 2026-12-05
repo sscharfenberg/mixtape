@@ -29,9 +29,10 @@ use Illuminate\Support\Facades\Process;
  *   - `-S` SKIPS WHAT IS MEASURED, so a steady-state run decodes only what arrived that week. It
  *     checks per FOLDER: one new file in an album re-measures the whole album, because its album
  *     gain has changed — and every file in that folder is rewritten again.
- *   - THE FIRST RUN DECODES EVERYTHING, for hours, and rewrites the whole collection. It is run by
- *     hand, after a verified restore and a trial against a scratch copy (`--path`), never left to
- *     the timer (docs/self-hosting/commands.md → "Measuring ReplayGain").
+ *   - THE FIRST RUN DECODES EVERYTHING and rewrites the whole collection (13,000 files, 100 GB:
+ *     17 minutes on eight cores at six threads). It is run by hand, after a verified restore and a
+ *     trial against a scratch copy (`--path`), never left to the timer
+ *     (docs/self-hosting/commands.md → "Measuring ReplayGain").
  *
  * The command itself never edits a tag; rsgain does, and this narrates and reports. A run that
  * fails exits non-zero so the unit's failure reporter fires.

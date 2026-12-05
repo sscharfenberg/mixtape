@@ -10,7 +10,8 @@
 # is needed than the 05:30 timer that already runs.
 #
 # THE FIRST RUN IS NOT THIS UNIT'S. Over an unmeasured collection rsgain decodes
-# every file and rewrites all of them, for hours; that run is made by hand, after
+# every file and rewrites all of them (13,000 files, 100 GB: 17 minutes on eight
+# cores at six threads); that run is made by hand, after
 # a verified restore and a trial on a scratch copy (commands.md → "Measuring
 # ReplayGain"). Enable this timer only after it, so the weekly run only ever
 # meets the week's new folders.

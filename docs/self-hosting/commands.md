@@ -111,6 +111,11 @@ without them, and records the new mtime, so the fast path skips that file from t
 (and migrate) every site before the first run.** A site that missed it reads the tags in with
 `app:update --reread` once it has the code.
 
+**The first scan after the run is a `--reread` all the same.** `-S` skips a folder whose files all
+carry tags already — written by another tool before this app read them — so those files are never
+rewritten, their mtimes never move, and a plain scan's fast path never opens them unless step 6
+measures them again.
+
 1. **Install rsgain** (a Debian package from Debian 13; it brings the ffmpeg libraries) and the
    `ffmpeg` tools for the checks below:
 
@@ -144,7 +149,8 @@ without them, and records the new mtime, so the fast path skips that file from t
    The audio hash is the one that matters: a tag is not audio, so the copy and the original must give
    the same one — the same property the scanner's identity rests on. Remove the scratch copy after.
 
-4. **Stop the backup and the scan for the duration.** The run takes hours, and neither may meet it:
+4. **Stop the backup and the scan for the duration.** The run is long — 13,000 files and 100 GB took
+   17 minutes on eight cores at six threads — and neither may meet it:
    restic reading a file mid-rewrite stores whatever half it saw, and a scan records the new mtime of a
    file whose tags are not written yet — after which its fast path skips that file for good.
 
@@ -157,31 +163,50 @@ without them, and records the new mtime, so the fast path skips that file from t
    truncated mp3:
 
    ```bash
+   sudo -u www-data touch /var/tmp/replaygain-started          # step 6 finds what the run skipped by it
    sudo systemd-run --unit=mixtape-replaygain-first --uid=www-data --gid=www-data \
      -p Nice=10 -p IOSchedulingClass=idle --working-directory=/var/www/mixtape.prod \
      /usr/bin/php artisan app:replaygain --threads=4
    sudo journalctl -fu mixtape-replaygain-first              # Ctrl-C stops following, not the run
    ```
 
-6. **Scan, once the run has finished** — and only then. `systemctl is-active mixtape-replaygain-first`
-   no longer says `active`, and the journal's last line reads `ReplayGain written.` (a failed run ends
-   on rsgain's error instead, and its unit stays listed as `failed`). Then read the tags in and start
-   the timers again. The backup takes the rewritten files at its next run — at once if its slot came
-   round while the timer was stopped, because the timer is `Persistent`, otherwise at its usual hour:
+6. **Measure again what `-S` skipped, once the run has finished:** `systemctl is-active
+   mixtape-replaygain-first` no longer says `active`, and the journal's last line reads `ReplayGain
+   written.` (a failed run ends on rsgain's error instead, and its unit stays listed as `failed`).
+   The app reads an older tool's tags in either spelling, but their values are not always sound, and
+   one it cannot parse reads as unmeasured. The skipped folders are the ones whose files the run left
+   alone; measuring them without `-S` puts every file on one measurement. rsgain takes one folder per
+   call, and this is a transient unit for the same reason as step 5:
 
    ```bash
-   sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:update
+   sudo systemd-run --unit=mixtape-replaygain-skipped --uid=www-data --gid=www-data \
+     -p Nice=10 -p IOSchedulingClass=idle /bin/bash -c \
+     "find /var/media/music /var/media/audiobooks -iname '*.mp3' ! -newer /var/tmp/replaygain-started \
+       -printf '%h\0' | sort -zu | xargs -0 -r -P6 -n1 rsgain easy -m 1 -q"
+   sudo journalctl -fu mixtape-replaygain-skipped
+   ```
+
+   As in step 3, a file's audio hash must not move, so take the hashes of those folders' files first
+   and compare them afterwards.
+
+7. **Scan, once that has finished** (`systemctl is-active mixtape-replaygain-skipped` no longer says
+   `active`) — and only then. Read the tags in and start the timers again.
+   The backup takes the rewritten files at its next run — at once if its slot came round while the
+   timer was stopped, because the timer is `Persistent`, otherwise at its usual hour:
+
+   ```bash
+   sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:update --reread
    sudo systemctl start mixtape-restic.timer mixtape-library-scan.timer
    ```
 
-   Nothing plays differently until the scan has read the tags in, and every track keeps its id. A scan
-   that ran too early is recovered with `app:update --reread`.
+   Nothing plays differently until the scan has read the tags in, and every track keeps its id.
+   `--reread` re-reads every file, so it also covers a scan that ran too early.
 
-7. **Expect the one-off cost.** Every mtime moved, so the next `mt sync` copies every file again, and
+8. **Expect the one-off cost.** Every mtime moved, so the next `mt sync` copies every file again, and
    the next backup reads every file again (restic's chunking keeps what it uploads to the parts that
    changed).
 
-8. **Enable the weekly timer** —
+9. **Enable the weekly timer** —
    [`03` → *Scheduled ReplayGain*](03-production-deploy.md#scheduled-replaygain).
 
 ## On the workstation (macOS)
