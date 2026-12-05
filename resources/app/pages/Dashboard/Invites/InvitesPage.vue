@@ -157,9 +157,15 @@ const refresh = (): void => {
     margin-block: map.get(s.$c-shares, "block-margin");
 }
 
-.invites__intro,
-.invites__actions {
+.invites__intro {
     margin: 0 0 map.get(s.$c-card, "gap");
+}
+
+/* The button's own clearance, not the card gap: its neon halo and reflection paint well below
+   its box and take no part in layout, so a card gap leaves the glow lying across the list or the
+   empty-state sentence underneath. */
+.invites__actions {
+    margin: 0 0 map.get(s.$c-button, "halo-clearance");
 }
 
 /* A column at every width: the order (soonest to expire first) is information. */

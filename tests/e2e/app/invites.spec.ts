@@ -12,6 +12,7 @@ import { expect, test } from "../support/test";
  *   - THE MINT REALLY ROUND-TRIPS. It is the app's first `useHttp` request: a JSON POST through
  *     Inertia's own HTTP client, which has to carry the CSRF token the way a visit does and land
  *     its answer in the dialog without a navigation. happy-dom has no server to refuse it.
+ *   - THE DIALOG OPENS ON THE NOTE FIELD, by `autofocus` under `showModal()` — browser behaviour.
  *   - THE LINK WORKS FOR SOMEBODY ELSE. The whole point of the dialog is a URL handed to a person
  *     with no session; opening it in a context with no cookies is the honest test of that.
  *   - WITHDRAWING KILLS THE LINK, seen from that same stranger's side.
@@ -39,7 +40,10 @@ test("an admin mints an invite from the dashboard, a stranger can use its link, 
     await expect(page).toHaveURL(/\/dashboard\/invites$/);
 
     await page.locator(".invites__actions button").click();
-    await page.locator("#invite-note").fill(note);
+    // The dialog opens with the caret in the note field — `showModal()` honouring `autofocus`,
+    // which only a real browser does — so a reader can type the name straight away.
+    await expect(page.locator("#invite-note")).toBeFocused();
+    await page.keyboard.type(note);
     await page.locator('button[form="invite-form"]').click();
 
     // The dialog swaps to the link — the only time it is ever shown.

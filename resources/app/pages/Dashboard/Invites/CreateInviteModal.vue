@@ -126,7 +126,9 @@ async function copyLink(event: Event): Promise<void> {
                 addon-icon="account"
             >
                 <!-- maxlength matches the rule's `max:255`; the rule stays, a client limit is a
-                     convenience and never the check. -->
+                     convenience and never the check. `autofocus` is what puts the caret here
+                     when the dialog opens: `showModal()` focuses an autofocus descendant itself,
+                     where it would otherwise pick the header's close button, the first control. -->
                 <form-input
                     :id="NOTE_ID"
                     v-model="form.note"
@@ -134,6 +136,7 @@ async function copyLink(event: Event): Promise<void> {
                     name="note"
                     autocomplete="off"
                     maxlength="255"
+                    autofocus
                 />
                 <template #text>{{ t("dashboard.invites.create.noteHint") }}</template>
             </form-row>
