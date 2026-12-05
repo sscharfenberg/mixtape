@@ -36,6 +36,7 @@ import Headline from "Components/UI/Headline.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import type { ExportPreset } from "Types/exportPresets";
+import type { MixEntry } from "Types/mixes";
 import type { PlaylistEntry as PlaylistRow } from "Types/playlists";
 import PlaylistExportModal from "./Playlist/PlaylistExportModal.vue";
 import PlaylistEntry from "./PlaylistEntry.vue";
@@ -49,6 +50,8 @@ const props = defineProps<{
     ownPlaylists: PlaylistRow[];
     /** Other people's playlists the reader may edit, by name — empty for most readers. */
     sharedPlaylists: PlaylistRow[];
+    /** The reader's mixes, by name, each with how many songs its rules come to now (docs/mixes.md). */
+    mixes: MixEntry[];
     /** What the export dialog's prefix field opens with when the reader keeps no presets. */
     exportPrefix: string;
     /** The reader's export presets, for that dialog's picker — default first. */
@@ -164,6 +167,14 @@ const exportEndpoint = computed<string>(() =>
                 <span>{{ t("playlists.createLink") }}</span>
             </Link>
 
+            <!-- Beside "new playlist" rather than inside the mixes list, so a reader with no mix
+                 yet can find the way to make one. A plain link: it leads to a form, which is never
+                 prefetched (CLAUDE.md). -->
+            <Link href="/mixes/create" class="btn btn-default">
+                <icon name="mix" :size="1" />
+                <span>{{ t("mixes.createLink") }}</span>
+            </Link>
+
             <!-- Only once there is more than one, which is the whole of its reason to exist: with
                  a single playlist it would hand over a .zip holding one file, where the row's own
                  menu hands over that file. Absent rather than disabled, since a control that
@@ -210,6 +221,27 @@ const exportEndpoint = computed<string>(() =>
                     :index="entries.length + index"
                     :reorderable="false"
                     @export="openExport([playlist])"
+                />
+            </ul>
+        </section>
+
+        <!-- The reader's mixes: playlists that fill themselves from rules. Absent for a reader with
+             none, like the shared list — "new mix" above is the way in. Not reorderable: a mix is
+             found by its name, and its songs are ordered by its rules. The ring phase carries on
+             from the lists above so the panels keep drifting rather than restarting. -->
+        <section v-if="mixes.length" class="playlists__mixes" aria-labelledby="playlists-mixes">
+            <headline :size="3" anchor-id="playlists-mixes">
+                <icon name="mix" />
+                {{ t("mixes.listHeadline") }}
+            </headline>
+            <p>{{ t("mixes.listText") }}</p>
+            <ul class="playlist__list">
+                <playlist-entry
+                    v-for="(mix, index) in mixes"
+                    :key="mix.id"
+                    :playlist="mix"
+                    :index="entries.length + sharedPlaylists.length + index"
+                    :reorderable="false"
                 />
             </ul>
         </section>
@@ -266,7 +298,8 @@ const exportEndpoint = computed<string>(() =>
 
 /* The second list sits one block below the first — the gap two cards keep (s.$c-card "gap"),
    read rather than minted, as a page does. */
-.playlists__shared {
+.playlists__shared,
+.playlists__mixes {
     margin-block-start: map.get(s.$c-card, "gap");
 }
 </style>

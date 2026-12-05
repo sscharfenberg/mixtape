@@ -250,7 +250,8 @@
                 "album": "Album",
                 "artist": "Künstler",
                 "playlist": "Wiedergabeliste",
-                "audiobook": "Hörbuch"
+                "audiobook": "Hörbuch",
+                "mix": "Mix"
             },
             "validUntil": "gültig bis {date}",
             "expired": "abgelaufen",
@@ -779,6 +780,102 @@
         },
         "exportAllLink": "Alle exportieren"
     },
+    "mixes": {
+        "createLink": "Neuer Mix",
+        "listHeadline": "Mixe",
+        "listText": "Wiedergabelisten, die sich selbst füllen — nach Regeln, die du festlegst, und im Gleichschritt mit deiner Sammlung, deinen Sternen und dem, was du hörst.",
+        "badge": "Mix · {order}",
+        "sort": {
+            "random": "zufällig",
+            "newest": "neueste zuerst",
+            "most-played": "meistgehörte zuerst",
+            "album": "Album für Album"
+        },
+        "facts": {
+            "tracks": "Songs",
+            "order": "Reihenfolge",
+            "size": "Höchstens",
+            "sizeValue": "{n} Song | {n} Songs"
+        },
+        "rules": {
+            "headline": "Regeln",
+            "label": "Die Regeln dieses Mixes",
+            "none": "Keine Regeln — die ganze Musiksammlung.",
+            "genres": "Genre: {names} | Genres: {names}",
+            "artists": "Künstler: {names} | Künstler: {names}",
+            "years": "Von Alben aus {from} bis {to}",
+            "yearFrom": "Von Alben aus {year} oder später",
+            "yearTo": "Von Alben aus {year} oder früher",
+            "minStars": "Von dir mit mindestens einem Stern bewertet | Von dir mit mindestens {n} Sternen bewertet",
+            "minPlays": "Mindestens einmal von dir gehört | Mindestens {n}-mal von dir gehört",
+            "notPlayedDays": "Seit einem Tag nicht gehört | Seit {n} Tagen nicht gehört",
+            "addedDays": "Am letzten Tag hinzugekommen | In den letzten {n} Tagen hinzugekommen"
+        },
+        "detail": {
+            "label": "Songs in diesem Mix",
+            "empty": "Gerade passt kein Song zu diesen Regeln. Lockere eine davon — oder warte, bis die Sammlung hineinwächst.",
+            "edit": "Regeln bearbeiten",
+            "shuffle": "Neu mischen",
+            "shuffleHint": "Zieht nach denselben Regeln neue Songs — für diese Seite, ihren Export und jeden Link, den du verschickt hast.",
+            "shuffling": "Wird gemischt …",
+            "export": "Exportieren"
+        },
+        "delete": {
+            "open": "Löschen",
+            "tooltip": "Löscht diesen Mix endgültig — samt aller Links, die daraus geteilt wurden.",
+            "header": "Mix löschen",
+            "body": "„{name}“ wird endgültig gelöscht. Die Songs selbst bleiben unangetastet — nur diese Regeln verschwinden.",
+            "warning": "Bereits verschickte Links auf diesen Mix hören sofort auf zu funktionieren und lassen sich nicht wiederherstellen.",
+            "confirm": "Endgültig löschen"
+        },
+        "menu": {
+            "actions": "Aktionen für {name}",
+            "edit": "Regeln bearbeiten"
+        },
+        "form": {
+            "createHeadline": "Neuer Mix",
+            "editHeadline": "Mix bearbeiten",
+            "createIntro": "Ein Mix füllt sich selbst: Leg fest, welche Regeln ein Song erfüllen muss, und er hält von allein mit deiner Sammlung, deinen Sternen und dem, was du hörst, Schritt. Jede Regel ist freiwillig — lässt du alle leer, zieht der Mix aus der ganzen Sammlung.",
+            "editIntro": "Ändere die Regeln, und der Mix folgt ihnen ab dem nächsten Besuch — ebenso jeder Link, den du verschickt hast.",
+            "nameLabel": "Name",
+            "nameHint": "Deine Mixe siehst nur du — zwei davon dürfen nicht gleich heißen.",
+            "descriptionLabel": "Beschreibung",
+            "descriptionHint": "Optional. Wofür ist dieser Mix gedacht?",
+            "rulesHeadline": "Welche Songs",
+            "rulesIntro": "Ein Song kommt in den Mix, wenn er jede Regel erfüllt, die du setzt. Sterne und Gehörtes sind deine eigenen.",
+            "genresLabel": "Genres",
+            "genresHint": "Songs aus einem dieser Genres.",
+            "genresAdd": "Genre hinzufügen",
+            "artistsLabel": "Künstler",
+            "artistsHint": "Songs von einem dieser Künstler — was sie spielen und was auf ihren Alben steht.",
+            "artistsAdd": "Künstler hinzufügen",
+            "remove": "{name} entfernen",
+            "chosen": "Gewählt",
+            "yearFromLabel": "Ab Jahr",
+            "yearToLabel": "Bis Jahr",
+            "yearsHint": "Das Jahr des Albums, wie es jede Seite zeigt.",
+            "minStarsLabel": "Deine Sterne",
+            "minStarsAny": "Egal",
+            "minStarsOption": "mindestens ein Stern | mindestens {n} Sterne",
+            "minStarsHint": "Nur Songs, die du selbst bewertet hast.",
+            "minPlaysLabel": "Mindestens gehört",
+            "minPlaysHint": "Wie oft du ihn gehört hast.",
+            "notPlayedDaysLabel": "Nicht gehört seit",
+            "notPlayedDaysHint": "Tagen — Songs, die du nie gehört hast, zählen mit.",
+            "addedDaysLabel": "Hinzugekommen in den letzten",
+            "addedDaysHint": "Tagen, nach dem Datum der Datei.",
+            "orderHeadline": "Wie viele, in welcher Reihenfolge",
+            "sortLabel": "Reihenfolge",
+            "sortHint": "Ein Mix enthält höchstens die Anzahl darunter — die Reihenfolge entscheidet also auch, welche Songs hineinkommen. Eine zufällige Auswahl bleibt gleich, bis du neu mischst.",
+            "sizeLabel": "Höchstens",
+            "sizeHint": "Songs, zwischen 1 und {max}.",
+            "createSubmit": "Mix anlegen",
+            "createSubmitting": "Wird angelegt …",
+            "editSubmit": "Änderungen speichern",
+            "editSubmitting": "Wird gespeichert …",
+            "cancel": "Abbrechen"
+        }
+    },
     "share": {
         "play": "Abspielen",
         "kind": {
@@ -786,14 +883,16 @@
             "album": "Album",
             "artist": "Künstler",
             "playlist": "Wiedergabeliste",
-            "audiobook": "Hörbuch"
+            "audiobook": "Hörbuch",
+            "mix": "Mix"
         },
         "intro": {
             "song": "Diesen {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst ihn hier direkt anhören – ohne Konto und ohne Anmeldung.",
             "album": "Dieses {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst es hier direkt anhören – ohne Konto und ohne Anmeldung.",
             "artist": "Diesen {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst hier direkt mithören – ohne Konto und ohne Anmeldung.",
             "playlist": "Diese {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst sie hier direkt anhören – ohne Konto und ohne Anmeldung.",
-            "audiobook": "Dieses {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst es hier direkt anhören – ohne Konto und ohne Anmeldung."
+            "audiobook": "Dieses {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst es hier direkt anhören – ohne Konto und ohne Anmeldung.",
+            "mix": "Diesen {kind} hat dir jemand über einen Link zum Mithören geschickt. Du kannst ihn hier direkt anhören – ohne Konto und ohne Anmeldung."
         },
         "notKept": "Auf dieser Seite wird nichts gespeichert: Die Warteschlange und deine Position beginnen bei jedem Öffnen des Links wieder von vorn. Mit einem eigenen Konto bleiben beide erhalten – frag die Person, die dir diesen Link geschickt hat, nach einer Einladung.",
         "expires": {

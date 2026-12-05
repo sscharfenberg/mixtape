@@ -166,10 +166,10 @@ describe("SharePage", () => {
              * this page can make, the app being invite-only.
              *
              * ONE SENTENCE FOR EVERY KIND, unlike the intro above it, because it names no noun
-             * for German to agree with. Asserted on all five so a future kind cannot quietly
+             * for German to agree with. Asserted on every kind so a future one cannot quietly
              * lose it the way the intro's own per-kind copy nearly did.
              */
-            for (const kind of ["song", "album", "artist", "playlist", "audiobook"] as const) {
+            for (const kind of ["song", "album", "artist", "playlist", "audiobook", "mix"] as const) {
                 const wrapper = page({ share: { kind, validUntil: "2026-08-18T09:30:00+00:00", expired: false } });
 
                 expect(sentence(wrapper.find(".share__not-kept").text())).toBe(translate("share.notKept"));
@@ -203,9 +203,9 @@ describe("SharePage", () => {
             //
             // EVERY kind, which is the half this loop was missing: `audiobook` arrived written
             // to a different pattern entirely — `<strong>{name}</strong>`, with no `{kind}` for
-            // the chip to fill and HTML vue-i18n warns about on every render. A loop over four
-            // of five kinds is a loop that cannot see the fifth being wrong.
-            for (const kind of ["song", "album", "artist", "playlist", "audiobook"] as const) {
+            // the chip to fill and HTML vue-i18n warns about on every render. A loop over all
+            // but one kind is a loop that cannot see the last one being wrong.
+            for (const kind of ["song", "album", "artist", "playlist", "audiobook", "mix"] as const) {
                 const wrapper = page({ share: { kind, validUntil: "2026-08-18T09:30:00+00:00", expired: false } });
 
                 expect(sentence(wrapper.find(".share__intro").text())).toBe(
@@ -369,6 +369,34 @@ describe("SharePage", () => {
 
             expect(wrapper.find("h2").html()).toContain("playlist");
             expect(sentence(wrapper.find(".share__kind").text())).toBe(translate("share.kind.playlist"));
+        });
+    });
+
+    describe("a mix share", () => {
+        /** A shared mix: like a playlist, many records and no picture of its own. */
+        const mix = () =>
+            page({
+                share: { kind: "mix" as ShareKind, validUntil: "2026-08-18T09:30:00+00:00", expired: false },
+                subject: {
+                    ...props().subject,
+                    name: "Nachtschicht",
+                    artist: null,
+                    album: null,
+                    year: null,
+                    genre: null,
+                    coverUrl: null,
+                    sleeves: ["/s/share-1/tracks/track-1/cover"]
+                }
+            });
+
+        it("fans its records and wears the mix glyph, the playlist's shape with its own mark", () => {
+            // ShareArtwork lists the fanned kinds by name, so a mix left off that list would fall
+            // to a single-picture hero with no picture to show.
+            const wrapper = mix();
+
+            expect(wrapper.find(".cover-sleeves").exists()).toBe(true);
+            expect(wrapper.find("h2").html()).toContain("mix");
+            expect(sentence(wrapper.find(".share__kind").text())).toBe(translate("share.kind.mix"));
         });
     });
 });

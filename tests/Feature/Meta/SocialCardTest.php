@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Meta;
 
+use App\Enums\ShareSubject;
 use App\Models\Artist;
 use App\Models\Collection;
 use App\Models\Invite;
+use App\Models\Mix;
 use App\Models\Playlist;
 use App\Models\PlaylistTrack;
 use App\Models\Share;
@@ -169,6 +171,49 @@ class SocialCardTest extends TestCase
 
         $this->assertTag($response, 'og:title', 'MixTape-Link: Freitagabend');
         $this->assertTag($response, 'og:description', 'Wiedergabeliste · 2 Titel · 10 Minuten');
+        $this->assertTag($response, 'og:image', route('shares.tracks.cover', [$share, $opener->id]));
+    }
+
+    public function test_every_kind_of_share_has_a_word_in_both_languages(): void
+    {
+        /*
+         * THE KEY IS BUILT FROM THE ENUM, so a new ShareSubject case with no label unfurls the raw
+         * key ("social.share.kind.mix · 50 Titel") into a chat window — and no page test reads this
+         * catalog. Walking `cases()` makes the next kind fail here instead.
+         */
+        foreach (ShareSubject::cases() as $subject) {
+            foreach (['de', 'en'] as $locale) {
+                $this->assertTrue(
+                    trans()->hasForLocale('social.share.kind.'.$subject->value, $locale),
+                    "social.share.kind.{$subject->value} is missing from lang/{$locale}/social.php"
+                );
+            }
+        }
+    }
+
+    public function test_a_shared_mix_names_itself_and_borrows_the_first_sleeve_in_its_order(): void
+    {
+        // A mix's opening song is decided by its order, like a playlist's — here "newest file
+        // first", so the newer file opens it although the other is the newer RECORD.
+        $mix = Mix::factory()->create(['name' => 'Nachtschicht', 'sort' => 'newest']);
+        Track::factory()->create([
+            'cover' => true,
+            'duration' => 300,
+            'modified_at' => now()->subYear(),
+            'collection_id' => Collection::factory()->create(['year' => 2019]),
+        ]);
+        $opener = Track::factory()->create([
+            'cover' => true,
+            'duration' => 300,
+            'modified_at' => now(),
+            'collection_id' => Collection::factory()->create(['year' => 1994]),
+        ]);
+
+        $share = Share::factory()->ofMix($mix)->create();
+        $response = $this->visit("/s/{$share->id}");
+
+        $this->assertTag($response, 'og:title', 'MixTape-Link: Nachtschicht');
+        $this->assertTag($response, 'og:description', 'Mix · 2 Titel · 10 Minuten');
         $this->assertTag($response, 'og:image', route('shares.tracks.cover', [$share, $opener->id]));
     }
 

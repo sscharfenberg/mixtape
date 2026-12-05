@@ -18,6 +18,10 @@
  * are two. So the row's anchor and this trigger are siblings; where the trigger sits
  * visually is the row's styling problem, not a reason to nest it.
  *
+ * A MIX'S ENTRY USES IT TOO, with `base="/mixes"`: "edit" then opens the mix's rules, and there is
+ * no export item — a mix exports from its own page, where its songs are in hand for the dialog's
+ * Windows-1252 warning (the listing has no paths for a mix to warn from).
+ *
  * `reference` is derived from the playlist's id, not left to PopOver's random default.
  * That default exists precisely so several popovers on a page do not collide, and a
  * listing is many popovers — but the id is already unique per row, and a STABLE
@@ -30,10 +34,15 @@ import { useI18n } from "vue-i18n";
 import Icon from "Components/UI/Icon.vue";
 import PopOver from "Components/UI/PopOver.vue";
 
-const props = defineProps<{
-    /** The playlist this menu acts on — its id keys the popover, its name names the trigger. */
-    playlist: { id: string; name: string };
-}>();
+const props = withDefaults(
+    defineProps<{
+        /** The playlist or mix this menu acts on — its id keys the popover, its name names the trigger. */
+        playlist: { id: string; name: string };
+        /** Where it lives: a playlist's URLs, or a mix's — which also drops the export item. */
+        base?: "/playlists" | "/mixes";
+    }>(),
+    { base: "/playlists" }
+);
 
 const emit = defineEmits<{
     /**
@@ -96,12 +105,12 @@ function closeAndExport(): void {
                      there for seconds, and the page being rebuilt underneath them costs their
                      caret and their typing. PlaylistMetadataPage's `useRemember` is the belt to
                      this braces — with it, a swap arriving from anywhere else is harmless too. -->
-                <Link class="popover-list-item" :href="`/playlists/${playlist.id}/edit`">
+                <Link class="popover-list-item" :href="`${base}/${playlist.id}/edit`">
                     <icon name="settings" :size="1" />
-                    {{ t("playlists.menu.editMetadata") }}
+                    {{ base === "/mixes" ? t("mixes.menu.edit") : t("playlists.menu.editMetadata") }}
                 </Link>
             </li>
-            <li>
+            <li v-if="base === '/playlists'">
                 <!-- A button, not a link: the download is a dialog away rather than a page away,
                      and the three choices in front of it are what make the file usable on the
                      device it is for. The popover closes with the press, so the modal opens onto

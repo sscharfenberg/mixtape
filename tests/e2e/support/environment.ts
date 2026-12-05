@@ -428,7 +428,13 @@ export const SPEC_USERS = {
      * would show any playlist another spec shared with it, so neither account is shared.
      */
     collabOwner: "spec-collab-owner",
-    collabMember: "spec-collab-member"
+    collabMember: "spec-collab-member",
+    /*
+     * Mixes are rows on the reader's playlist listing, and every write its spec makes — create,
+     * edit, draw again, delete — lands a flash on the session: the second and third reasons on
+     * this list at once.
+     */
+    mixes: "spec-mixes"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */

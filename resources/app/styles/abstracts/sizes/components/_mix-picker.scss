@@ -1,0 +1,22 @@
+/******************************************************************************
+ * contextual size tokens — component:MixPicker
+ * @type {Sass}
+ * The mix form's genre and artist pickers: the chosen names as removable chips above the
+ * select that adds another. Rungs off the shared padding scale.
+ *
+ * Consumed as s.$c-mix-picker via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$mix-picker: (
+    // between two chips, across and down a wrapped row
+    "chip-gap": map.get(s.$padding, "base"),
+    // between the chips and the select under them
+    "stack-gap": map.get(s.$padding, "base"),
+    // inside one chip, and between its glyph, its name and its remove button
+    "chip-padding": 0.3rem 0.6rem,
+    "chip-inner-gap": 0.4ch,
+    "chip-border": map.get(s.$border, "base"),
+    "chip-radius": map.get(s.$radius, "featured"),
+) !default;

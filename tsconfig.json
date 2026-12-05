@@ -16,7 +16,7 @@
         "target": "ESNext",
 
         // "rootDir": "./",                                  /* Specify the root folder within your source files. */
-        "lib": ["ES2020", "DOM", "DOM.Iterable"],
+        "lib": ["ES2020", "ES2021.Intl", "DOM", "DOM.Iterable"],
         "jsx": "preserve" /* Specify what JSX code is generated. */,
         "jsxImportSource": "vue" /* Specify module specifier used to import the JSX factory functions when using 'jsx: react-jsx*'. */,
         // "experimentalDecorators": true,                   /* Enable experimental support for legacy experimental decorators. */

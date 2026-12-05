@@ -10,6 +10,7 @@ import {
     formatDuration,
     formatDurationParts,
     formatDurationPieces,
+    formatEitherOf,
     formatFileSize,
     formatHoursOrMinutes,
     formatMonth,
@@ -426,5 +427,17 @@ describe("formatHoursOrMinutes", () => {
 
     it("spells the unit the reader's way", () => {
         expect(formatHoursOrMinutes(7200, "en")).toBe("2 hr");
+    });
+});
+
+describe("formatEitherOf", () => {
+    it("joins names as an either-of in the reader's language", () => {
+        // An OR, because a mix's genre rule keeps a song in any of them — see the formatter.
+        expect(formatEitherOf(["Metal", "Doom", "Sludge"], "en")).toBe("Metal, Doom, or Sludge");
+        expect(formatEitherOf(["Metal", "Doom", "Sludge"], "de")).toBe("Metal, Doom oder Sludge");
+    });
+
+    it("leaves a single name alone", () => {
+        expect(formatEitherOf(["Metal"], "de")).toBe("Metal");
     });
 });

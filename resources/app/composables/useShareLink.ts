@@ -16,10 +16,10 @@ export type ShareLink = {
  * What can be shared — `App\Enums\ShareSubject`, and nothing else.
  *
  * No `genre`, deliberately: a genre is a shelf rather than something somebody chose to send.
- * `playlist` is the one entry with an owner — the server
- * refuses a playlist the reader does not own, so a page can only offer it for its own.
+ * `playlist` and `mix` are the entries with an owner — the server refuses one the reader may not
+ * edit, so a page can only offer it for a list the reader can open.
  */
-export type ShareableSubject = "song" | "album" | "artist" | "playlist" | "audiobook";
+export type ShareableSubject = "song" | "album" | "artist" | "playlist" | "audiobook" | "mix";
 
 /** What {@link useShareLink} hands its caller: the in-flight flag, the link, and the two verbs. */
 export type UseShareLinkReturn = {

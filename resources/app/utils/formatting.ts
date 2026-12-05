@@ -358,3 +358,16 @@ export const formatYearRange = (firstYear: number | null, lastYear: number | nul
 
     return firstYear === lastYear ? String(firstYear) : `${firstYear}–${lastYear}`;
 };
+
+/**
+ * Names joined as an "either of" in the reader's language — "Metal, Doom oder Sludge".
+ *
+ * A DISJUNCTION rather than "and", because the list it is for is a mix's genre or artist rule,
+ * which keeps a song in ANY of them: a song has one genre, so "Metal and Doom" would describe a
+ * mix that could never hold anything. `Intl.ListFormat` knows where each language puts its commas
+ * and its "or", which a hand-written join would get wrong in one catalogue or the other.
+ *
+ * @param names already in the order they should read
+ */
+export const formatEitherOf = (names: string[], locale: string): string =>
+    new Intl.ListFormat(locale, { type: "disjunction" }).format(names);

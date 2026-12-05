@@ -45,6 +45,13 @@ enum ShareSubject: string
      * caring which kind of collection this one is.
      */
     case Audiobook = 'audiobook';
+    /**
+     * A mix (docs/mixes.md). Like a playlist, an owned subject whose songs no column on `tracks`
+     * names — its songs are its rules' answer — so {@see grant()} has nothing to delegate to and
+     * ShareGrant asks MixTracks instead. What a guest hears is resolved on every request, so a
+     * shared mix follows its owner's library, stars and listening.
+     */
+    case Mix = 'mix';
 
     /**
      * The `shares` column this subject's id is stored in — which of the four FKs the
@@ -57,6 +64,7 @@ enum ShareSubject: string
             self::Album, self::Audiobook => 'collection_id',
             self::Artist => 'artist_id',
             self::Playlist => 'playlist_id',
+            self::Mix => 'mix_id',
         };
     }
 
@@ -65,7 +73,7 @@ enum ShareSubject: string
      * resolved by the one mapping this app has for the question. See the class note:
      * the delegation is the point, not an indirection to be inlined later.
      *
-     * NULL FOR A PLAYLIST, and that is the same statement `PlaylistSubject` makes by
+     * NULL FOR A PLAYLIST OR A MIX, and that is the same statement `PlaylistSubject` makes by
      * having no case for one: there is no id that names a playlist's tracks, because
      * its ORDER is part of what it holds and no column on `tracks` carries that. The
      * caller that needs those tracks is ShareGrant, which branches on this being null
@@ -81,7 +89,7 @@ enum ShareSubject: string
             // column is the same one, and `collections` is what tells the two apart.
             self::Album, self::Audiobook => PlaylistSubject::Album,
             self::Artist => PlaylistSubject::Artist,
-            self::Playlist => null,
+            self::Playlist, self::Mix => null,
         };
     }
 
@@ -112,6 +120,7 @@ enum ShareSubject: string
             self::Artist => 'music.artists.show',
             self::Playlist => 'playlists.show',
             self::Audiobook => 'audiobooks.show',
+            self::Mix => 'mixes.show',
         };
     }
 
@@ -130,6 +139,7 @@ enum ShareSubject: string
             self::Album, self::Audiobook => 'collections',
             self::Artist => 'artists',
             self::Playlist => 'playlists',
+            self::Mix => 'mixes',
         };
     }
 }

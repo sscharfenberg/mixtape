@@ -250,7 +250,8 @@
                 "album": "Album",
                 "artist": "Artist",
                 "playlist": "Playlist",
-                "audiobook": "Audiobook"
+                "audiobook": "Audiobook",
+                "mix": "Mix"
             },
             "validUntil": "works until {date}",
             "expired": "expired",
@@ -779,6 +780,102 @@
         },
         "exportAllLink": "Export all"
     },
+    "mixes": {
+        "createLink": "New mix",
+        "listHeadline": "Mixes",
+        "listText": "Playlists that fill themselves from rules you set — and change as your library, your stars and your listening do.",
+        "badge": "Mix · {order}",
+        "sort": {
+            "random": "at random",
+            "newest": "newest first",
+            "most-played": "most played first",
+            "album": "record by record"
+        },
+        "facts": {
+            "tracks": "Songs",
+            "order": "Order",
+            "size": "At most",
+            "sizeValue": "{n} song | {n} songs"
+        },
+        "rules": {
+            "headline": "Rules",
+            "label": "The rules of this mix",
+            "none": "No rules — the whole music library.",
+            "genres": "Genre: {names} | Genres: {names}",
+            "artists": "Artist: {names} | Artists: {names}",
+            "years": "From records of {from} to {to}",
+            "yearFrom": "From records of {year} or later",
+            "yearTo": "From records of {year} or earlier",
+            "minStars": "You gave it at least one star | You gave it at least {n} stars",
+            "minPlays": "You played it at least once | You played it at least {n} times",
+            "notPlayedDays": "You haven't played it for a day | You haven't played it in {n} days",
+            "addedDays": "Added in the last day | Added in the last {n} days"
+        },
+        "detail": {
+            "label": "Songs in this mix",
+            "empty": "No song matches these rules right now. Loosen one of them, or wait for the library to grow into them.",
+            "edit": "Edit rules",
+            "shuffle": "Draw again",
+            "shuffleHint": "Draws a new set of songs from the same rules — for this page, its export and every link you sent.",
+            "shuffling": "Drawing …",
+            "export": "Export"
+        },
+        "delete": {
+            "open": "Delete",
+            "tooltip": "Deletes this mix for good — along with every link shared from it.",
+            "header": "Delete mix",
+            "body": "“{name}” will be deleted for good. The songs themselves are untouched — only these rules go.",
+            "warning": "Links to this mix that you have already sent stop working immediately, and cannot be restored.",
+            "confirm": "Delete for good"
+        },
+        "menu": {
+            "actions": "Actions for {name}",
+            "edit": "Edit rules"
+        },
+        "form": {
+            "createHeadline": "New mix",
+            "editHeadline": "Edit mix",
+            "createIntro": "A mix fills itself: set the rules a song must meet, and it keeps up with your library, your stars and your listening on its own. Every rule is optional — leave them all empty and the mix draws from the whole library.",
+            "editIntro": "Change the rules, and the mix follows them from the next visit on — so does every link you have sent.",
+            "nameLabel": "Name",
+            "nameHint": "Only you see your mixes — no two of them may share a name.",
+            "descriptionLabel": "Description",
+            "descriptionHint": "Optional. What is this mix for?",
+            "rulesHeadline": "Which songs",
+            "rulesIntro": "A song is in the mix when it meets every rule you set. Stars and listening are your own.",
+            "genresLabel": "Genres",
+            "genresHint": "Songs in any of these genres.",
+            "genresAdd": "Add a genre",
+            "artistsLabel": "Artists",
+            "artistsHint": "Songs by any of these artists — what they perform and what is on their records.",
+            "artistsAdd": "Add an artist",
+            "remove": "Remove {name}",
+            "chosen": "Chosen",
+            "yearFromLabel": "From year",
+            "yearToLabel": "To year",
+            "yearsHint": "The record's year, as every page shows it.",
+            "minStarsLabel": "Your stars",
+            "minStarsAny": "Any",
+            "minStarsOption": "at least one star | at least {n} stars",
+            "minStarsHint": "Only songs you rated yourself.",
+            "minPlaysLabel": "Played at least",
+            "minPlaysHint": "How many times you have played it.",
+            "notPlayedDaysLabel": "Not played for",
+            "notPlayedDaysHint": "Days — songs you have never played count too.",
+            "addedDaysLabel": "Added in the last",
+            "addedDaysHint": "Days, by the file's date.",
+            "orderHeadline": "How many, in what order",
+            "sortLabel": "Order",
+            "sortHint": "A mix holds at most the number below, so the order also decides which songs make it in. A random draw stays the same until you draw again.",
+            "sizeLabel": "At most",
+            "sizeHint": "Songs, between 1 and {max}.",
+            "createSubmit": "Create mix",
+            "createSubmitting": "Creating …",
+            "editSubmit": "Save changes",
+            "editSubmitting": "Saving …",
+            "cancel": "Cancel"
+        }
+    },
     "share": {
         "play": "Play",
         "kind": {
@@ -786,14 +883,16 @@
             "album": "Album",
             "artist": "Artist",
             "playlist": "Playlist",
-            "audiobook": "Audiobook"
+            "audiobook": "Audiobook",
+            "mix": "Mix"
         },
         "intro": {
             "song": "Somebody sent you this {kind} as a listening link. You can play it right here — no account, no signing in.",
             "album": "Somebody sent you this {kind} as a listening link. You can play it right here — no account, no signing in.",
             "artist": "Somebody sent you this {kind} as a listening link. You can listen right here — no account, no signing in.",
             "playlist": "Somebody sent you this {kind} as a listening link. You can play it right here — no account, no signing in.",
-            "audiobook": "Somebody sent you this {kind} as a listening link. You can listen right here — no account, no signing in."
+            "audiobook": "Somebody sent you this {kind} as a listening link. You can listen right here — no account, no signing in.",
+            "mix": "Somebody sent you this {kind} as a listening link. You can play it right here — no account, no signing in."
         },
         "notKept": "Nothing on this page is kept: the queue and your place in it start over every time the link is opened. With an account of your own both are remembered — ask whoever sent you this link for an invite.",
         "expires": {

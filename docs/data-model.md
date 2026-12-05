@@ -262,7 +262,7 @@ it — and it turns any *accidental* delete of a still-referenced taxonomy row i
 than a silent cascade or a stray null.
 
 `cascade` is reserved for true ownership: `users → playlists → playlist_tracks`, both sides of
-`playlist_collaborators`, `users → player_states`, `tracks → plays`, the four subject FKs on
+`playlist_collaborators`, `users → player_states`, `users → mixes`, `tracks → plays`, the subject FKs on
 `shares`, and both the listener and the two subject FKs on `ratings` ([`ratings.md`](ratings.md)).
 
 **Every name column is unique, on an ICU case-insensitive collation.** Postgres is case-sensitive by
@@ -443,6 +443,26 @@ duplicates; same rule for `playlists.position`. The row count is the thing to wa
 book dragged into a playlist writes 673 statements, so collapse this into a single `CASE` or
 `upsert` before playlists grow into the thousands.
 
+### Mixes
+
+```
+mixes                            # a saved rule set, resolved on every request — mixes.md
+  id            uuid pk
+  user_id       uuid fk → users  (cascade)
+  name          string(255)
+  description   text nullable
+  rules         json             # only the rules that are set, keyed by App\Enums\MixRule
+  sort          string(16)       # App\Enums\MixSort
+  size          smallint
+  seed          int              # the random draw
+  timestamps
+  UNIQUE (user_id, name)
+```
+
+**A mix stores no tracks.** It is the other half of the playlist idea — a list chosen by rules rather
+than by hand — and its songs are worked out from `rules`, `sort` and `size` whenever something asks, so
+there is nothing to keep in step with a rescan, a rating or a play.
+
 ### Export presets
 
 ```
@@ -549,7 +569,7 @@ disk. A counter would save that and delete the feature.
 
 ## How the pieces plug together
 
-- **Share links** name a `tracks`, `collections`, `artists` or `playlists` row directly, with real FKs
+- **Share links** name a `tracks`, `collections`, `artists`, `playlists` or `mixes` row directly, with real FKs
   so a rescan that drops a subject cascades its shares away. See [`sharing.md`](sharing.md).
 - **Cross-device resume** is free, because the whole player state (queue, pointer, position) persists
   per user — including mid-audiobook, for the book that is playing *now*. Remembering your place in

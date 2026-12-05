@@ -8,8 +8,10 @@ use App\Enums\CollectionType;
 use App\Enums\ShareSubject;
 use App\Enums\TrackType;
 use App\Models\Share;
+use App\Services\Mixes\MixTracks;
 use App\Services\Music\QueuePayload;
 use Illuminate\Database\Query\Builder;
+use WeakMap;
 
 /**
  * WHAT ONE SHARE LINK MAY PLAY — the single definition of a share's grant, used by the
@@ -54,13 +56,37 @@ use Illuminate\Database\Query\Builder;
  */
 final class ShareGrant
 {
+    /**
+     * A mix's resolved songs, kept for the life of this grant: the page asks for its rows, its
+     * totals and its card picture, and each would otherwise rank the whole draw again.
+     */
+    private ?MixTracks $mixTracks = null;
+
     /** Injected as the row itself, because everything here is a question about that row. */
     public function __construct(private readonly Share $share) {}
 
-    /** Read as a sentence at the call sites: `ShareGrant::for($share)->tracks()`. */
+    /**
+     * The grants already built, one per Share INSTANCE. @var WeakMap<Share, self>|null
+     */
+    private static ?WeakMap $built = null;
+
+    /**
+     * The grant for this row — read as a sentence at the call sites: `ShareGrant::for($share)->tracks()`.
+     *
+     * ONE GRANT PER SHARE INSTANCE, because one guest page view asks through five services (the
+     * page, the hero's artwork and sleeves, the card's picture and summary), each holding the
+     * route's single bound Share. For a mix every fresh grant would resolve the draw again — the
+     * whole candidate set plucked and ranked — so the grant, and the mix it resolved, is reused.
+     *
+     * Per INSTANCE rather than per id, so a re-read row (`$share->fresh()`, the next request's
+     * binding) builds a new grant: anything that writes and then asks again sees the write. A
+     * WeakMap, so a grant goes when its row does.
+     */
     public static function for(Share $share): self
     {
-        return new self($share);
+        self::$built ??= new WeakMap;
+
+        return self::$built[$share] ??= new self($share);
     }
 
     /**
@@ -85,6 +111,7 @@ final class ShareGrant
                 : ShareSubject::Album,
             $this->share->artist_id !== null => ShareSubject::Artist,
             $this->share->playlist_id !== null => ShareSubject::Playlist,
+            $this->share->mix_id !== null => ShareSubject::Mix,
             default => null,
         };
     }
@@ -112,6 +139,9 @@ final class ShareGrant
      * A grant with no resolvable subject narrows to `whereRaw('1 = 0')` rather than to
      * everything — the failure mode of getting that backwards is handing a stranger the
      * whole library, so it is spelled out rather than left to a caller's guard.
+     *
+     * A MIX IS ITS RESOLVED IDS (MixTracks::query), so a song its order cut off — the fifty-first
+     * of a mix of fifty — is not granted though it passes the rules.
      *
      * A PLAYLIST IS A JOIN RATHER THAN A `where`, and it is the only subject that is: its
      * tracks are pivot rows, so the narrowing is on `playlist_tracks.playlist_id`. The join
@@ -148,12 +178,25 @@ final class ShareGrant
             return $grant->apply(QueuePayload::query(), [$this->subjectId()]);
         }
 
+        if ($subject === ShareSubject::Mix) {
+            return $this->mix()->query();
+        }
+
         // The pivot side is selected as well as joined, so the callers that need the reader's
         // own order (tracks(), and the card's sleeve pick) can sort on `position` — the join
         // is the only place that column is reachable from.
         return QueuePayload::query()
             ->join('playlist_tracks', 'playlist_tracks.track_id', '=', 'tracks.id')
             ->where('playlist_tracks.playlist_id', $this->subjectId());
+    }
+
+    /**
+     * The shared mix's songs, resolved once for this grant (see {@see $mixTracks}). Only asked
+     * after {@see subject()} has said this is a mix, so the relation is set.
+     */
+    private function mix(): MixTracks
+    {
+        return $this->mixTracks ??= MixTracks::for($this->share->mix);
     }
 
     /**
@@ -219,6 +262,7 @@ final class ShareGrant
             ShareSubject::Album, ShareSubject::Audiobook => $this->share->collection->name,
             ShareSubject::Artist => $this->share->artist->name,
             ShareSubject::Playlist => $this->share->playlist->name,
+            ShareSubject::Mix => $this->share->mix->name,
             default => null,
         };
     }
@@ -253,6 +297,14 @@ final class ShareGrant
         $query = $this->query()
             ->where('tracks.cover', true)
             ->select(['tracks.id']);
+
+        if ($this->subject() === ShareSubject::Mix) {
+            // The first song in the mix's own order that has a cover, for the playlist's reason:
+            // a mix has an order, and its opening song is the one it leads with.
+            $covered = $query->pluck('tracks.id')->flip();
+
+            return collect($this->mix()->ids())->first(fn (string $id): bool => $covered->has($id));
+        }
 
         if ($this->subject() === ShareSubject::Playlist) {
             // `position` then the pivot's own id, the tie-break the playlist page uses too:
@@ -322,6 +374,12 @@ final class ShareGrant
      */
     private function entries(): array
     {
+        // A mix's order is its own — random, newest, most played or record by record — and
+        // MixTracks already holds it; re-sorting into record order would undo the first three.
+        if ($this->subject() === ShareSubject::Mix) {
+            return $this->mix()->entries();
+        }
+
         if ($this->subject() !== ShareSubject::Playlist) {
             return QueuePayload::fromQuery($this->query(), only: null);
         }

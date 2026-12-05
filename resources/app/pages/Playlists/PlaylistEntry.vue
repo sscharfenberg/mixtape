@@ -23,6 +23,10 @@
  * they would an inline one, and the drag classes Sortable toggles land on this component's
  * scoped element.
  *
+ * A MIX IS DRAWN BY IT TOO (docs/mixes.md), in the page's third list: the same panel, linking to
+ * the mix's page, wearing a "Mix · at random" badge where a playlist says whose it is (every mix
+ * is the reader's own), and counting the songs its rules come to with the most it may hold.
+ *
  * WHOSE IT IS IS ON EVERY ENTRY: "owned by you" as well as "shared by …", so the badge is a fact
  * read off each panel rather than an exception a reader has to notice by its absence.
  *
@@ -37,13 +41,14 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import FactPair from "Components/UI/Card/FactPair.vue";
 import Icon from "Components/UI/Icon.vue";
+import type { MixEntry } from "Types/mixes";
 import type { PlaylistEntry } from "Types/playlists";
 import { formatDateTime, formatDuration } from "Utils/formatting";
 import PlaylistMenu from "./PlaylistMenu.vue";
 
 const props = defineProps<{
-    /** The playlist this entry draws. */
-    playlist: PlaylistEntry;
+    /** The playlist or mix this entry draws — a mix is told apart by its `sort`. */
+    playlist: PlaylistEntry | MixEntry;
     /** Its place in its list — the ring's phase, nothing else. */
     index: number;
     /** Whether the reader may drag it into place: their own playlists only. */
@@ -54,17 +59,31 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     /** Ask the page for its export dialog over this playlist — the dialog is the page's, so there is one. */
-    export: [playlist: PlaylistEntry];
+    export: [playlist: PlaylistEntry | MixEntry];
 }>();
 
 const { t, locale } = useI18n();
 
-/** The badge's words: "owned by you", or whose it is. */
-const ownership = computed<string>(() =>
-    props.playlist.owner === null
+/** The entry as a mix, or null for a playlist — the one question every difference below asks. */
+const mix = computed<MixEntry | null>(() => ("sort" in props.playlist ? props.playlist : null));
+
+/** The entry as a playlist, or null for a mix. */
+const list = computed<PlaylistEntry | null>(() => ("sort" in props.playlist ? null : props.playlist));
+
+/** Where the entry leads: the playlist's page or the mix's. */
+const href = computed<string>(() => (mix.value ? `/mixes/${props.playlist.id}` : `/playlists/${props.playlist.id}`));
+
+/** The badge's words: "owned by you", whose it is — or, for a mix, which songs it keeps. */
+const badge = computed<string>(() => {
+    if (mix.value) return t("mixes.badge", { order: t(`mixes.sort.${mix.value.sort}`) });
+
+    return list.value?.owner === null || list.value?.owner === undefined
         ? t("playlists.ownership.owned")
-        : t("playlists.ownership.shared", { owner: props.playlist.owner })
-);
+        : t("playlists.ownership.shared", { owner: list.value.owner });
+});
+
+/** The badge's glyph: the mix's own, the reader's account, or the group a shared one belongs to. */
+const badgeIcon = computed<string>(() => (mix.value ? "mix" : list.value?.owner ? "group" : "account"));
 
 /**
  * An ISO-8601 instant in the reader's locale and timezone.
@@ -87,7 +106,9 @@ const dateOf = (iso: string | null): string => formatDateTime(iso, locale.value)
  * rows), and "0 Sekunden" beside a track count of 0 says nothing twice.
  */
 const playtimeOf = (seconds: number | null): string =>
-    seconds === null || seconds === 0 ? "" : formatDuration(seconds, (key, count) => t(`common.duration.${key}`, count));
+    seconds === null || seconds === 0
+        ? ""
+        : formatDuration(seconds, (key, count) => t(`common.duration.${key}`, count));
 </script>
 
 <template>
@@ -96,8 +117,8 @@ const playtimeOf = (seconds: number | null): string =>
          every entry sits at its own point in the same turn. Published from here rather than
          derived in CSS because `:nth-child` can only carry a fixed set of phases, and a
          listing has as many entries as the reader has playlists. -->
-<li class="playlist" :class="{ 'playlist--static': !reorderable }" :style="{ '--playlist-index': index }">
-    <!-- The reorder grip: the only thing a drag starts from, and the tab stop the
+    <li class="playlist" :class="{ 'playlist--static': !reorderable }" :style="{ '--playlist-index': index }">
+        <!-- The reorder grip: the only thing a drag starts from, and the tab stop the
          keyboard alternative hangs off. Pressing it does nothing on its own — the
          drag is a pointer gesture and Alt+↑/↓ is the keyboard one — which is the
          honest shape of a handle, and the same shape the play queue's grip has.
@@ -105,69 +126,84 @@ const playtimeOf = (seconds: number | null): string =>
          entry, so hovering one and pressing the keys does nothing at all, which is
          exactly how it reads as broken. `aria-keyshortcuts` keeps ARIA's canonical
          spelling while the tooltip names the key this keyboard actually prints. -->
-    <button
-        v-if="reorderable"
-        type="button"
-        class="playlist__handle"
-        v-tooltip="t('playlists.reorderHint', { keys: shortcutLabel })"
-        :aria-label="t('playlists.reorder', { name: playlist.name })"
-        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-    >
-        <icon name="drag" :size="1" />
-    </button>
+        <button
+            v-if="reorderable"
+            type="button"
+            class="playlist__handle"
+            v-tooltip="t('playlists.reorderHint', { keys: shortcutLabel })"
+            :aria-label="t('playlists.reorder', { name: playlist.name })"
+            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        >
+            <icon name="drag" :size="1" />
+        </button>
 
-    <!-- The playlist's own page. A real Inertia <Link> now that there is
+        <!-- The playlist's own page. A real Inertia <Link> now that there is
          somewhere to go, so the visit is client-side like every other
          navigation; `prefetch` warms it on hover. -->
-    <Link class="playlist__link" :href="`/playlists/${playlist.id}`" prefetch>
-        <span class="playlist__title text-outline">{{ playlist.name }}</span>
-    </Link>
+        <Link class="playlist__link" :href="href" prefetch>
+            <span class="playlist__title text-outline">{{ playlist.name }}</span>
+        </Link>
 
-    <playlist-menu :playlist="playlist" class="playlist__menu" @export="emit('export', playlist)" />
+        <playlist-menu
+            :playlist="playlist"
+            :base="mix ? '/mixes' : '/playlists'"
+            class="playlist__menu"
+            @export="emit('export', playlist)"
+        />
 
-    <!-- WHOSE IT IS, on every entry and at every width — the facts below go on a phone, this
+        <!-- WHOSE IT IS, on every entry and at every width — the facts below go on a phone, this
          does not. "Owned by you" on the reader's own as well as "shared by" on somebody
          else's, so the badge is a fact read off each entry rather than an exception a reader
          has to notice by its absence. -->
-    <span class="playlist__ownership">
-        <icon :name="playlist.owner === null ? 'account' : 'group'" :size="0" />
-        <span>{{ ownership }}</span>
-    </span>
+        <span class="playlist__ownership">
+            <icon :name="badgeIcon" :size="0" />
+            <span>{{ badge }}</span>
+        </span>
 
-    <span v-if="playlist.description" class="playlist__description">{{ playlist.description }}</span>
+        <span v-if="playlist.description" class="playlist__description">{{ playlist.description }}</span>
 
-    <!-- role="list" because the marker is styled away, and Safari/VoiceOver
+        <!-- role="list" because the marker is styled away, and Safari/VoiceOver
          drops list semantics from a list without markers. -->
-    <ul class="playlist__facts" role="list">
-        <fact-pair :label="t('playlists.facts.tracks')" :value="String(playlist.tracks)" icon="song" />
-        <fact-pair
-            v-if="playtimeOf(playlist.duration)"
-            :label="t('playlists.facts.duration')"
-            :value="playtimeOf(playlist.duration)"
-            icon="duration"
-        />
-        <fact-pair
-            v-if="dateOf(playlist.createdAt)"
-            :label="t('playlists.facts.createdAt')"
-            :value="dateOf(playlist.createdAt)"
-            icon="recent"
-        />
-        <fact-pair
-            v-if="dateOf(playlist.updatedAt)"
-            :label="t('playlists.facts.updatedAt')"
-            :value="dateOf(playlist.updatedAt)"
-            icon="refresh"
-        />
-        <!-- Only when somebody besides the owner edits it: on most playlists nobody does, and
+        <!-- A mix states what it holds now and the most it may hold — it has no playing time or
+         dates on the listing, because counting its songs is all the listing resolves. -->
+        <ul v-if="mix" class="playlist__facts" role="list">
+            <fact-pair :label="t('mixes.facts.tracks')" :value="String(mix.tracks)" icon="song" />
+            <fact-pair
+                :label="t('mixes.facts.size')"
+                :value="t('mixes.facts.sizeValue', { n: mix.size }, mix.size)"
+                icon="mix"
+            />
+        </ul>
+        <ul v-else-if="list" class="playlist__facts" role="list">
+            <fact-pair :label="t('playlists.facts.tracks')" :value="String(list.tracks)" icon="song" />
+            <fact-pair
+                v-if="playtimeOf(list.duration)"
+                :label="t('playlists.facts.duration')"
+                :value="playtimeOf(list.duration)"
+                icon="duration"
+            />
+            <fact-pair
+                v-if="dateOf(list.createdAt)"
+                :label="t('playlists.facts.createdAt')"
+                :value="dateOf(list.createdAt)"
+                icon="recent"
+            />
+            <fact-pair
+                v-if="dateOf(list.updatedAt)"
+                :label="t('playlists.facts.updatedAt')"
+                :value="dateOf(list.updatedAt)"
+                icon="refresh"
+            />
+            <!-- Only when somebody besides the owner edits it: on most playlists nobody does, and
              "0 people" would be a tile saying nothing. -->
-        <fact-pair
-            v-if="playlist.collaborators > 0"
-            :label="t('playlists.ownership.collaborators')"
-            :value="t('playlists.ownership.collaboratorsValue', { n: playlist.collaborators }, playlist.collaborators)"
-            icon="group"
-        />
-    </ul>
-</li>
+            <fact-pair
+                v-if="list.collaborators > 0"
+                :label="t('playlists.ownership.collaborators')"
+                :value="t('playlists.ownership.collaboratorsValue', { n: list.collaborators }, list.collaborators)"
+                icon="group"
+            />
+        </ul>
+    </li>
 </template>
 
 <style scoped lang="scss">

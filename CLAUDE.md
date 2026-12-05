@@ -127,7 +127,7 @@ no songs. **`App\Services\Music\ArtistCredits` owns the rule; nothing re-derives
   queue, listing, widget, playlist, ticked rows, share, play counts. Their own feature tests would
   all stay green while it drifted.
 
-**Validation & authorization — FORM REQUESTS, never inline** (ported from cantrip.me, 2026-08-08).
+**Validation & authorization — FORM REQUESTS, never inline.**
 Every endpoint that validates input or guards a subject gets a class in
 `app/Http/Requests/<Area>/<Verb><Thing>Request.php`, type-hinted in the action. Controllers do not
 call `$request->validate()`, do not wrap anything in `precognitive()`, and do not `abort_if` /
@@ -157,7 +157,7 @@ password check (a `ValidationException` there would not reach its `fetch()` call
 docblock explains), and `app/Actions/Fortify/*` (Fortify resolves those itself and hands them
 arrays, so there is no request to inject).
 
-**Rate limiting — every `throttle:` gets a third argument** (ported from a real 429, 2026-08-10).
+**Rate limiting — every `throttle:` gets a third argument.**
 `throttle:max,decay` keys its bucket on the **caller alone** — the user's id, or the IP for a guest
 — with the route playing no part, so unprefixed throttles all share **one counter per reader** and
 the route with the lowest ceiling is refused first, for traffic that never touched it. Name the
@@ -171,7 +171,7 @@ traffic in a bucket of its own** at five times the route's ceiling. Nothing to w
 but know that it is happening, because it changes what a number on a route means: `throttle:30,1,…`
 in front of a Precognition form is 30 **saves**, not 30 requests. A ceiling that was inflated to
 leave room for live validation (`register`, `password-reset`) is now only covering writes and can
-be reconsidered on its own terms. Two traps it exists because of, both measured 2026-08-10: a
+be reconsidered on its own terms. Two traps it exists because of, both measured: a
 Precognition form validates against **the route it submits to with the same verb**, so typing spends
 the save's allowance (a 2-field form costs three per save); and a *named* limiter cannot separate
 them by branching inside the callback, because its counter is keyed `md5($name . $limit->key)` — two
@@ -196,7 +196,7 @@ Controllers render the explicit path — `Inertia::render('Home/HomePage', …)`
 (`__invoke`) controller for single-action pages. Full rationale:
 [`docs/architecture.md`](docs/architecture.md) → *Frontend conventions*.
 
-**Never `prefetch` a link that leads to a FORM** (learned from a real bug, 2026-08-10). A hover
+**Never `prefetch` a link that leads to a FORM.** A hover
 prefetch whose response lands *after* you have navigated to that same URL is applied to the page you
 are now on — `Response.handlePrefetch()` calls `handle()` whenever the URL matches the current
 location — and that swap does not preserve state, so Inertia's Vue adapter **re-keys the page
@@ -360,16 +360,16 @@ instance, written for someone else's server.
   `acl.txt` beside it.
 - Its issues — the open work on the box.
 
-**App (Phase 2 — next):**
+**App:**
 
 - [`docs/architecture.md`](docs/architecture.md) — how the app is wired: stack rules, access model, page/component conventions.
 - [`docs/testing.md`](docs/testing.md) — the three test layers (PHPUnit / Vitest / Playwright): where
   tests live, how each is set up, which layer to reach for, and the traps each one hides.
-- [`docs/player.md`](docs/player.md) — the player (**built 2026-08-03**): why a native `<audio>`
+- [`docs/player.md`](docs/player.md) — the player: why a native `<audio>`
   rather than vidstack, the stream route's Range + `X-Accel-Redirect` halves, the background-playback
   constraint no library removes, and the four things the build itself settled.
 
-  **The LISTENING HISTORY lives here too** (`/history`, built 2026-08-16): the `plays` rows
+  **The LISTENING HISTORY lives here too** (`/history`): the `plays` rows
   themselves rather than a count of them. It **pages over DAYS** (25 a page, fixed) rather than
   over plays, grouped with the deliberately portable `date(played_at)` and fetched with a
   **range** rather than a `whereIn` on that expression. Its way in is the `hasPlays` shared boolean,
@@ -391,7 +391,7 @@ instance, written for someone else's server.
   chart measures TIME and pins its peak label inwards at either end of the year (centred over
   December it overflowed a phone's card).
 
-  **The SLEEP TIMER lives here too** (built 2026-08-16): a fourth row in the settings popover rather
+  **The SLEEP TIMER lives here too**: a fourth row in the settings popover rather
   than a modal, three surfaces over its life (a moon on the gear while it is a *setting*, the row's
   readout on demand, a cancel-pill over the bar once the fade makes it an *event*), and the two rules
   it turns on — **the fade is an attenuation, never a write to the level** (`setOutputAttenuation`,
@@ -399,12 +399,12 @@ instance, written for someone else's server.
   authority, never a count of ticks**, because the hidden tab it is built for throttles both of its
   tick sources. End-of-chapter is a separate mode with no fade, read once per boundary and gated on
   `QueueTrack.isChapter`.
-- [`docs/play-queue.md`](docs/play-queue.md) — the play queue (**split out of `player.md` 2026-08-06**):
+- [`docs/play-queue.md`](docs/play-queue.md) — the play queue:
   what it holds, the panel and reordering, **shuffle** (the bag, the walk, what resets it, why none of
   it is stored — and why a small queue looks deterministic), and its **storage** — the trimmed payload,
   the separate pointer key, writes coalesced behind a flush-on-hide, and what a browser's storage
   budget actually allows.
-- [`docs/now-playing.md`](docs/now-playing.md) — the Now Playing page (**built 2026-08-09**): four
+- [`docs/now-playing.md`](docs/now-playing.md) — the Now Playing page: four
   rows over the live queue. Why "what plays next" needed the shuffle **pre-draw**, why the extra track
   facts are fetched rather than stored on the queue, and the EQ visualiser — **measured, not argued**:
   `/dev/audio-probe` proved routed audio survives screen-off (away 215s, advanced 215s), so the
@@ -425,7 +425,7 @@ instance, written for someone else's server.
   near-to-far ring walk — the fix for the "worm"). The EQ warp's ring length must divide the history
   buffer exactly in BINARY (float32 seam otherwise). Julia's constant rides the main CARDIOID's edge —
   a circle of constants crosses "dust" regions that render nearly black.
-- [`docs/audiobooks.md`](docs/audiobooks.md) — the Audiobooks area (**built 2026-08-13**): three
+- [`docs/audiobooks.md`](docs/audiobooks.md) — the Audiobooks area: three
   pages, and the one thing music does not need — **per-book resume**, so a 673-chapter book picks
   up where you left it while three others stay in flight. Records the schema change it turned on:
   **an audiobook's author lives on the CHAPTER**, beside the narrator, because TCOM is a per-file
@@ -467,8 +467,7 @@ instance, written for someone else's server.
   `added-this-week` reads the FILE's mtime because a row's `created_at` is a fact about the database
   (after a rebuild it answered every album of every album).
 
-- [`docs/library-audit.md`](docs/library-audit.md) — **`app:audit`** (built 2026-08-20, replacing
-  `app:encoding`): 25 checks in four groups, one Markdown document, and a `--cron` mode that only
+- [`docs/library-audit.md`](docs/library-audit.md) — **`app:audit`**: 25 checks in four groups, one Markdown document, and a `--cron` mode that only
   speaks when the findings move. Measured against the real library — 74 albums missing a track, 14
   with no folder image, 113 lookalike artist names, and every tag-hygiene check reading **0**, which
   is the point of the rule below.
@@ -500,6 +499,19 @@ instance, written for someone else's server.
   "shared by Ash"). **Removing or leaving deletes that person's share links to the playlist** —
   the owner cannot see or revoke them otherwise. A rename's `unique` scopes to the OWNER'S
   `user_id`, and its clash message names the owner.
+- [`docs/mixes.md`](docs/mixes.md) — MIXES (DE "Mixe"): a saved rule set plus an order and a size,
+  **resolved on every request, never stored as tracks**. `App\Enums\MixRule` is the registry (a case
+  is the key it is stored under in `mixes.rules`, `apply()` its only definition): genres and artists are
+  each an EITHER-OF, artists go through `ArtistCredits`, the year is the RECORD'S, and stars and plays
+  are the OWNER'S — a guest with a link has none. `App\Enums\MixSort` holds the orders, and every SQL
+  order ends on `tracks.id`, or the `LIMIT` behind it changes WHICH songs a mix holds.
+  **`App\Services\Mixes\MixTracks` is the one resolver** — the page, the listing's count, the export
+  and, through `ShareGrant`, both media routes behind a link. Anything new that shows a mix asks it.
+  A random mix ranks each song by an **xxh3 of (seed, id)** in PHP rather than shuffling, so a new file
+  slots in instead of turning the whole mix over; only "draw again" (a new seed) moves it, and a share
+  link follows the redraw. Owner-only on every route, 404 for anyone else (`AuthorizesMixOwnership`);
+  no collaborators, no search kind. The form's genre and artist pickers post HIDDEN INPUTS
+  (`rules[genres][]`), because Inertia's `<Form>` serialises the DOM and a custom select is not a control.
 - [`docs/ratings.md`](docs/ratings.md) — star ratings for a song, an album or an audiobook: one row
   per listener per subject (two nullable FKs + a CHECK, the `shares` shape), the average over
   EVERYBODY with its count beside it, and no zero (clearing is the DELETE). **`App\Services\Ratings\Ratings`
@@ -513,7 +525,7 @@ instance, written for someone else's server.
   unchanged TOP-LEVEL prop's identity** (`preserveEqualProps`), so a watcher on one never fires
   for a mere re-send — but a prop NESTED in a larger one (Now Playing's `facts[id].rating`) is a
   new object whenever its parent changes, so compare those by value.
-- [`docs/search.md`](docs/search.md) — search (designed **and built** 2026-08-13): one engine, a
+- [`docs/search.md`](docs/search.md) — search: one engine, a
   header overlay and a field on the Music page, and no per-widget boxes. The rule everything turns on
   is that **a row matches its OWN name** — measured: "black" is 77 songs by title against 1,238 once
   artist/album/genre count, a tenth of the library — so the wide search stays where it already lives,
@@ -537,11 +549,9 @@ instance, written for someone else's server.
   guest share space, exactly as the play queue's panel and toggle do. And the second line of a row
   travels as a **number or a name, never a phrase** — `"12 Alben"` composed in PHP would be German on
   a page read in English.
-- [`docs/sharing.md`](docs/sharing.md) — share links (designed 2026-08-10; **minting and the `/s/`
-  guest space both built 2026-08-11**, the owner's list and revoking 2026-08-12, pruning and
-  **playlist shares** 2026-08-13): play one song / album / artist / playlist with **no account**,
-  which now works end to end. Why the plan moved off signed URLs onto a `shares` row (a signature is an
-  assertion, not a record, so nothing can revoke it), the four-FK subject and its CHECK, and the
+- [`docs/sharing.md`](docs/sharing.md) — share links: play one song / album / artist / audiobook / playlist / mix with
+  **no account**. Why a `shares` row rather than a signed URL (a signature is an assertion, not a
+  record, so nothing can revoke it), the one-FK-per-kind subject and its CHECK, and the
   `/s/{share}` space whose containment is **structural** — a share cannot name a track outside its
   grant, so `/music` stays wholly behind `auth`. Records the two seams the code already had:
   `PlaylistSubject::apply()`, so a share grants the same tracks "play this" does (the artist trap — see
@@ -553,7 +563,7 @@ instance, written for someone else's server.
   written twice they drift, and the drift reads as a player stopping silently on one song out of
   ninety. **Anything new under `/s/` asks it rather than re-deriving the set.**
 
-  **A PLAYLIST is the exception to both of those sentences** (built 2026-08-13). Its tracks are
+  **A PLAYLIST is the exception to both of those sentences.** Its tracks are
   `playlist_tracks` rows in the reader's own `position` order, so `ShareSubject::grant()` answers
   **null** for it and `ShareGrant` joins the pivot — and `ShareGrant::entries()` must sort on that
   position, because `QueuePayload::fromQuery`'s album-then-disc-then-track order would silently
@@ -563,7 +573,7 @@ instance, written for someone else's server.
   request narrows its `exists` rule by `user_id`, a 422 rather than a 403, so refusing does not
   confirm the playlist exists.
 
-  **`/dashboard/shared` sends TWO lists** (2026-08-13) — `shares` and `expiredShares`, sorted in
+  **`/dashboard/shared` sends TWO lists** — `shares` and `expiredShares`, sorted in
   opposite directions, with no `expired` flag on the row because the list it arrives in is that
   answer. **The word "abgelaufen" on a dead row is a button**: `PATCH /shares/{share}/renew` gives
   it another seven days, which is what makes the thirty-day grace period worth having (the same URL

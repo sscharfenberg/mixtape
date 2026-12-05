@@ -1,0 +1,21 @@
+/******************************************************************************
+ * contextual color tokens — component:MixPicker
+ * @type {Sass}
+ * The chips the mix form's genre and artist pickers show for what is chosen: the select's own
+ * quiet frame and surface, picked again here, so a chosen name reads as belonging to the field
+ * under it rather than as a button.
+ *
+ * Consumed as c.$c-mix-picker via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "sass:color"; // https://sass-lang.com/documentation/modules/color
+@use "../global-color-tokens" as c;
+
+$mix-picker: (
+    "border": light-dark(
+            color.adjust(map.get(c.$grey, "slate"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "charcoal"), $alpha: -0.25)
+        ),
+    "background": light-dark(map.get(c.$grey, "mystic"), map.get(c.$grey, "ebony")),
+    "surface": light-dark(map.get(c.$grey, "ebony"), map.get(c.$grey, "astral")),
+) !default;

@@ -23,6 +23,8 @@ return [
             'album' => 'Album',
             'artist' => 'Artist',
             'playlist' => 'Playlist',
+            'audiobook' => 'Audiobook',
+            'mix' => 'Mix',
         ],
         'songs' => ':count track|:count tracks',
         'minutes' => ':count minute|:count minutes',

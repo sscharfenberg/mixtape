@@ -138,6 +138,12 @@ class SharePageController extends Controller
             return null;
         }
 
+        // A mix is its owner's alone (`mixes.show` is a 404 for anybody else), so only its owner
+        // is sent there — for the same reason as the playlist above.
+        if ($subject === ShareSubject::Mix && $share->mix?->user_id !== $reader->id) {
+            return null;
+        }
+
         // The grant answers "which id", as it answers every other question about what this
         // link names — re-reading the FK here would be a second copy of `subjectId()`.
         return route($subject->route(), $grant->subjectId());
@@ -242,6 +248,15 @@ class SharePageController extends Controller
             // is a track count and a playing time, which {@see subject()} adds for every kind.
             ShareSubject::Playlist => [
                 'name' => $share->playlist->name,
+                'artist' => null,
+                'album' => null,
+                'year' => null,
+                'genre' => null,
+            ],
+            // A MIX, for the playlist's reasons: songs from many records, described by its
+            // count and its playing time rather than by any one artist or year.
+            ShareSubject::Mix => [
+                'name' => $share->mix->name,
                 'artist' => null,
                 'album' => null,
                 'year' => null,

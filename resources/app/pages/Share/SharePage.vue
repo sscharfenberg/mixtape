@@ -69,7 +69,7 @@ import { formatDateTime, formatDuration } from "Utils/formatting";
  * Exported so this page's tests name the same union rather than a widened `string`, which
  * would let a spec assert a kind the server can never send.
  */
-export type ShareKind = "song" | "album" | "artist" | "playlist" | "audiobook";
+export type ShareKind = "song" | "album" | "artist" | "playlist" | "audiobook" | "mix";
 
 const props = defineProps<{
     /** The link itself: what it is about, when it dies, and whether it already has. */
@@ -171,7 +171,7 @@ function playShare(): void {
  */
 const subjectIcon = computed<string>(
     () =>
-        ({ song: "song", album: "album", artist: "artist", playlist: "playlist", audiobook: "audiobook" })[
+        ({ song: "song", album: "album", artist: "artist", playlist: "playlist", audiobook: "audiobook", mix: "mix" })[
             props.share.kind
         ]
 );
@@ -179,16 +179,16 @@ const subjectIcon = computed<string>(
 /**
  * Whether the hero draws a fan of sleeves rather than one picture.
  *
- * TWO KINDS HAVE NO ONE PICTURE, for different reasons that arrive at the same hero: an artist
- * has no artwork in this app (MixTape stores no artist images), and a playlist is a list of
- * other people's records rather than a record. Both fan a few of their own sleeves, exactly as
+ * THREE KINDS HAVE NO ONE PICTURE, for different reasons that arrive at the same hero: an artist
+ * has no artwork in this app (MixTape stores no artist images), and a playlist or a mix is a
+ * list of other people's records rather than a record. Both fan a few of their own sleeves, exactly as
  * the artist page and the playlist page do — so a shared playlist looks like the playlist its
  * owner is looking at.
  *
  * It also decides `unframedCover`: a fan brings its own fixed size, and the hero's 240px square
  * would otherwise open the page with a band of empty panel.
  */
-const fanned = computed<boolean>(() => props.share.kind === "artist" || props.share.kind === "playlist");
+const fanned = computed<boolean>(() => ["artist", "playlist", "mix"].includes(props.share.kind));
 
 /**
  * How long everything the link grants plays, as a human breakdown ("1 Stunde, 12 Minuten").

@@ -91,6 +91,8 @@ class StoreShareRequest extends FormRequest
             // (docs/playlists.md → "Editing together"), so the narrowing is Playlist's own
             // definition of who may edit it, not `user_id`.
             ShareSubject::Playlist => $rule->where(fn ($query) => Playlist::constrainToEditor($query, $this->user()->id)),
+            // A mix has no collaborators: only its owner may share it, refused the same way.
+            ShareSubject::Mix => $rule->where('user_id', $this->user()->id),
         };
     }
 }

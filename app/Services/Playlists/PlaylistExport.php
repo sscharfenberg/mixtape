@@ -70,10 +70,24 @@ final class PlaylistExport
      */
     public static function render(Playlist $playlist, string $format, string $encoding, string $prefix): string
     {
+        return self::renderEntries(self::entries($playlist), $format, $encoding, $prefix);
+    }
+
+    /**
+     * The file's bytes for any list of entries already in the order they should play — what a
+     * mix exports through (MixTracks::exportRows), since its songs are resolved rather than
+     * stored in `playlist_tracks`.
+     *
+     * Each entry carries the four values a line needs: `path`, `name`, `duration` and `artist`.
+     *
+     * @param  iterable<object>  $entries
+     */
+    public static function renderEntries(iterable $entries, string $format, string $encoding, string $prefix): string
+    {
         $extended = $format === 'extended';
         $body = $extended ? '#EXTM3U'.self::EOL : '';
 
-        foreach (self::entries($playlist) as $entry) {
+        foreach ($entries as $entry) {
             if ($extended) {
                 $body .= self::extinf($entry).self::EOL;
             }
@@ -95,10 +109,19 @@ final class PlaylistExport
      */
     public static function filename(Playlist $playlist): string
     {
-        $safe = preg_replace('/[^\p{L}\p{N} ._-]+/u', '_', $playlist->name) ?? '';
+        return self::filenameFor($playlist->name);
+    }
+
+    /**
+     * A download's filename made from any name — the rule {@see filename} describes, for a mix as
+     * much as a playlist. `$fallback` is what a name that reduces to nothing becomes.
+     */
+    public static function filenameFor(string $name, string $fallback = 'playlist'): string
+    {
+        $safe = preg_replace('/[^\p{L}\p{N} ._-]+/u', '_', $name) ?? '';
         $safe = trim(preg_replace('/_{2,}/', '_', $safe) ?? '', ' ._-');
 
-        return ($safe === '' ? 'playlist' : $safe).'.m3u';
+        return ($safe === '' ? $fallback : $safe).'.m3u';
     }
 
     /**

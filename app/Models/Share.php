@@ -27,7 +27,7 @@ use Illuminate\Support\Carbon;
  *
  * @property-read Carbon $valid_until
  */
-#[Fillable(['user_id', 'track_id', 'collection_id', 'artist_id', 'playlist_id', 'note', 'valid_until'])]
+#[Fillable(['user_id', 'track_id', 'collection_id', 'artist_id', 'playlist_id', 'mix_id', 'note', 'valid_until'])]
 class Share extends Model
 {
     /** @use HasFactory<ShareFactory> */
@@ -156,6 +156,18 @@ class Share extends Model
     public function playlist(): BelongsTo
     {
         return $this->belongsTo(Playlist::class);
+    }
+
+    /**
+     * The shared mix — owned like a playlist, so only its owner can share it (StoreShareRequest),
+     * and resolved on every request like one: what it grants is whatever its rules come to now
+     * (ShareGrant → MixTracks).
+     *
+     * @return BelongsTo<Mix, $this>
+     */
+    public function mix(): BelongsTo
+    {
+        return $this->belongsTo(Mix::class);
     }
 
     /**

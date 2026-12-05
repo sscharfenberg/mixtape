@@ -93,7 +93,7 @@ final class ShareArtwork
     {
         $grant = ShareGrant::for($share);
 
-        if (! $share->isLive() || ! in_array($grant->subject(), [ShareSubject::Artist, ShareSubject::Playlist], true)) {
+        if (! $share->isLive() || ! in_array($grant->subject(), [ShareSubject::Artist, ShareSubject::Playlist, ShareSubject::Mix], true)) {
             return [];
         }
 
@@ -124,7 +124,7 @@ final class ShareArtwork
     {
         $grant = ShareGrant::for($share);
 
-        $track = in_array($grant->subject(), [ShareSubject::Artist, ShareSubject::Playlist], true)
+        $track = in_array($grant->subject(), [ShareSubject::Artist, ShareSubject::Playlist, ShareSubject::Mix], true)
             ? $grant->cardTrackId()
             : null;
 

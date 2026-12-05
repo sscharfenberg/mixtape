@@ -73,6 +73,14 @@ return [
         'collaborator_left' => 'Du bearbeitest ":playlist" nicht mehr mit.',
     ],
 
+    'mix' => [
+        'created' => 'Der Mix ":name" wurde angelegt.',
+        'updated' => 'Der Mix ":name" wurde gespeichert.',
+        // Auf der ÜBERSICHT gelesen, wie bei einer gelöschten Playlist: Die Seite, die ihn nannte, ist weg.
+        'deleted' => 'Der Mix ":name" wurde gelöscht.',
+        'shuffled' => '":name" wurde neu gemischt.',
+    ],
+
     'preset' => [
         'created' => 'Die Export-Voreinstellung ":name" wurde angelegt.',
         'updated' => 'Die Export-Voreinstellung ":name" wurde gespeichert.',

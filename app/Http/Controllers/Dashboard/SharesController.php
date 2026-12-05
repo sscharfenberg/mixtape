@@ -57,7 +57,7 @@ class SharesController extends Controller
             // the one FK that does not name its own kind, so ShareGrant::subject() reads the
             // row to tell an audiobook share from an album one. Select only id and name and
             // every book in this list calls itself an album.
-            ->with(['track:id,name', 'collection:id,name,type', 'artist:id,name', 'playlist:id,name'])
+            ->with(['track:id,name', 'collection:id,name,type', 'artist:id,name', 'playlist:id,name', 'mix:id,name'])
             ->orderBy('valid_until')
             ->get()
             ->partition(fn (Share $share): bool => $share->isLive());

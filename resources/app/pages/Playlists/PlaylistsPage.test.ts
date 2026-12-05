@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { getLayoutProps, resetInertia, routerCalls } from "Testing/inertia";
 import { mountApp, translate } from "Testing/mount";
+import type { MixEntry } from "Types/mixes";
 import type { PlaylistEntry } from "Types/playlists";
 import PlaylistsPage from "./PlaylistsPage.vue";
 
@@ -58,10 +59,18 @@ const page = (
     playlists: PlaylistEntry[] = [playlist()],
     locale: "de" | "en" = "de",
     exportPaths?: Record<string, { name: string; path: string }[]>,
-    sharedPlaylists: PlaylistEntry[] = []
+    sharedPlaylists: PlaylistEntry[] = [],
+    mixes: MixEntry[] = []
 ) =>
     mountApp(PlaylistsPage, {
-        props: { ownPlaylists: playlists, sharedPlaylists, exportPrefix: "/Volumes/media/music", exportPresets: [], exportPaths },
+        props: {
+            ownPlaylists: playlists,
+            sharedPlaylists,
+            mixes,
+            exportPrefix: "/Volumes/media/music",
+            exportPresets: [],
+            exportPaths
+        },
         locale
     });
 
@@ -282,6 +291,61 @@ describe("PlaylistsPage", () => {
 
             expect(routerCalls).toContainEqual(expect.objectContaining({ method: "reload" }));
             expect(wrapper.findComponent({ name: "PlaylistExportModal" }).props("count")).toBe(2);
+        });
+    });
+
+    describe("mixes", () => {
+        /** One mix, as PlaylistsController lists it. */
+        const mix = (overrides: Partial<MixEntry> = {}): MixEntry => ({
+            id: "mix-1",
+            name: "Night shift",
+            description: null,
+            sort: "random",
+            size: 50,
+            tracks: 12,
+            ...overrides
+        });
+
+        it("lists them in a section of their own, each a link to the mix's page", () => {
+            const wrapper = page([playlist()], "de", undefined, [], [mix()]);
+            const section = wrapper.find("section.playlists__mixes");
+
+            expect(section.find("h3").text()).toContain("Mixe");
+            expect(section.find("a.playlist__link").attributes("href")).toBe("/mixes/mix-1");
+            // Not reorderable: a mix's place is its name, and a playlist's grip would move nothing.
+            expect(section.find(".playlist__handle").exists()).toBe(false);
+        });
+
+        it("says which songs a mix keeps where a playlist says whose it is", () => {
+            const wrapper = page([], "de", undefined, [], [mix(), mix({ id: "mix-2", sort: "most-played" })]);
+            const badges = wrapper.findAll("section.playlists__mixes .playlist__ownership").map(badge => badge.text());
+
+            expect(badges).toStrictEqual(["Mix · zufällig", "Mix · meistgehörte zuerst"]);
+        });
+
+        it("counts what a mix holds now beside the most it may hold, and nothing a playlist shows", () => {
+            const facts = page([], "de", undefined, [], [mix({ tracks: 1, size: 1 })])
+                .findAll("section.playlists__mixes .fact-pair")
+                .map(pair => pair.text());
+
+            expect(facts).toHaveLength(2);
+            expect(facts[0]).toContain("1");
+            expect(facts[1]).toContain("1 Song");
+        });
+
+        it("points a mix's menu at its rules, and offers no export from the listing", () => {
+            const wrapper = page([], "de", undefined, [], [mix()]);
+            const menu = wrapper.find("section.playlists__mixes .playlist__menu");
+
+            expect(menu.find('a[href="/mixes/mix-1/edit"]').exists()).toBe(true);
+            expect(menu.text()).not.toContain(translate("playlists.menu.export"));
+        });
+
+        it("draws no mixes section for a reader with none, and still offers to make one", () => {
+            const wrapper = page();
+
+            expect(wrapper.find("section.playlists__mixes").exists()).toBe(false);
+            expect(wrapper.find('a[href="/mixes/create"]').exists()).toBe(true);
         });
     });
 

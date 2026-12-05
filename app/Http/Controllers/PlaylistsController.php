@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExportPreset;
+use App\Models\Mix;
 use App\Models\Playlist;
+use App\Services\Mixes\MixTracks;
 use App\Services\Playlists\ExportPresetRows;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -86,6 +88,24 @@ class PlaylistsController extends Controller
             // page, and the queue's add dialog here would silently lose the shared playlists.
             'ownPlaylists' => $own->map(fn (Playlist $playlist): array => $this->row($playlist, null))->all(),
             'sharedPlaylists' => $shared->map(fn (Playlist $playlist): array => $this->row($playlist, $playlist->user->name))->all(),
+            // The reader's MIXES (docs/mixes.md), the third list on this page — by name, since
+            // they are not hand-ordered. Each carries how many songs its rules come to right now:
+            // counted, not resolved (MixTracks::count), so the listing never ranks a draw it
+            // does not show.
+            'mixes' => $user->mixes()
+                ->with('user')
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Mix $mix): array => [
+                    'id' => $mix->id,
+                    'name' => $mix->name,
+                    'description' => $mix->description,
+                    'sort' => $mix->sort->value,
+                    'size' => $mix->size,
+                    'tracks' => MixTracks::for($mix)->count(),
+                ])
+                ->all(),
         ]);
     }
 

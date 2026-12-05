@@ -93,6 +93,12 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this->hasMany(Playlist::class);
     }
 
+    /** The mixes this account keeps — rule sets over its own stars and listening (docs/mixes.md). @return HasMany<Mix, $this> */
+    public function mixes(): HasMany
+    {
+        return $this->hasMany(Mix::class);
+    }
+
     /**
      * Other people's playlists this user may edit (Playlist::collaborators).
      *

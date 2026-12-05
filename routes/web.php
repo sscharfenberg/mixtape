@@ -22,6 +22,11 @@ use App\Http\Controllers\History\ListeningYearController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Invites\InviteController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\Mixes\MixController;
+use App\Http\Controllers\Mixes\MixDeleteController;
+use App\Http\Controllers\Mixes\MixExportController;
+use App\Http\Controllers\Mixes\MixMetadataController;
+use App\Http\Controllers\Mixes\MixShuffleController;
 use App\Http\Controllers\Music\AlbumController;
 use App\Http\Controllers\Music\AlbumCoverController;
 use App\Http\Controllers\Music\AlbumDownloadController;
@@ -334,6 +339,53 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
             ->whereUuid('playlist')
             ->middleware('throttle:10,1,playlist-delete')
             ->name('playlists.destroy');
+
+        // MIXES (docs/mixes.md): playlists that fill themselves from a saved rule set. Listed on
+        // the playlists page, owned by one account, and refused with a 404 to anybody else
+        // (AuthorizesMixOwnership). `/mixes/create` is registered ahead of the UUID-constrained
+        // `{mix}` routes, though the constraint alone already keeps it from being read as an id.
+        //
+        // The form's two writes carry HandlePrecognitiveRequests for the name's live `unique`
+        // check, as the playlist form's do. A save lands on the mix, not the listing.
+        Route::get('/mixes/create', [MixMetadataController::class, 'create'])
+            ->name('mixes.create');
+
+        Route::post('/mixes', [MixMetadataController::class, 'store'])
+            ->middleware(['throttle:30,1,mix-create', HandlePrecognitiveRequests::class])
+            ->name('mixes.store');
+
+        Route::get('/mixes/{mix}', MixController::class)
+            ->whereUuid('mix')
+            ->name('mixes.show');
+
+        Route::get('/mixes/{mix}/edit', [MixMetadataController::class, 'edit'])
+            ->whereUuid('mix')
+            ->name('mixes.edit');
+
+        Route::put('/mixes/{mix}', [MixMetadataController::class, 'update'])
+            ->whereUuid('mix')
+            ->middleware(['throttle:30,1,mix-update', HandlePrecognitiveRequests::class])
+            ->name('mixes.update');
+
+        // A new random draw — a write, because the seed is what the page, the export and a
+        // guest's link all read (MixShuffleController).
+        Route::post('/mixes/{mix}/shuffle', MixShuffleController::class)
+            ->whereUuid('mix')
+            ->middleware('throttle:30,1,mix-shuffle')
+            ->name('mixes.shuffle');
+
+        // The songs it holds right now, as an .m3u — the playlist export's options and writer.
+        Route::get('/mixes/{mix}/export', MixExportController::class)
+            ->whereUuid('mix')
+            ->middleware('throttle:30,1,mix-export')
+            ->name('mixes.export');
+
+        // Behind a confirmation, because it revokes every link to the mix (`shares.mix_id`
+        // cascades) — the same tight ceiling the playlist delete keeps, for the same reason.
+        Route::delete('/mixes/{mix}', MixDeleteController::class)
+            ->whereUuid('mix')
+            ->middleware('throttle:10,1,mix-delete')
+            ->name('mixes.destroy');
 
         // What is playing right now. Offered by the header only while the queue holds
         // something (useSiteAreas), but reachable regardless: the queue is client state,

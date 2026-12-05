@@ -1,0 +1,18 @@
+/******************************************************************************
+ * contextual size tokens — component:MixRules
+ * @type {Sass}
+ * A mix's rules in words on its own page: one sentence per line, each led by its glyph. Rungs
+ * off the shared padding scale, the same spacing the collaborator list on the playlist edit
+ * page keeps between its people.
+ *
+ * Consumed as s.$c-mix-rules via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$mix-rules: (
+    // between two sentences
+    "row-gap": map.get(s.$padding, "base"),
+    // between a sentence's glyph and its words
+    "icon-gap": map.get(s.$padding, "base"),
+) !default;

@@ -49,11 +49,12 @@ shares
   collection_id  uuid       FK collections  cascade  null  -- album OR audiobook
   artist_id      uuid       FK artists      cascade  null
   playlist_id    uuid       FK playlists    cascade  null
+  mix_id         uuid       FK mixes        cascade  null
   note           string     null                           -- who it was for
   valid_until    timestamp  NOT NULL
   timestamps
 
-  CHECK  exactly one of the four subject FKs is non-null
+  CHECK  exactly one of the five subject FKs is non-null
   INDEX  (user_id, valid_until)                            -- the owner's list
 ```
 
@@ -68,7 +69,7 @@ row's note and history.
 nothing. A share is re-copied from the owner's list weeks after minting, and a digest cannot be
 re-displayed. The stakes differ too: a leaked invite creates an account, a leaked share plays a song.
 
-**Four real FKs rather than a polymorphic `shareable_type` / `shareable_id` pair.** The point is `cascade`:
+**Real FKs, one per kind of row, rather than a polymorphic `shareable_type` / `shareable_id` pair.** The point is `cascade`:
 when a rescan drops a track or an album, its shares go with it. A morph column has no referential
 integrity, so it would leave rows pointing at nothing — which surfaces as a share link resolving to a page
 it cannot build. Hand-written CHECK constraints are already this schema's idiom.
@@ -87,6 +88,7 @@ is the part most likely to be got subtly wrong, and the app solves it once:
 | audiobook | `tracks.collection_id` |
 | artist | `tracks.artist_id` **∪** `collections.album_artist_id` |
 | playlist | `playlist_tracks`, in its order |
+| mix | whatever its rules come to right now, in its order ([`mixes.md`](mixes.md)) |
 
 [`App\Enums\PlaylistSubject`](../app/Enums/PlaylistSubject.php) exists so the browser can say "artist X"
 instead of sending a track list, and its `apply()` is deliberately the same narrowing each detail
@@ -94,7 +96,7 @@ controller applies to build its `queueTracks` prop — so "add this artist" and 
 come to mean different songs. `ShareSubject` delegates to it, because a share is a third phrasing of the
 same question.
 
-**The artist trap, concretely.** Three of the five rows above are one foreign key. An artist is not: they
+**The artist trap, concretely.** Three of the rows above are one foreign key. An artist is not: they
 are credited two ways, and **neither set contains the other** — a compilation holds their track without
 being their album, and an album credited to them holds a "feat." track that tags as a separate artist
 row. So the grant is the UNION, which is why the artist row delegates on to
@@ -145,9 +147,23 @@ not one. Four consequences:
 - **Nothing is snapshotted.** The row holds a `playlist_id` and the grant resolves the pivot on every
   request, so a guest who reloads gets the playlist as it is now, and a track the owner removed stops
   streaming at once because the media routes ask the same grant. No live push, and none wanted.
-- **It is the only subject with an owner**, which is why only the people who may edit it — its owner and
-  its collaborators — may share it (below), and why a collaborator's links to it go when they are taken
-  off it ([`playlists.md`](playlists.md) → *Editing together*).
+- **It has an owner**, which is why only the people who may edit it — its owner and its collaborators —
+  may share it (below), and why a collaborator's links to it go when they are taken off it
+  ([`playlists.md`](playlists.md) → *Editing together*).
+
+### A mix is resolved, not listed
+
+A mix is the other owned subject with an order of its own, so `ShareSubject::grant()` answers `null`
+for it too — but there is no pivot to join. Its songs are whatever its rules come to at the moment of
+the request, and **`ShareGrant` asks `App\Services\Mixes\MixTracks`** for the set (`narrow()`), the
+order (`entries()`) and the card's track, the same class the mix's own page, listing and export ask
+([`mixes.md`](mixes.md) → *Resolved on every request*). So a guest's link follows every edit and every
+"draw again", and a song that falls out of the mix stops streaming at once.
+
+**Only its owner may share it** — a mix has no collaborators — and the mint request narrows its `exists`
+rule to the owner's mixes, the playlist's 422 rather than a 403. The canonical redirect a signed-in reader
+gets from `/s/{id}` to the subject's own page goes to the owner only; anybody else stays on the guest page,
+because `/mixes/{id}` would answer them 404.
 
 ## The URL space
 
@@ -390,8 +406,8 @@ panel is what a reader does with their own library (file it in a playlist, keep 
 they do with the music.
 
 Any signed-in user may mint one for any library subject — everyone can see the whole library, so there is
-nothing to protect — **except a playlist, which only the people who may edit it may share**: its owner
-and its collaborators.
+nothing to protect — **except a playlist, which only the people who may edit it may share** (its owner
+and its collaborators), **and a mix, which only its owner may**.
 
 **That check is a validation RULE, not an `authorize()`.** The mint request narrows the `exists` rule:
 `Rule::exists('playlists', 'id')` with `Playlist::constrainToEditor` as its `where` — the same definition
@@ -543,7 +559,7 @@ systemd timer** (`files/mixtape-share-prune.{service,timer}`, installed per
 ## Tests, and which layer answers what
 
 - **PHPUnit** answers nearly everything, because nearly all of it is a server decision: that a live share
-  streams its own tracks and 404s on any other, that the four-FK CHECK holds, that an expired share stops
+  streams its own tracks and 404s on any other, that the one-subject CHECK holds, that an expired share stops
   working, that a revoked one is gone, that a stranger cannot share a playlist while a collaborator can, that **neither download
   route has a counterpart under `/s/`**, that no play row is written for a guest, and — the artist trap —
   that the page's props and the stream guard describe the same set.
@@ -573,14 +589,14 @@ systemd timer** (`files/mixtape-share-prune.{service,timer}`, installed per
   hero renders no share button: the absence is stated in both halves rather than left to a rule that would
   422 a button nobody should have seen.
 - **`ShareGrant::subject()` has to read `collections.type`**, because `collection_id` is the only one of
-  the four FKs that does not name its own kind — and a share that cannot tell an album from a book calls
+  the subject FKs that does not name its own kind — and a share that cannot tell an album from a book calls
   every shared book an album to every guest who opens it, in German with the wrong article. **Anything that
   lists shares must eager-load that column**: an eager load of `collection:id,name` leaves the type
   unreadable and every book in the list says "Album".
 - **Adding a subject kind does not fail any `match` that has a `default`**, which is the most instructive
   trap this feature carries. `ShareArtwork::hero()` and `ShareCoverController` list the kinds that *have* a
-  single picture and let the rest fall to a `default` meaning "no single picture" — correct for an artist
-  and a playlist, wrong for an audiobook, which has a `folder.jpg` exactly as a record does. The symptom is
+  single picture and let the rest fall to a `default` meaning "no single picture" — correct for an artist,
+  a playlist and a mix, wrong for an audiobook, which has a `folder.jpg` exactly as a record does. The symptom is
   a placeholder glyph on the page and no image at all in a chat window's preview. **A `default` that means
   "the kinds with no cover" is a list of kinds written as an absence** — be suspicious of every one of them
   whenever the enum grows. Likewise `SharePage.test.ts`'s per-kind loop must actually iterate every case.

@@ -130,10 +130,9 @@ describe("SharesPage", () => {
 
     it("labels each row with the kind of thing that was shared", () => {
         // The kind is a pip rather than "(Album)" in running text, so what is asserted is the
-        // WORD rather than the punctuation around it. `playlist` is on the list
-        // and is included here because a row's pip is the only thing telling a reader which of
-        // two similarly-named subjects they are about to revoke.
-        for (const kind of ["song", "album", "artist", "playlist"] as const) {
+        // WORD rather than the punctuation around it. Every kind, because a row's pip is the only
+        // thing telling a reader which of two similarly-named subjects they are about to revoke.
+        for (const kind of ["song", "album", "artist", "playlist", "audiobook", "mix"] as const) {
             const wrapper = page([share({ kind })]);
 
             expect(wrapper.find(".shares__kind").text()).toBe(translate(`dashboard.shares.kind.${kind}`));

@@ -73,6 +73,14 @@ return [
         'collaborator_left' => 'You no longer edit ":playlist".',
     ],
 
+    'mix' => [
+        'created' => 'The mix ":name" has been created.',
+        'updated' => 'The mix ":name" has been saved.',
+        // Read on the LISTING, like a deleted playlist's: the page that named it has gone.
+        'deleted' => 'The mix ":name" has been deleted.',
+        'shuffled' => '":name" has been drawn again.',
+    ],
+
     'preset' => [
         'created' => 'The export preset ":name" has been created.',
         'updated' => 'The export preset ":name" has been saved.',

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ExportPreset;
 use App\Models\Invite;
+use App\Models\Mix;
 use App\Models\Playlist;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
@@ -88,6 +89,28 @@ class PrecognitionSideEffectsTest extends TestCase
                 },
                 'traced' => fn () => Playlist::query()->where('description', 'after')->exists(),
                 'invalid' => ['name', ['name' => '', 'description' => '']],
+            ],
+            'mixes.store' => [
+                'send' => function () {
+                    $user = User::factory()->create();
+                    $this->actingAs($user);
+
+                    return ['post', '/mixes', ['name' => 'Nachtschicht', 'description' => '', 'sort' => 'random', 'size' => 50]];
+                },
+                'traced' => fn () => Mix::query()->where('name', 'Nachtschicht')->exists(),
+                // A mix may hold at most Mix::MAX_SIZE songs.
+                'invalid' => ['size', ['name' => 'Nachtschicht', 'sort' => 'random', 'size' => Mix::MAX_SIZE + 1]],
+            ],
+            'mixes.update' => [
+                'send' => function () {
+                    $user = User::factory()->create();
+                    $mix = Mix::factory()->for($user)->create(['description' => 'before']);
+                    $this->actingAs($user);
+
+                    return ['put', "/mixes/{$mix->id}", ['name' => $mix->name, 'description' => 'after', 'sort' => 'random', 'size' => 50]];
+                },
+                'traced' => fn () => Mix::query()->where('description', 'after')->exists(),
+                'invalid' => ['name', ['name' => '', 'sort' => 'random', 'size' => 50]],
             ],
             'dashboard.presets.store' => [
                 'send' => function () {

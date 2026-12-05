@@ -66,9 +66,14 @@
  *
  * REORDERING lives in usePlaylistTrackReorder, which owns the optimistic local order and the
  * PUT that persists it; this file supplies the grip, the keyboard handler and the classes.
+ *
+ * A MIX DRAWS ITS SONGS WITH THIS LIST TOO (`editable` false), because a listed song should look
+ * the same wherever it is listed. A mix's order is its rules' answer rather than anybody's hand,
+ * so it gets no grip and no remove button, and Alt+↑/↓ does nothing — the row, the facts and the
+ * play-from-here button are the same.
  *****************************************************************************/
 import { Link, router } from "@inertiajs/vue3";
-import { ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
 import Icon from "Components/UI/Icon.vue";
@@ -100,16 +105,26 @@ export interface PlaylistTrackRow extends QueueTrack {
     path: string;
 }
 
-const props = defineProps<{
-    /** Which playlist these belong to — the reorder writes to its own endpoint. */
-    playlistId: string;
-    /**
-     * The entries, already in the reader's own order (`playlist_tracks.position`). Rendered in
-     * the order given — the ordering is the playlist itself, so re-sorting here would only let
-     * the page and the data disagree.
-     */
-    tracks: PlaylistTrackRow[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        /** Which playlist these belong to — the reorder writes to its own endpoint. */
+        playlistId: string;
+        /**
+         * The entries, already in the reader's own order (`playlist_tracks.position`). Rendered in
+         * the order given — the ordering is the playlist itself, so re-sorting here would only let
+         * the page and the data disagree.
+         */
+        tracks: PlaylistTrackRow[];
+        /**
+         * Whether the reader may change the order and take entries out. False for a mix, whose songs
+         * are its rules' answer: no grip, no remove, no keyboard reorder.
+         */
+        editable?: boolean;
+        /** The list's accessible name — "tracks in this playlist" unless the caller says otherwise. */
+        label?: string;
+    }>(),
+    { editable: true, label: undefined }
+);
 
 const { t } = useI18n();
 const { playNow } = usePlayerQueue();
@@ -123,11 +138,22 @@ const { play } = usePlayerAudio();
  * seeded from the prop, and persists whatever the reader does to it.
  */
 const list = useTemplateRef<HTMLUListElement>("list");
+
+/**
+ * The element the drag is built over — none at all for a read-only list, so no Sortable instance
+ * exists to answer pointer events on rows that cannot move.
+ */
+const sortable = computed<HTMLUListElement | null>(() => (props.editable ? list.value : null));
 const { entries, onRowKeydown, shortcutLabel, sortByPath } = usePlaylistTrackReorder(
-    list,
+    sortable,
     () => props.tracks,
     () => props.playlistId
 );
+
+/** Alt+↑/↓ on a row — only where the reader may reorder at all. */
+function onKeydown(event: KeyboardEvent, index: number): void {
+    if (props.editable) onRowKeydown(event, index);
+}
 
 /**
  * Sorting is offered by a button in the HERO, which is a different component — so the page
@@ -195,12 +221,12 @@ function remove(track: PlaylistTrackRow): void {
 <template>
     <!-- A list, semantically: a screen reader gets "list, N items" before the rows, which is
          the one thing a bare stack of <div>s would say worse. -->
-    <ul v-if="entries.length > 0" ref="list" class="playlist-tracks" :aria-label="t('playlists.detail.label')">
+    <ul v-if="entries.length > 0" ref="list" class="playlist-tracks" :aria-label="label ?? t('playlists.detail.label')">
         <li
             v-for="(track, index) in entries"
             :key="track.entryId"
             class="playlist-tracks__item"
-            @keydown="onRowKeydown($event, index)"
+            @keydown="onKeydown($event, index)"
         >
             <!-- The reorder grip: the only thing a drag starts from, and the tab stop the
                  keyboard alternative hangs off. Pressing it does nothing on its own — the drag
@@ -210,6 +236,7 @@ function remove(track: PlaylistTrackRow): void {
                  moves the FOCUSED row, so hovering one and pressing the keys does nothing at
                  all, which is exactly how it reads as broken. -->
             <button
+                v-if="editable"
                 type="button"
                 class="playlist-tracks__handle"
                 v-tooltip="t('playlists.detail.reorderHint', { keys: shortcutLabel })"
@@ -260,6 +287,7 @@ function remove(track: PlaylistTrackRow): void {
                  glyphs should say so: this one takes a track OUT OF A LIST, the other ends
                  the list. `disabled` only for its own round trip — see `remove()`. -->
             <button
+                v-if="editable"
                 type="button"
                 class="playlist-tracks__remove"
                 v-tooltip="t('playlists.detail.removeHint')"

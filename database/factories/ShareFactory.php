@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Artist;
 use App\Models\Collection;
+use App\Models\Mix;
 use App\Models\Playlist;
 use App\Models\Share;
 use App\Models\Track;
@@ -55,6 +56,12 @@ class ShareFactory extends Factory
     public function ofPlaylist(?Playlist $playlist = null): static
     {
         return $this->state(fn (): array => ['playlist_id' => $playlist?->id ?? Playlist::factory()]);
+    }
+
+    /** A share of one mix — owned, like a playlist, and resolved from its rules on every request. */
+    public function ofMix(?Mix $mix = null): static
+    {
+        return $this->state(fn (): array => ['mix_id' => $mix?->id ?? Mix::factory()]);
     }
 
     /**
