@@ -109,8 +109,9 @@ options, same shared layer. A `class` lands on that span, so it can be a layout 
   pointed at it through the `--tooltip-anchor` / `--tooltip-area` custom properties.
 - The tip is a native **`popover`**, so it renders in the **top layer** — no clipping by an
   `overflow: hidden` or stacking-context ancestor (a widget frame, a sticky `<thead>`), and it needs no
-  z-index of its own (the one `z-index` in the file belongs to the tail). Positioning is pure CSS anchor
-  positioning: **no JS positioning library**, and the tip follows its anchor on scroll for free.
+  z-index of its own (the one `z-index` in the file belongs to the tail). Positioning is CSS anchor
+  positioning: **no JS positioning library**, and the tip follows its anchor on scroll for free. JS
+  measures once, as the tip is shown — for the side it fits on and the tail's aim (see *Styling*).
 - All state lives in the composable — which trigger owns the tip, which one has a reveal queued behind
   its delay, and whether the tip is **pinned** (tapped open). The directive only translates DOM events
   into `showFor` / `hideFor` / `toggleFor` / `updateFor`, and the components stay declarative.
@@ -125,13 +126,12 @@ Scoped **and** teleported is fine: Vue stamps the scope attribute on this compon
 it travels with the node into `<body>`.
 
 Per the repo's token convention (`styles/abstracts/README.md`) the SFC contains **no literals for
-colour, size or timing** — it reads three contextual token maps:
+colour or size** — it reads two contextual token maps:
 
 | `@use` in the SFC           | Token           | Defined in                                          | Keys                                             |
 | --------------------------- | --------------- | --------------------------------------------------- | ------------------------------------------------ |
 | `"Abstracts/colors" as c`   | `c.$c-tooltip`  | `styles/abstracts/colors/components/_tooltip.scss`  | `background`, `surface`                          |
 | `"Abstracts/sizes" as s`    | `s.$c-tooltip`  | `styles/abstracts/sizes/components/_tooltip.scss`   | `padding`, `radius`, `max-width`, `gap`, `arrow` |
-| `"Abstracts/timings" as ti` | `ti.$c-tooltip` | `styles/abstracts/timings/components/_tooltip.scss` | (a single duration)                              |
 
 `gap` is applied as the tip's **margin** — with anchor positioning that is what holds the tip off its
 trigger. Two values are deliberately literal because they're typographic proportions, not themeable
@@ -140,45 +140,53 @@ decisions: `font-size: 0.85rem` and `line-height: 1.3`.
 ### The speech-bubble tail
 
 `::after` on the layer, in the tip's own `background` colour: **one square rotated 45°, parked with its
-centre on the tip's edge.** The inner half hides behind the tip's background (`z-index: -1`, which is why
-the tip sets `isolation: isolate`), the outer half reads as a triangle. `arrow` (0.75rem) is tuned against
+centre on the tip's edge.** The inner half lies under the text in the tip's own colour (`z-index: -1`
+paints above the box's background and below its content, inside the stacking context the tip's
+`isolation: isolate` creates), the outer half reads as a triangle. `arrow` (0.75rem) is tuned against
 `gap` (0.53rem) — what protrudes is half the square's _diagonal_, ≈0.53rem, so the point lands exactly on
 the trigger. **Change one, re-check the other**: the two are a pair, which is why growing the tail by 50%
 also moved the tip 50% further off its trigger.
 
-**Both insets are the same expression**, which is what makes one rule cover all four placements:
+**It is aimed from a measurement.** `::after` is absolutely positioned inside the tip (the fixed tip is
+its containing block), on the edge `data-placement` names, and slid along that edge to `--tooltip-tail`
+— the trigger's centre, measured against the tip when it is shown (`tailOffset` in
+`useTooltipLayer.ts`, in the same forced layout that decides the flip). The clamp keeps the tail's centre
+between the tip's two corners when the trigger's centre lies past them, which happens when a wide tip is
+shifted in from the window's edge over a small trigger. One measurement holds while the page scrolls,
+because the tip rides on its trigger; until there is one, the tail sits mid-edge.
 
-```scss
-&::after {
-    top: clamp(
-        calc(anchor(--tooltip-self top) - var(--tail) / 2),
-        calc(anchor(center) - var(--tail) / 2),
-        // ← the trigger's centre
-        calc(anchor(--tooltip-self bottom) - var(--tail) / 2)
-    );
-    // left: the same expression, with left / right
-}
-```
+The tail could read the tip's edges in CSS instead, with `anchor()` against an `anchor-name` on the
+tip — but a tail anchored to its own tip hangs WebKit on the next **view transition** once such a tip
+has been shown, open or hidden by then: every animated page change, from the first tooltip on. So the
+tail is measured, and the tip carries no `anchor-name`, which nothing else needs.
 
-The trigger's centre, clamped between the tip's own two edges in that axis. The axis the trigger lies
-_outside_ of clamps to the near edge — that edge grows the tail — while the other axis stays on the
-trigger's centre, which aims it. Nothing anywhere reads `--tooltip-area`, so the tail **stays correct
-after `position-try-fallbacks` flips the tip** on a narrow viewport, a thing CSS gives you no way to
-query. (In JS it would mean re-measuring on every scroll — exactly what anchor positioning saves us.)
+**The flip itself is JS, decided once as the tip is shown** (`fittedPlacement` in
+`useTooltipLayer.ts`): the tip is measured on the requested side and moved to the opposite one when it
+overflows the viewport there and fits on the other. It is not `position-try-fallbacks`, because WebKit
+freezes the whole page on a tip with a fallback list. An open tip does not re-flip while its trigger
+scrolls; a hovered one closes as the trigger slides out from under the pointer.
 
-Three traps, all found the hard way:
+`tests/e2e/app/tooltip-webkit.spec.ts` drives tips in WebKit — hovering, moving between triggers,
+scrolling, and navigating away after a tip — to keep all of this that way.
 
-1. **`anchor(--tooltip-anchor center)` is silently wrong.** `--tooltip-anchor` is the custom property
-   _holding_ the trigger's generated name, not an anchor name — that asks for an anchor called
-   `--tooltip-anchor`, which nothing has. Use the pseudo's own `position-anchor: var(--tooltip-anchor)`
-   and the **bare** `anchor(center)`; only the tip's own `--tooltip-self` can be named literally.
-2. **The tail must be `position: fixed`, not `absolute`.** An anchor has to be a descendant of the
-   querying element's containing block _unless_ that block is the viewport. Absolutely positioned, the
-   pseudo's containing block is the tip, the trigger isn't inside it, and every inset quietly falls back
-   to `auto` — the tail lands mid-text and nothing warns you.
-3. **A failed `anchor()` doesn't disappear, it becomes `auto`.** Both traps above render a tail, just in
-   the wrong place. When adjusting this, assert the used values (`getComputedStyle(tip, "::after").top`)
-   against the trigger's box rather than trusting the look of one screenshot.
+Four traps, all found the hard way:
+
+1. **Never anchor the tail to the tip, and never give the tip `position-try-fallbacks` or a
+   transition.** Each one froze Safari's whole page with nothing in the console, and Chromium lays all
+   three out without a murmur — so only the WebKit spec notices. The self-anchored tail breaks the next
+   view transition; the fallback list (any form: `flip-block`, `flip-inline`, named `@position-try`
+   rules) and the transition (an opacity fade is enough) break the tip moving between triggers.
+2. **The tip sets `overflow: visible`**, over the popover UA sheet's `overflow: auto`. The tail sits half
+   outside the tip's box, and a scroll container clips that half away: what is left is a triangle
+   pointing INTO the bubble.
+3. **`anchor(--tooltip-anchor …)` is silently wrong**, should an `anchor()` ever be wanted against the
+   trigger. `--tooltip-anchor` is the custom property _holding_ the trigger's generated name, not an anchor
+   name — that asks for an anchor called `--tooltip-anchor`, which nothing has. Point `position-anchor` at
+   `var(--tooltip-anchor)` and use the bare `anchor(center)`.
+4. **The measured offset belongs to the side it was measured on.** A flip is measured again once the new
+   side has reached the DOM (`fitPlacement`), because a tip beside its trigger may wrap differently on the
+   other side. Anything that changes the tip's size while it is open goes through `updateFor`, which fits
+   and measures again.
 
 On a **white surface in light mode** the tail is invisible — but so is the whole bubble: the fill token is
 pure white and the tip carries no border or shadow. That's the colour token's business, not the tail's.
@@ -190,7 +198,7 @@ pure white and the tip carries no border or shadow. That's the colour token's bu
    last in your root layout — see the tree-order gotcha below.
 3. Provide the path aliases the imports use, or rewrite them: `Composables/*`, `Components/*` and the
    SCSS `Abstracts` alias (in both `vite.config.ts` and `tsconfig.json` here).
-4. Supply the three token entries above — either port the three `_tooltip.scss` partials and
+4. Supply the two token entries above — either port the two `_tooltip.scss` partials and
    `@forward` them from their group's `_index.scss`, or replace the `map.get(…)` calls in the SFC with
    your own variables/literals. Nothing else in the folder needs to change.
 5. Copy the `GlobalDirectives` augmentation (`resources/types/directives.d.ts`) if the project
@@ -206,8 +214,8 @@ pure white and the tip carries no border or shadow. That's the colour token's bu
   `focusout` and on **Escape**. Keyboard activation (<kbd>Enter</kbd>/<kbd>Space</kbd>) leaves the tip
   alone — only a real pointer click dismisses it.
 - Touch users reach every hint by tapping the trigger, so nothing is hover-only.
-- The fade sits under `prefers-reduced-motion: no-preference`; with the preference set the tip just
-  appears. Durations come from `ti.$c-tooltip`.
+- The tip appears and goes without a transition, whatever the motion preference — see *Styling* on
+  why WebKit rules one out.
 
 ## Gotchas
 

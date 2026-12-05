@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
-import { TOOLTIP_ID, nextAnchorName, useTooltipLayer } from "Composables/useTooltipLayer";
+import { TOOLTIP_ID, fittedPlacement, nextAnchorName, tailOffset, useTooltipLayer } from "Composables/useTooltipLayer";
 import type { TooltipRequest } from "Composables/useTooltipLayer";
 
 /*
@@ -14,13 +14,24 @@ import type { TooltipRequest } from "Composables/useTooltipLayer";
  * stood in for by a fake that records the calls. That is legitimate here because the
  * logic under test is the bookkeeping around show/hide, not the browser's top-layer
  * behaviour — the actual positioning is anchor-positioning CSS and belongs to Playwright.
+ *
+ * The two measurements made in JS — moving a tip that overflows the viewport to the side that
+ * fits, and where along its edge the tail points — are tested here, from boxes the fake reports.
+ * Whether WebKit survives the tip at all is `tests/e2e/app/tooltip-webkit.spec.ts`'s question.
  */
 
-/** A stand-in for the popover tip element, tracking its own open state. */
+/** A box in viewport coordinates, as `getBoundingClientRect` reports one. */
+const box = (x: number, y: number, width: number, height: number): DOMRect => new DOMRect(x, y, width, height);
+
+/** A stand-in for the popover tip element, tracking its own open state and reporting `rect` as its box. */
 const createFakeTip = () => {
     let open = false;
 
     return {
+        rect: box(0, 0, 0, 0),
+        getBoundingClientRect(): DOMRect {
+            return this.rect;
+        },
         showPopover: vi.fn(() => {
             open = true;
         }),
@@ -258,6 +269,142 @@ describe("useTooltipLayer", () => {
             await nextTick();
 
             expect(visible.value).toBe(false);
+        });
+    });
+
+    describe("moving a tip that does not fit", () => {
+        /*
+         * The viewport the fitting reads is the root's client box. Pinned here so the numbers
+         * below mean the same thing in every environment; happy-dom's own default is not
+         * something to build an assertion on.
+         */
+        beforeEach(() => {
+            Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 1000 });
+            Object.defineProperty(document.documentElement, "clientHeight", { configurable: true, value: 800 });
+        });
+
+        afterEach(() => {
+            delete (document.documentElement as { clientWidth?: number }).clientWidth;
+            delete (document.documentElement as { clientHeight?: number }).clientHeight;
+        });
+
+        /** A trigger whose box is `rect`. */
+        const triggerAt = (rect: DOMRect): HTMLButtonElement => {
+            const trigger = document.createElement("button");
+            trigger.getBoundingClientRect = () => rect;
+
+            return trigger;
+        };
+
+        it("moves a tip that runs off the top to below its trigger, as it is shown", async () => {
+            const { showFor, placement } = useTooltipLayer();
+            // A trigger 10px from the top: a 30px tip with an 8px gap starts 28px above the window.
+            tip.rect = box(100, -28, 120, 30);
+
+            showFor(triggerAt(box(120, 10, 80, 20)), request({ placement: "top" }), true);
+            await nextTick();
+
+            expect(placement.value).toBe("bottom");
+        });
+
+        it("asks again on every reveal, starting from the side the trigger requested", async () => {
+            const { showFor, placement } = useTooltipLayer();
+            tip.rect = box(100, -28, 120, 30);
+            showFor(triggerAt(box(120, 10, 80, 20)), request({ placement: "top" }), true);
+            await nextTick();
+
+            // The next trigger has room above: the earlier flip must not stick to it.
+            tip.rect = box(100, 362, 120, 30);
+            showFor(triggerAt(box(120, 400, 80, 20)), request({ placement: "top", anchor: "--tt-2" }), true);
+            await nextTick();
+
+            expect(placement.value).toBe("top");
+        });
+
+        it("fits an open tip again when its trigger's hint changes underneath it", async () => {
+            const { showFor, updateFor, placement } = useTooltipLayer();
+            const trigger = triggerAt(box(120, 10, 80, 20));
+            tip.rect = box(100, 38, 120, 30); // below the trigger, where "bottom" puts it
+            showFor(trigger, request({ placement: "bottom" }), true);
+            await nextTick();
+            expect(placement.value).toBe("bottom");
+
+            // The new hint asks for the top, where there is no room: 28px above the window.
+            tip.rect = box(100, -28, 120, 30);
+            updateFor(trigger, request({ text: "Nach Name absteigend", placement: "top" }));
+            await nextTick();
+
+            expect(placement.value).toBe("bottom");
+        });
+
+        it("aims the tail at the trigger's centre, measured on the side the tip is drawn on", async () => {
+            const { showFor, tail } = useTooltipLayer();
+            // Trigger centred at x=160; the tip above it starts at x=100.
+            tip.rect = box(100, 362, 120, 30);
+            showFor(triggerAt(box(120, 400, 80, 20)), request({ placement: "top" }), true);
+            await vi.waitFor(() => expect(tail.value).toBe("60px"));
+        });
+
+        it("measures the tail again after a flip, from where the flipped tip ended up", async () => {
+            const { showFor, placement, tail } = useTooltipLayer();
+            // Overflowing the top, so it flips; the flipped tip is narrower and starts at x=130.
+            tip.rect = box(100, -28, 120, 30);
+            showFor(triggerAt(box(120, 10, 80, 20)), request({ placement: "top" }), true);
+            await nextTick();
+            tip.rect = box(130, 38, 60, 30);
+
+            await vi.waitFor(() => expect(tail.value).toBe("30px"));
+            expect(placement.value).toBe("bottom");
+        });
+    });
+
+    describe("tailOffset", () => {
+        it("measures along the top or bottom edge from the tip's left", () => {
+            expect(tailOffset("top", box(120, 400, 80, 20), box(100, 362, 120, 30))).toBe(60);
+            expect(tailOffset("bottom", box(120, 400, 80, 20), box(100, 428, 120, 30))).toBe(60);
+        });
+
+        it("measures along the left or right edge from the tip's top", () => {
+            expect(tailOffset("right", box(100, 400, 40, 20), box(148, 395, 130, 40))).toBe(15);
+            expect(tailOffset("left", box(300, 400, 40, 20), box(162, 395, 130, 40))).toBe(15);
+        });
+
+        it("leaves a centre past the tip's corner unclamped, for the stylesheet to clamp", () => {
+            // A wide tip shifted in from the window's left edge over a small trigger at x=0–10.
+            expect(tailOffset("top", box(0, 400, 10, 20), box(8, 362, 200, 30))).toBe(-3);
+        });
+    });
+
+    describe("fittedPlacement", () => {
+        const viewport = { width: 1000, height: 800 };
+
+        it("keeps the requested side while the tip fits there", () => {
+            expect(fittedPlacement("top", box(120, 400, 80, 20), box(100, 362, 120, 30), viewport)).toBe("top");
+        });
+
+        it.each([
+            // requested, trigger, tip on the requested side, expected
+            ["top", box(120, 10, 80, 20), box(100, -28, 120, 30), "bottom"],
+            ["bottom", box(120, 770, 80, 20), box(100, 798, 120, 30), "top"],
+            ["left", box(10, 400, 80, 20), box(-128, 395, 130, 30), "right"],
+            ["right", box(910, 400, 80, 20), box(998, 395, 130, 30), "left"]
+        ] as const)("moves a %s tip that overflows to the opposite side", (requested, trigger, tip, expected) => {
+            expect(fittedPlacement(requested, trigger, tip, viewport)).toBe(expected);
+        });
+
+        it("keeps the requested side when the opposite one has no room either", () => {
+            // A 790px-tall tip fits neither above nor below a trigger in the middle of an 800px window.
+            expect(fittedPlacement("top", box(120, 400, 80, 20), box(100, -398, 120, 790), viewport)).toBe("top");
+        });
+
+        it("measures the gap off the two boxes, so the tip's margin counts on the other side too", () => {
+            // Trigger 20–40px, 30px tip 8px above it (−18px: off the top). Below, it needs down to
+            // 40 + 8 + 30 = 78px, so a 77px window has no room for it there and a 78px one does.
+            const trigger = box(120, 20, 80, 20);
+            const tip = box(100, -18, 120, 30);
+
+            expect(fittedPlacement("top", trigger, tip, { width: 1000, height: 77 })).toBe("top");
+            expect(fittedPlacement("top", trigger, tip, { width: 1000, height: 78 })).toBe("bottom");
         });
     });
 

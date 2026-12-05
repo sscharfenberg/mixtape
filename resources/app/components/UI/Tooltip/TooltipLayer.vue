@@ -20,7 +20,7 @@
  *****************************************************************************/
 import { TOOLTIP_ID, useTooltipLayer } from "Composables/useTooltipLayer";
 
-const { tipRef, text, anchorName, placement } = useTooltipLayer();
+const { tipRef, text, anchorName, placement, tail } = useTooltipLayer();
 </script>
 
 <template>
@@ -31,7 +31,8 @@ const { tipRef, text, anchorName, placement } = useTooltipLayer();
             popover="manual"
             role="tooltip"
             class="tooltip-layer"
-            :style="{ '--tooltip-anchor': anchorName, '--tooltip-area': placement }"
+            :data-placement="placement"
+            :style="{ '--tooltip-anchor': anchorName, '--tooltip-area': placement, '--tooltip-tail': tail }"
             >{{ text }}</span
         >
     </Teleport>
@@ -45,28 +46,37 @@ const { tipRef, text, anchorName, placement } = useTooltipLayer();
  *
  *   c.$c-tooltip  → colors/components/_tooltip.scss   (background, surface)
  *   s.$c-tooltip  → sizes/components/_tooltip.scss    (padding, radius, max-width, gap, arrow)
- *   ti.$c-tooltip → timings/components/_tooltip.scss  (fade duration)
  *
- * Placement is fed by two custom properties the template writes on the element:
- * `--tooltip-anchor` (the `anchor-name` of the trigger that currently owns the
- * tip, set inline on that trigger by the v-tooltip directive) and
- * `--tooltip-area` (the requested side). The tip itself needs no z-index — it is
- * in the top layer, above every stacking context by definition; the only z-index
- * here is the tail's, tucking it behind this element's own background inside the
- * stacking context `isolation` creates below.
+ * Placement is fed by what the template writes on the element: `--tooltip-anchor`
+ * (the `anchor-name` of the trigger that currently owns the tip, set inline on
+ * that trigger by the v-tooltip directive), `--tooltip-area` and `data-placement`
+ * (the side the tip is drawn on, after useTooltipLayer has fitted it) and
+ * `--tooltip-tail` (where along that edge the trigger's centre lies). The tip
+ * itself needs no z-index — it is in the top layer, above every stacking context
+ * by definition; the only z-index here is the tail's, tucking it behind this
+ * element's own background inside the stacking context `isolation` creates below.
  *
- * Motion: the fade — plus the discrete display/overlay transitions that keep the
- * tip in the top layer *while* it fades out — sits behind
- * prefers-reduced-motion: no-preference. Without the preference the tip simply
- * appears; unlike the loading spinner, a static hint doesn't read as broken.
+ * THREE THINGS ARE MISSING ON PURPOSE, each of which froze Safari's whole page with
+ * nothing in the console, and Chromium not at all: a `position-try-fallbacks` list
+ * (the flip to the side that fits is useTooltipLayer's `fittedPlacement`), any
+ * transition (the tip simply appears), and a tail anchored to the tip itself (it
+ * is aimed from a measurement instead — `tailOffset` says what was measured).
+ * tests/e2e/app/tooltip-webkit.spec.ts drives tips in WebKit to keep it so.
  */
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
 @use "Abstracts/colors" as c;
 @use "Abstracts/sizes" as s;
-@use "Abstracts/timings" as ti;
 
 .tooltip-layer {
     position: fixed;
+
+    // NO `position-try-fallbacks`, unlike PopOver — WebKit hangs on one (see the note
+    // at the top). The flip is useTooltipLayer's `fittedPlacement`.
+
+    // `visible`, over the popover UA sheet's `overflow: auto`: the tail below is
+    // absolutely positioned half OUTSIDE this box, and a scroll container clips it
+    // away — the bubble then reads as a box pointing at nothing.
+    overflow: visible;
 
     width: max-content;
     max-width: map.get(s.$c-tooltip, "max-width");
@@ -87,72 +97,31 @@ const { tipRef, text, anchorName, placement } = useTooltipLayer();
     // "bottom" tip on a sticky table header sits right over the first row).
     pointer-events: none;
 
-    // The tip is an anchor in its own right, so the tail below can measure against
-    // the box the tip *actually* ended up in — including after a flip. A fixed name
-    // is safe: there is exactly one tip node per document.
-    anchor-name: --tooltip-self;
-
+    // NO `anchor-name` here, though the tail could then read the tip's edges with
+    // `anchor()`: a tail anchored to its own tip hangs WebKit on the next view
+    // transition (see the note at the top), and nothing else needs the name.
     position-anchor: var(--tooltip-anchor);
     position-area: var(--tooltip-area);
 
-    // flip to the opposite side when the chosen one doesn't fit, like PopOver.
-    position-try-fallbacks: flip-block, flip-inline;
-
-    // The tail below paints *behind* this background (z-index: -1) so the half of
-    // it that lies inside the box can never graze the text. That needs a stacking
-    // context of our own — a top-layer popover is not guaranteed to provide one,
-    // and without it a negative z-index would drop the tail behind the page.
+    // The tail below paints *beneath this element's text* (z-index: -1 — above the
+    // box's own background, below its content), so the half of it that lies inside
+    // the box can never cover a letter. That needs a stacking context of our own — a
+    // top-layer popover is not guaranteed to provide one, and without it a negative
+    // z-index would drop the tail behind the page.
     isolation: isolate;
-
-    // popover elements are display:none until shown; fade in (and linger in the
-    // top layer through the exit via allow-discrete) only when motion is welcome.
-    @media (prefers-reduced-motion: no-preference) {
-        opacity: 0;
-
-        transition:
-            opacity ti.$c-tooltip ease-out,
-            display ti.$c-tooltip allow-discrete,
-            overlay ti.$c-tooltip allow-discrete;
-    }
-
-    &:popover-open {
-        @media (prefers-reduced-motion: no-preference) {
-            opacity: 1;
-
-            @starting-style {
-                opacity: 0;
-            }
-        }
-    }
 
     /**
      * The speech-bubble tail: one square, rotated 45°, parked with its *centre* on
-     * the tip's edge — the inner half hides behind the tip's own background, the
-     * outer half reads as a triangle pointing at the trigger.
+     * the edge that faces the trigger — the inner half lies under the text in the
+     * tip's own colour, the outer half reads as a triangle pointing at the trigger.
      *
-     * A diamond rather than the usual border triangle because it needs no idea of
-     * which side the tip ended up on: each inset is the *trigger's* centre clamped
-     * between the tip's two edges in that axis. The axis the trigger lies outside
-     * of therefore clamps to the near edge (that becomes the tail) while the other
-     * stays on the trigger's centre (the aim). One rule covers all four placements
-     * — and, more importantly, it keeps pointing the right way after
-     * `position-try-fallbacks` flips the tip on a narrow viewport, which CSS gives
-     * us no way to ask about. (Doing it in JS instead would mean re-measuring on
-     * every scroll, the very thing anchor positioning saves us.)
-     *
-     * `position: fixed`, so every term below is in viewport coordinates — and, less
-     * obviously, because it's the only way `anchor()` resolves here at all: an
-     * anchor has to be a descendant of the querying element's containing block
-     * unless that containing block is the viewport. Absolutely positioned, this
-     * pseudo's containing block is the tip, the trigger isn't inside it, and both
-     * insets silently fall back to `auto` — the tail lands mid-text.
-     *
-     * Two anchors, two syntaxes, on purpose: the bare `anchor(center)` reads the
-     * *default* anchor set by `position-anchor` below (the trigger, whose generated
-     * name only exists inside `--tooltip-anchor`, so it can't be written literally),
-     * while `anchor(--tooltip-self …)` names the tip. Watch that distinction —
-     * `anchor(--tooltip-anchor center)` looks right and is silently wrong: it asks
-     * for an anchor *called* `--tooltip-anchor`, which nothing has.
+     * Positioned inside the tip (`absolute`, the fixed tip being its containing
+     * block), on the side `data-placement` names, and slid along that edge to
+     * `--tooltip-tail`: the trigger's centre, measured when the tip was shown. The
+     * clamp keeps the tail's centre between the tip's two corners when the trigger's
+     * centre lies past them — a wide tip shifted in from the window's edge over a
+     * small trigger. One measurement holds while the page scrolls, because the tip
+     * rides on its trigger; until there is one, the tail sits mid-edge.
      *
      * Guarded on @supports because without anchor positioning the tip renders
      * unanchored (see ./README.md) and a tail would then point at nothing.
@@ -160,18 +129,13 @@ const { tipRef, text, anchorName, placement } = useTooltipLayer();
     @supports (position-area: top) {
         &::after {
             --tail: #{map.get(s.$c-tooltip, "arrow")};
+            --along: clamp(
+                calc(var(--tail) / -2),
+                calc(var(--tooltip-tail, 50%) - var(--tail) / 2),
+                calc(100% - var(--tail) / 2)
+            );
 
-            position: fixed;
-            top: clamp(
-                calc(anchor(--tooltip-self top) - var(--tail) / 2),
-                calc(anchor(center) - var(--tail) / 2),
-                calc(anchor(--tooltip-self bottom) - var(--tail) / 2)
-            );
-            left: clamp(
-                calc(anchor(--tooltip-self left) - var(--tail) / 2),
-                calc(anchor(center) - var(--tail) / 2),
-                calc(anchor(--tooltip-self right) - var(--tail) / 2)
-            );
+            position: absolute;
             z-index: -1;
 
             width: var(--tail);
@@ -181,9 +145,27 @@ const { tipRef, text, anchorName, placement } = useTooltipLayer();
 
             content: "";
 
-            position-anchor: var(--tooltip-anchor);
-
             rotate: 45deg;
+        }
+
+        &[data-placement="top"]::after {
+            top: calc(100% - var(--tail) / 2);
+            left: var(--along);
+        }
+
+        &[data-placement="bottom"]::after {
+            top: calc(var(--tail) / -2);
+            left: var(--along);
+        }
+
+        &[data-placement="left"]::after {
+            top: var(--along);
+            left: calc(100% - var(--tail) / 2);
+        }
+
+        &[data-placement="right"]::after {
+            top: var(--along);
+            left: calc(var(--tail) / -2);
         }
     }
 }

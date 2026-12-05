@@ -17,8 +17,8 @@
  *
  * A11y: this is a *visual* affordance. The trigger must still carry its own
  * accessible name (e.g. `aria-label` on an icon button); the directive adds
- * `aria-describedby` to the wrapper only while the tip is on screen. All motion
- * sits under `prefers-reduced-motion: no-preference`.
+ * `aria-describedby` to the wrapper only while the tip is on screen. The tip
+ * appears and goes without a transition; TooltipLayer.vue says why.
  *****************************************************************************/
 import { computed } from "vue";
 import type { TooltipPlacement } from "Composables/useTooltipLayer";
