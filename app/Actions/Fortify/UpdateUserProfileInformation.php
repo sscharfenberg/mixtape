@@ -5,12 +5,13 @@ namespace App\Actions\Fortify;
 use App\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Fortify\Contracts\UpdatesUserProfileInformation;
 use Laravel\Fortify\Features;
 
 /**
- * Update the authenticated user's name/email (ported from cantrip.me).
+ * Update the authenticated user's name/email.
  *
  * When the email address changes on a verified user, verification is revoked
  * and a fresh verification notification is dispatched — the account can't
@@ -35,6 +36,14 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
      */
     public function update(User $user, array $input): void
     {
+        // Fold the address on the request, as CreateNewUser does at registration, so the
+        // `unique` rule, the changed-address comparison below and the stored value all see the
+        // same lower-cased string. Unfolded, `Ada@Example.com` passes a case-sensitive unique
+        // index beside `ada@example.com`, and the forgot-password form then finds neither.
+        if (is_string($this->request->input('email'))) {
+            $this->request->merge(['email' => Str::lower($this->request->input('email'))]);
+        }
+
         precognitive(fn () => $this->request->validate([
             'name' => [
                 'required',

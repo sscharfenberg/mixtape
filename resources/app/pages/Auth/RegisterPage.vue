@@ -11,7 +11,9 @@
  * strength meter (usePasswordEntropy → /password/entropy → PasswordStrength).
  * On success Fortify creates the (unverified) user and RegisterResponse sends
  * them to the landing page with a "check your email" toast. The invite `code`
- * rides along as a hidden field.
+ * rides along as a hidden field and is checked before anything else (so a page
+ * without a valid invite learns nothing about which names or addresses exist);
+ * its error is shown on the submit row.
  *****************************************************************************/
 import { Form, Head } from "@inertiajs/vue3";
 import { ref } from "vue";
@@ -184,7 +186,11 @@ const { password, score, onPasswordChange } = usePasswordEntropy();
 
         <input type="hidden" name="code" :value="code" />
 
-        <form-row>
+        <!-- The invite has no field of its own, so its error (an invite that expired or was
+             withdrawn while this form was open) is shown beside the button that would use it.
+             Every other check waits for a valid invite, so without this the form would refuse
+             with nothing to say why. -->
+        <form-row :error="errors.code ?? ''" :invalid="!!errors.code">
             <Button variant="default" type="submit" :disabled="processing">
                 <icon name="register" :size="1" />
                 <span>{{ processing ? t("auth.register.submitting") : t("auth.register.submit") }}</span>

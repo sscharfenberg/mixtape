@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Http\Requests\Auth\Concerns\LowercasesEmail;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -15,6 +16,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class ResendVerificationRequest extends FormRequest
 {
+    use LowercasesEmail;
+
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {

@@ -9,6 +9,7 @@ use App\Rules\ValidInvite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,12 @@ use Laravel\Fortify\Contracts\CreatesNewUsers;
  * Validation goes through the injected request (not the $input array) so Inertia
  * Precognition can live-validate a single field on the register form without
  * creating a user (see the precognitive() wrapper below).
+ *
+ * THE INVITE IS CHECKED FIRST AND ON ITS OWN, live validation included, because every other
+ * rule here answers a question about the accounts that already exist or costs real work: two
+ * `unique:users` rules would tell a stranger which usernames and addresses are taken (422
+ * "taken" against 204 "free", one field at a time), and the zxcvbn score is the most expensive
+ * thing an unauthenticated request can ask for. Without a live invite none of them runs.
  */
 class CreateNewUser implements CreatesNewUsers
 {
@@ -47,15 +54,17 @@ class CreateNewUser implements CreatesNewUsers
             $this->request->merge(['email' => Str::lower($this->request->input('email'))]);
         }
 
+        $this->ensureInvite();
+
         // precognitive(): on a precognitive request the helper validates only the
         // requested field(s) and short-circuits (no user created); on a real
         // submit it validates everything, then execution falls through to create.
+        // `code` is not among these rules: ensureInvite() has already answered for it.
         precognitive(fn () => $this->request->validate([
             'name' => ['required', 'string', 'min:3', 'max:80', 'unique:users'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', Password::default(), new PasswordEntropy],
             'password_confirmation' => ['required', 'string', 'same:password'],
-            'code' => ['required', 'string', new ValidInvite],
         ]));
 
         return DB::transaction(function () {
@@ -85,5 +94,27 @@ class CreateNewUser implements CreatesNewUsers
 
             return $user;
         });
+    }
+
+    /**
+     * Refuse the request unless it carries a live invite, before any other rule is evaluated.
+     *
+     * A PLAIN VALIDATOR, NOT `$this->request->validate()`, and that is the whole mechanism. The
+     * request macro is precognition-aware: it narrows its rules to `Precognition-Validate-Only`
+     * and answers 204 when what is left passes — so asked to validate only `name`, it would
+     * drop `code`, pass the empty set and wave the request on to the uniqueness check this
+     * exists to keep strangers away from. A plain validator ignores that header, so the code is
+     * checked on every request, live or real, whichever field is being asked about. The
+     * register page posts the code as a hidden input, so an invitee's live validation carries
+     * it and passes straight through; a missing, spent or expired code answers 422 on `code`
+     * and nothing else.
+     *
+     * This is the friendly check. The authoritative one is the locked re-read in create().
+     */
+    private function ensureInvite(): void
+    {
+        Validator::make($this->request->only('code'), [
+            'code' => ['required', 'string', new ValidInvite],
+        ])->validate();
     }
 }

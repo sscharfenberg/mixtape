@@ -21,8 +21,11 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
-#[Fillable(['name', 'email', 'password', 'locale', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'])]
-#[Hidden(['password', 'remember_token'])]
+// The two-factor columns are neither fillable nor visible. Fortify writes them with forceFill(),
+// so nothing needs them mass-assignable, and a secret or a recovery code has no business in a
+// serialised user — an Inertia prop, a log line, a JSON answer — however one comes to be made.
+#[Fillable(['name', 'email', 'password', 'locale'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */

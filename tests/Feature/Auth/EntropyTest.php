@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Rules\PasswordEntropy;
 use Tests\TestCase;
 
 /**
@@ -43,10 +44,11 @@ class EntropyTest extends TestCase
         /*
          * THE CEILING IS A DENIAL-OF-SERVICE GUARD, not tidiness. This route is unauthenticated
          * and allows 60/min/IP, and zxcvbn's matching is super-linear in the length of its input —
-         * so without a bound the only limit on the work is nginx's body size. 255 is the same
-         * bound the registration rules carry, so nothing scorable here could fail to be storable.
+         * so without a bound the only limit on the work is nginx's body size. The bound is
+         * PasswordEntropy::MAX_LENGTH, the one every password form carries, so nothing scorable
+         * here could fail to be storable.
          */
-        $this->postJson('/password/entropy', ['p' => str_repeat('a', 256)])
+        $this->postJson('/password/entropy', ['p' => str_repeat('a', PasswordEntropy::MAX_LENGTH + 1)])
             ->assertStatus(422)
             ->assertJsonValidationErrors('p');
     }

@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -206,5 +207,79 @@ class RegisterTest extends TestCase
             ->assertJsonValidationErrors('password');
 
         $this->assertDatabaseMissing('users', ['name' => 'New Friend']);
+    }
+
+    /**
+     * Probes of `name` and `email` that should come back taken — without any live invite.
+     *
+     * @return array<string, array{0: string, 1: array<string, string>}>
+     */
+    public static function probesWithoutAnInvite(): array
+    {
+        return [
+            'name, no code' => ['name', ['name' => 'Ada Lovelace']],
+            'name, unknown code' => ['name', ['name' => 'Ada Lovelace', 'code' => 'no-such-invite']],
+            'email, no code' => ['email', ['email' => 'ada@example.com']],
+            'email, unknown code' => ['email', ['email' => 'ada@example.com', 'code' => 'no-such-invite']],
+        ];
+    }
+
+    #[DataProvider('probesWithoutAnInvite')]
+    public function test_live_validation_without_an_invite_does_not_say_what_is_taken(string $field, array $payload): void
+    {
+        /*
+         * AN ENUMERATION ORACLE FOR STRANGERS. `unique:users` answers 422 "taken" against 204
+         * "free", one field at a time, so without the invite gate in front of it anybody could
+         * list the instance's usernames and addresses. The refusal must name the code and only
+         * the code.
+         */
+        User::factory()->create(['name' => 'Ada Lovelace', 'email' => 'ada@example.com']);
+
+        $this->withHeaders([
+            'Precognition' => 'true',
+            'Precognition-Validate-Only' => $field,
+        ])->postJson('/register', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code')
+            ->assertJsonMissingValidationErrors($field);
+    }
+
+    public function test_live_validation_without_an_invite_answers_alike_for_a_free_name(): void
+    {
+        // Taken or free, a stranger gets the same refusal — there is no difference left to read.
+        $this->withHeaders([
+            'Precognition' => 'true',
+            'Precognition-Validate-Only' => 'name',
+        ])->postJson('/register', ['name' => 'Nobody Yet'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code')
+            ->assertJsonMissingValidationErrors('name');
+    }
+
+    public function test_an_invitee_still_learns_live_that_a_name_is_taken(): void
+    {
+        // The register page posts its code as a hidden input, so a real invitee's live
+        // validation carries it and reaches the uniqueness check as before.
+        User::factory()->create(['name' => 'Ada Lovelace']);
+        [$code] = $this->invite();
+
+        $this->withHeaders([
+            'Precognition' => 'true',
+            'Precognition-Validate-Only' => 'name',
+        ])->postJson('/register', ['name' => 'Ada Lovelace', 'code' => $code])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('name')
+            ->assertJsonMissingValidationErrors('code');
+    }
+
+    public function test_a_submit_without_an_invite_reports_the_code_alone(): void
+    {
+        User::factory()->create(['name' => 'Ada Lovelace']);
+
+        $this->post('/register', $this->payload(['name' => 'Ada Lovelace']))
+            ->assertSessionHasErrors('code')
+            ->assertSessionDoesntHaveErrors(['name', 'email', 'password']);
+
+        $this->assertGuest();
     }
 }

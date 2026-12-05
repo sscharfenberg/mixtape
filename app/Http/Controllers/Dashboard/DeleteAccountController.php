@@ -9,11 +9,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Permanently delete the authenticated user's account (ported from cantrip.me).
+ * Permanently delete the authenticated user's account.
  *
- * No soft deletes — this is a hard delete with no recovery path, and there is
- * no user data yet to cascade (playlists / listen history land later, at which
- * point this is where a `$user->delete()` cascade would need to reach them).
+ * No soft deletes — this is a hard delete with no recovery path. Everything the
+ * account owns goes with the row through `cascadeOnDelete` foreign keys rather than
+ * code here: its playlists and collaborations, mixes, listen history, ratings,
+ * audiobook bookmarks, share links, export presets, the invites it minted and its
+ * play queue. A new table of things an account owns needs the same cascade, not a
+ * line in this controller.
  */
 class DeleteAccountController extends Controller
 {

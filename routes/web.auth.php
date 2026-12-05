@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\EntropyController;
 use App\Http\Controllers\Auth\ForgotController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\ResendVerificationController;
+use App\Http\Controllers\Auth\VerificationNoticeController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\Dashboard\DeleteAccountController;
 use App\Http\Middleware\HandleControllerPrecognitiveRequest;
@@ -104,13 +105,10 @@ Route::middleware('guest')->group(function () {
 
         // Generous throttle, and safe to be: unlike `forgot.store` above, this
         // route sends no mail — it consumes a single-use, expiring token, which
-        // is the real gate.
-        //
-        // It was raised from `6,1` because three fields validating on blur meant
-        // one honest reset cost 4+ requests against this budget and a single
-        // correction (mismatched confirmation, rejected weak password) answered
-        // 429. That traffic has a counter of its own
-        // (App\Http\Middleware\ThrottleRequests), so the 30 does not hold room for it.
+        // is the real gate. The three fields' validate-on-blur traffic has a
+        // counter of its own (App\Http\Middleware\ThrottleRequests), so the 30
+        // is saves alone. What each request can cost is bounded by the password
+        // cap (PasswordEntropy::MAX_LENGTH), which keeps the zxcvbn score cheap.
         // The FRAMEWORK's, as for `forgot.store` above — NewPasswordRequest is a FormRequest.
         // This is the route where getting that wrong costs the most: with the app's middleware,
         // a request claiming precognition RESETS THE PASSWORD, consumes the single-use token and
@@ -149,6 +147,14 @@ if (Features::enabled(Features::emailVerification())) {
     Route::get('/verify-email/{id}/{hash}', VerifyEmailController::class)
         ->middleware(['signed', 'throttle:6,1,verify-email'])
         ->name('verify-email');
+
+    // Where the `verified` middleware (routes/web.php) sends a signed-in session whose address
+    // is no longer confirmed — the e-mail was changed on another device. The NAME is the
+    // framework's and must stay; the controller signs such a session out to the login form.
+    // `auth`, never `guest`: the guest-only `verification.resend` would send it round in a loop.
+    Route::get('/verify-email', VerificationNoticeController::class)
+        ->middleware('auth')
+        ->name('verification.notice');
 }
 
 // Password strength (zxcvbn) score for the live registration meter. A stateless
@@ -174,12 +180,16 @@ Route::post('/password/entropy', EntropyController::class)
  * middleware and not the framework's: the framework's aborts before the action and
  * would answer "valid" without checking anything.
  *
- * The generous throttle (matching /register's) is NOT for the field-at-a-time
- * validation these forms do as the reader tabs through them
- * (Precognition-Validate-Only). That traffic is counted in a bucket of its own —
- * App\Http\Middleware\ThrottleRequests, which reads the precognition middleware
- * off the GROUP below as well as off a route — so what these two numbers cover is
- * saves alone.
+ * Neither throttle has to hold room for the field-at-a-time validation these forms
+ * do as the reader tabs through them (Precognition-Validate-Only). That traffic is
+ * counted in a bucket of its own — App\Http\Middleware\ThrottleRequests, which
+ * reads the precognition middleware off the GROUP below as well as off a route — so
+ * what these two numbers cover is saves alone.
+ *
+ * The password save is held to `/confirm-password`'s six a minute, because a save is
+ * where the current password is checked: UpdateUserPassword leaves `current_password`
+ * out of live validation altogether, so this ceiling is the only rate at which a
+ * session can learn whether a guess was right.
  *****************************************************************************/
 Route::middleware(['auth', HandleControllerPrecognitiveRequest::class])->group(function () {
     if (Features::enabled(Features::updateProfileInformation())) {
@@ -190,7 +200,7 @@ Route::middleware(['auth', HandleControllerPrecognitiveRequest::class])->group(f
 
     if (Features::enabled(Features::updatePasswords())) {
         Route::put('/user/password', [PasswordController::class, 'update'])
-            ->middleware('throttle:30,1,password-update')
+            ->middleware('throttle:6,1,password-update')
             ->name('user-password.update');
     }
 });

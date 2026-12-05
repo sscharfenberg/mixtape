@@ -120,7 +120,7 @@ class RateLimitBucketsTest extends TestCase
             'shares.tracks.cover' => 'throttle:240,1,share-track-cover',
             'shares.tracks.stream' => 'throttle:120,1,share-stream',
             'two-factor.login.store' => 'throttle:two-factor',
-            'user-password.update' => 'throttle:30,1,password-update',
+            'user-password.update' => 'throttle:6,1,password-update',
             'user-profile-information.update' => 'throttle:30,1,profile-update',
             'user.delete' => 'throttle:6,1,account-delete',
             'verification.resend.store' => 'throttle:auth-mail',

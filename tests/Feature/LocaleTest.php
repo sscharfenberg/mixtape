@@ -75,4 +75,32 @@ class LocaleTest extends TestCase
 
         $this->assertSame('en', app()->getLocale());
     }
+
+    public function test_a_guest_switch_is_kept_in_the_session(): void
+    {
+        $this->postJson('/lang/en')
+            ->assertOk()
+            ->assertExactJson(['locale' => 'en']);
+
+        $this->assertSame('en', session('locale'));
+    }
+
+    public function test_a_signed_in_switch_is_kept_on_the_account(): void
+    {
+        $user = User::factory()->create(['locale' => 'de']);
+
+        $this->actingAs($user)->postJson('/lang/en')->assertOk();
+
+        $this->assertSame('en', $user->fresh()->locale->value);
+    }
+
+    public function test_an_unknown_language_is_refused_and_nothing_is_kept(): void
+    {
+        $user = User::factory()->create(['locale' => 'de']);
+
+        $this->actingAs($user)->postJson('/lang/fr')->assertStatus(422);
+
+        $this->assertSame('de', $user->fresh()->locale->value);
+        $this->assertNull(session('locale'));
+    }
 }

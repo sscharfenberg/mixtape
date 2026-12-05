@@ -53,6 +53,14 @@ class PrecognitionSideEffectsTest extends TestCase
     private const CLAIM = ['Precognition' => 'true'];
 
     /**
+     * The invite `register.store` is reached with. Fixed rather than random because its
+     * `invalid` payload needs it too: registration checks the invite before any other rule, so
+     * a probe without a live one would be refused on `code` and never reach the `name` it asks
+     * about.
+     */
+    private const INVITE_CODE = 'precognition-guard-invite-code-0123456789';
+
+    /**
      * Every route that speaks Precognition, keyed by route name.
      *
      * Each entry says how to reach the route with data that would REALLY work, how to tell whether
@@ -146,9 +154,8 @@ class PrecognitionSideEffectsTest extends TestCase
             ],
             'register.store' => [
                 'send' => function () {
-                    $code = Str::random(32);
                     Invite::create([
-                        'token' => Invite::hashCode($code),
+                        'token' => Invite::hashCode(self::INVITE_CODE),
                         'note' => 'precognition guard',
                         'valid_until' => now()->addDay(),
                     ]);
@@ -158,12 +165,12 @@ class PrecognitionSideEffectsTest extends TestCase
                         'email' => 'newcomer@example.com',
                         'password' => 'Str0ng-New-Passphrase!42',
                         'password_confirmation' => 'Str0ng-New-Passphrase!42',
-                        'code' => $code,
+                        'code' => self::INVITE_CODE,
                     ]];
                 },
                 'traced' => fn () => User::query()->where('email', 'newcomer@example.com')->exists(),
                 // `unique:users` — the name is already taken by the user this creates first.
-                'invalid' => ['name', ['name' => 'Taken Already', 'email' => 'other@example.com']],
+                'invalid' => ['name', ['name' => 'Taken Already', 'email' => 'other@example.com', 'code' => self::INVITE_CODE]],
             ],
             'forgot.store' => [
                 'send' => function () {
