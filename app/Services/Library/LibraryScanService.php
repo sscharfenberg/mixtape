@@ -5,6 +5,7 @@ namespace App\Services\Library;
 use App\Enums\CollectionType;
 use App\Enums\TrackType;
 use App\Models\Artist;
+use App\Models\AudiobookBookmark;
 use App\Models\Author;
 use App\Models\Collection as MediaCollection;
 use App\Models\Genre;
@@ -12,6 +13,7 @@ use App\Models\Narrator;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
 use App\Models\Rating;
+use App\Models\Share;
 use App\Models\Track;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Media\CoverService;
@@ -169,7 +171,7 @@ final class LibraryScanService
             $yearsSeen = [];
 
             // Each track's container BEFORE this scan, so a container a re-tag empties can hand
-            // its ratings to the one its tracks moved to (relinkCollectionRatings).
+            // what hangs off it to the one its tracks moved to (relinkEmptiedCollections).
             $formerCollection = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->collection_id])->all();
 
             $claimed = []; // [track id => true] — rows matched to a file this scan
@@ -275,9 +277,10 @@ final class LibraryScanService
                 $result->deleted++;
             }
 
-            // --- Carry the ratings of a container the diff emptied --------------
-            // Before the prune, whose cascade would otherwise take them.
-            $this->relinkCollectionRatings($type, $formerCollection);
+            // --- Carry what hangs off a container the diff emptied ---------------
+            // Ratings, share links, bookmarks. Before the prune, whose cascade would otherwise
+            // take them.
+            $this->relinkEmptiedCollections($type, $formerCollection);
 
             // --- Prune taxonomy/collections the diff orphaned -----------------
             $this->pruneOrphans($type);
@@ -725,29 +728,43 @@ final class LibraryScanService
     }
 
     /**
-     * Hand the star ratings of every rated container this scan EMPTIED to the container its
-     * tracks moved to, before the prune deletes it and the FK cascade takes them.
+     * Hand what hangs off every container this scan EMPTIED — its star ratings, the share links
+     * sent for it, the readers' bookmarks in it — to the container its tracks moved to, before
+     * the prune deletes it and the FK cascade takes them all.
      *
      * A container is keyed on its type, name and owner (`collection()`), so correcting an ALBUM
      * tag, an album-artist tag or a book title does not rename the row — it files the same
      * tracks under a new one and leaves the old one empty. Track-grain data (plays, playlist
-     * entries, track ratings) follows the track ids, which a same-path re-tag keeps; an album's
-     * or a book's ratings hang off the container and would be lost with it.
+     * entries, track ratings, track shares) follows the track ids, which a same-path re-tag
+     * keeps; whatever names the container would be lost with it. For a share that is the worst
+     * of the three: the link is already in somebody's chat, and it would stop working with
+     * nothing to say why — the guest cannot know the album was renamed, and the sender never
+     * sees the link die.
      *
      * Only when the emptied container's surviving tracks ALL went to one container: an album
      * split across two by the re-tag, or one whose files are simply gone, has nowhere obvious to
-     * send a verdict, and the cascade is the honest answer. A listener who already rated the new
-     * container keeps the stars they gave THAT one (the unique index allows one per listener),
-     * the same rule relinkThenDelete applies to a track's clone.
+     * send any of it, and the cascade is the honest answer.
+     *
+     * Ratings and bookmarks are one per reader per container (a unique index; the bookmark's
+     * primary key), so a reader who already has one on the new container keeps THAT one — the
+     * same rule relinkThenDelete applies to a track's clone. Shares carry no such rule: a link is
+     * a sent thing rather than a reader's state, and two links to one album both keep working.
+     *
+     * Written through the base query, so no row's `updated_at` moves: a bookmark's is when its
+     * reader was last in the book, which orders what they are in the middle of, and a relink is
+     * nobody's visit or edit.
      *
      * @param  array<string, string|null>  $formerCollection  track id => its container before this scan
      */
-    private function relinkCollectionRatings(TrackType $type, array $formerCollection): void
+    private function relinkEmptiedCollections(TrackType $type, array $formerCollection): void
     {
         $emptied = MediaCollection::query()
             ->where('type', $type->collectionType())
             ->whereDoesntHave('tracks')
-            ->whereIn('id', Rating::query()->whereNotNull('collection_id')->select('collection_id'))
+            ->where(fn ($referenced) => $referenced
+                ->whereIn('id', Rating::query()->whereNotNull('collection_id')->select('collection_id'))
+                ->orWhereIn('id', Share::query()->whereNotNull('collection_id')->select('collection_id'))
+                ->orWhereIn('id', AudiobookBookmark::query()->select('collection_id')))
             ->pluck('id');
 
         foreach ($emptied as $from) {
@@ -759,11 +776,16 @@ final class LibraryScanService
             }
 
             $to = $targets->first();
-            Rating::query()
-                ->where('collection_id', $from)
-                ->whereIn('user_id', Rating::query()->where('collection_id', $to)->select('user_id'))
-                ->delete();
-            Rating::query()->where('collection_id', $from)->update(['collection_id' => $to]);
+
+            foreach ([Rating::class, AudiobookBookmark::class] as $perReader) {
+                $perReader::query()
+                    ->where('collection_id', $from)
+                    ->whereIn('user_id', $perReader::query()->where('collection_id', $to)->select('user_id'))
+                    ->delete();
+                $perReader::query()->where('collection_id', $from)->toBase()->update(['collection_id' => $to]);
+            }
+
+            Share::query()->where('collection_id', $from)->toBase()->update(['collection_id' => $to]);
         }
     }
 

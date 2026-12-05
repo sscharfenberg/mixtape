@@ -53,6 +53,9 @@ you spent an evening on another is the failure this prevents.
   remembering, and waiting 30 seconds loses it to a closed tab.
 - It only ever writes **this book's own chapters**. The queue is shared with music, so what is loaded may be
   a song or another book's chapter, and neither may move this bookmark.
+- **A corrected book title keeps it.** The title is the book's identity, so fixing a TALB files the
+  chapters under a new book; the scan moves each reader's bookmark onto it before the old one is pruned,
+  without touching its `updated_at` ([`data-model.md`](data-model.md) → the scan's steps).
 - The write is `preserveState` + `preserveScroll` with `only: []`. Without them a background Inertia visit
   re-keys the page component mid-play — the same class of bug the prefetch rule in
   [`architecture.md`](architecture.md) exists for.
@@ -103,9 +106,8 @@ be nested under, which would hand the player a null `streamUrl`.
 **Search scoping is per box** (`useLibrarySearch`'s `only`): the header searches everything, the Music card
 cannot answer with audiobooks, the audiobook card cannot answer with music.
 
-## What is not here yet
+## Testing
 
-- **No end-to-end coverage of this area.** `E2ESeeder` is a fixed fixture holding no audiobooks, and adding
-  them is its own piece of work — **add, never reshape**, because other specs name its rows by hand.
-- **No "Continue listening" shelf.** The `(user_id, updated_at)` index on the bookmarks table is there for
-  it.
+The area is covered by PHPUnit and Vitest; `E2ESeeder` is a fixed fixture holding no audiobooks, so no
+Playwright spec reaches it. Books go into that fixture by **adding rows, never reshaping existing ones**,
+because other specs name its rows by hand.

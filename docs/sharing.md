@@ -74,6 +74,14 @@ when a rescan drops a track or an album, its shares go with it. A morph column h
 integrity, so it would leave rows pointing at nothing — which surfaces as a share link resolving to a page
 it cannot build. Hand-written CHECK constraints are already this schema's idiom.
 
+**A re-tag is not a drop.** A corrected album or book title files the same tracks under a new collection
+and empties the old one, which the prune then deletes — and a link already sitting in somebody's chat would
+cascade with it, with nothing to tell the guest the album was renamed. So the scan moves the album's and
+the book's shares to the collection their tracks went to before it prunes, live and expired links alike (an
+expired one may yet be renewed). A song's share needs nothing: a re-tag keeps the track's id. When the
+tracks went to more than one collection, there is no single album the link meant, and it cascades
+([`data-model.md`](data-model.md) → the scan's steps).
+
 `user_id` cascades too: delete the account, and the links it handed out stop working.
 
 ## The grant: the same query "play this" already means

@@ -5,12 +5,14 @@ namespace Tests\Feature\Library;
 use App\Enums\CollectionType;
 use App\Enums\TrackType;
 use App\Models\Artist;
+use App\Models\AudiobookBookmark;
 use App\Models\Author;
 use App\Models\Collection;
 use App\Models\Genre;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
 use App\Models\Rating;
+use App\Models\Share;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\Library\Contracts\TagReader;
@@ -466,13 +468,79 @@ class LibraryScanServiceTest extends TestCase
         $this->assertSame(5, Rating::where('user_id', $both->id)->where('collection_id', $right->id)->value('stars'));
     }
 
-    public function test_an_album_split_in_two_by_a_retag_lets_its_ratings_go(): void
+    public function test_correcting_an_album_tag_keeps_the_links_sent_for_it_working(): void
+    {
+        // A link to the album is already in somebody's chat. Were it to cascade with the emptied
+        // row, it would stop working with nothing to say why — the guest cannot know the album
+        // was renamed, and the sender never sees the link die.
+        $one = $this->media('a/01.mp3', ['hash' => 'k1', 'title' => 'One', 'artist' => 'A', 'album' => 'Chek Your Head', 'track' => 1]);
+        $this->media('b/01.mp3', ['hash' => 'k2', 'title' => 'Other', 'artist' => 'A', 'album' => 'Check Your Head', 'track' => 9]);
+        $this->scan();
+
+        $typo = Collection::where('name', 'Chek Your Head')->sole();
+        $right = Collection::where('name', 'Check Your Head')->sole();
+        $sender = User::factory()->create();
+        // Both albums already shared by one sender: two links, and neither may swallow the other.
+        $toTypo = Share::factory()->for($sender)->ofAlbum($typo)->create(['updated_at' => now()->subDay()]);
+        $toRight = Share::factory()->for($sender)->ofAlbum($right)->create();
+        $expired = Share::factory()->ofAlbum($typo)->expired()->create();
+
+        $this->retag($one, ['hash' => 'k1', 'title' => 'One', 'artist' => 'A', 'album' => 'Check Your Head', 'track' => 1]);
+        $this->scan();
+
+        $this->assertNull(Collection::find($typo->id), 'the emptied container is still pruned');
+        $this->assertSame(3, Share::count());
+        $this->assertSame($right->id, $toTypo->fresh()->collection_id, 'the link names the album its tracks moved to');
+        $this->assertSame($right->id, $toRight->fresh()->collection_id);
+        // A dead link moves too, so renewing it brings back the URL that was sent.
+        $this->assertSame($right->id, $expired->fresh()->collection_id);
+        $this->assertTrue($toTypo->fresh()->updated_at->equalTo($toTypo->updated_at), 'a relink is nobody\'s edit');
+    }
+
+    public function test_correcting_a_book_title_keeps_each_readers_place_in_it(): void
+    {
+        // The audiobook area exists so a reader picks up where they left off; a corrected TALB
+        // files the chapters under a new book, and the bookmark would cascade with the old one.
+        $ab = $this->makeAudiobookRoot();
+        @mkdir($ab.'/Stand', 0777, true);
+        $chapter = fn (string $file, string $book) => file_put_contents($ab.'/Stand/'.$file, json_encode([
+            'hash' => 'b'.$file, 'title' => 'Chapter '.$file, 'composer' => 'King', 'artist' => 'Reader', 'album' => $book,
+        ]));
+        $chapter('01.mp3', 'The Stnad');
+        $chapter('02.mp3', 'The Stnad');
+        $this->scanner->scan([TrackType::Audiobook]);
+
+        $typo = Collection::query()->where('type', CollectionType::Audiobook)->sole();
+        $second = Track::where('path', 'Stand/02.mp3')->sole();
+        $reader = User::factory()->create();
+        $lastHere = now()->subWeeks(2)->startOfSecond();
+        AudiobookBookmark::create(['user_id' => $reader->id, 'collection_id' => $typo->id, 'track_id' => $second->id, 'position_ms' => 61_000]);
+        AudiobookBookmark::query()->where('user_id', $reader->id)->toBase()->update(['updated_at' => $lastHere]);
+
+        $chapter('01.mp3', 'The Stand');
+        $chapter('02.mp3', 'The Stand');
+        touch($ab.'/Stand/01.mp3', time() + 10);
+        touch($ab.'/Stand/02.mp3', time() + 10);
+        $this->scanner->scan([TrackType::Audiobook]);
+
+        $book = Collection::query()->where('type', CollectionType::Audiobook)->sole();
+        $this->assertSame('The Stand', $book->name);
+        $bookmark = AudiobookBookmark::query()->where('user_id', $reader->id)->sole();
+        $this->assertSame($book->id, $bookmark->collection_id);
+        $this->assertSame($second->id, $bookmark->track_id);
+        $this->assertSame(61_000, $bookmark->position_ms);
+        // Still a fortnight old: the shelf of books in progress is ordered by it.
+        $this->assertTrue($bookmark->updated_at->equalTo($lastHere));
+    }
+
+    public function test_an_album_split_in_two_by_a_retag_lets_its_ratings_and_links_go(): void
     {
         $one = $this->media('a/01.mp3', ['hash' => 's1', 'title' => 'One', 'artist' => 'A', 'album' => 'Both', 'track' => 1]);
         $two = $this->media('a/02.mp3', ['hash' => 's2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Both', 'track' => 2]);
         $this->scan();
         $both = Collection::where('name', 'Both')->sole();
         Rating::create(['user_id' => User::factory()->create()->id, 'collection_id' => $both->id, 'stars' => 3]);
+        Share::factory()->ofAlbum($both)->create();
 
         // Half to one album, half to another: neither is obviously the record that was rated.
         $this->retag($one, ['hash' => 's1', 'title' => 'One', 'artist' => 'A', 'album' => 'Left', 'track' => 1]);
@@ -481,6 +549,7 @@ class LibraryScanServiceTest extends TestCase
 
         $this->assertNull(Collection::find($both->id));
         $this->assertSame(0, Rating::count());
+        $this->assertSame(0, Share::count());
     }
 
     public function test_unreadable_file_is_skipped_and_does_not_abort_the_scan(): void
