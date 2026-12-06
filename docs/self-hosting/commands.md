@@ -471,6 +471,13 @@ see the flag table below.
 times to a two-second granularity. Without the window every file looks changed on every run, so a
 "top up" re-sends the whole library, and nothing anywhere reports a problem.
 
+**`--whole-file`, because the disk is the slow end, not the wire.** rsync's delta algorithm saves network
+bytes by reading the old copy back off the destination and rebuilding the file from it beside the old
+one. That is the right trade over a slow link and the wrong one into a USB stick on a LAN, where reading
+and rebuilding cost far more than sending the file again. Measured, re-sending a library whose tags had
+changed inside their padding — every file the same size, every file different — onto the same FAT stick
+over gigabit: **2 MB/s** by delta, **34 MB/s** whole.
+
 **A change of clocks is what the window cannot absorb, so the disk is re-stamped instead.** FAT stores
 a modification time as a wall-clock reading with no zone, and macOS converts it with the UTC offset in
 force *now*, not the one in force when the file was written. Once the clocks change, every file
@@ -723,7 +730,8 @@ make a recipe copied from anywhere else fail on the first line.
 
 | Flag | | Consequence |
 | --- | --- | --- |
-| `--modify-window`, `--partial-dir`, `--timeout`, `--contimeout`, `--include`, `--prune-empty-dirs`, `--delete`, `--bwlimit`, `--itemize-changes`, `--stats` | present | nothing to work around |
+| `--modify-window`, `--partial-dir`, `--timeout`, `--contimeout`, `--include`, `--prune-empty-dirs`, `--delete`, `--bwlimit`, `--itemize-changes`, `--stats`, `--whole-file` | present | nothing to work around |
+| `--inplace` | present, **refused beside `--partial-dir`** | `option --partial-dir conflicts with --inplace`, as in rsync 3.x. One or the other; `mt sync` keeps the partial directory |
 | `--max-delete` | present, **`0` means unlimited** | rsync 3.x reads `0` as "delete nothing"; openrsync deletes everything. Leave `--delete` off instead of passing a zero cap. Reaching a cap exits `25`, as in rsync 3.x |
 | `--no-perms`, `--no-owner`, `--no-group` | **missing** | nothing to subtract from `-a`, so build up from `-rt` instead |
 | `--info=progress2` | **missing** | `--progress` reports per *file*; an overall figure has to be counted |

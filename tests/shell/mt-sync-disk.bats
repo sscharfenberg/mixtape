@@ -128,6 +128,21 @@ extras_left() {
     output_lacks "--max-delete"
 }
 
+@test "a disk run sends whole files, and an updated file arrives whole" {
+    # The delta algorithm reads the stick's old copy back to rebuild each file;
+    # into a USB stick on a LAN that is the slow end (see RSYNC_ARGS).
+    printf 'old' > "$SERVER/music/A/a.mp3"
+    mkdir -p "$DISK/A"
+    cp -p "$SERVER/music/A/a.mp3" "$DISK/A/a.mp3"
+    printf 'new' > "$SERVER/music/A/a.mp3"
+    perl -e 'utime 1500000000, 1500000000, $ARGV[0] or die "$!\n"' "$SERVER/music/A/a.mp3"
+    run_disk_sync music "$DISK/"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$DISK/A/a.mp3")" = new ]
+    run grep '^run:' "$FAKE_RSYNC_LOG"
+    output_has " --whole-file "
+}
+
 @test "--yes is refused over adb, where nothing asks the question it answers" {
     run_sync music "adb:$BATS_TEST_TMPDIR/device" --yes
     [ "$status" -eq 1 ]
