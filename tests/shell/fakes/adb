@@ -10,6 +10,12 @@
 # name-cache behaviour that made renaming in place unreliable there. A test that
 # passes against this says nothing about that; mt-sync-device.bats exists for it.
 #
+# ONE REFUSAL OF THE PHONE'S IS COPIED, because APFS would take the name happily:
+# a pushed file named with `" * : < > ? \ |` or a control character fails, with
+# the phone's own message — measured, every member of that set, while a trailing
+# space or period is accepted. Folders made through `shell` are not checked; the
+# phone's `mkdir` let `a:b` through where its push refused the same name.
+#
 # Knobs, all environment variables:
 #   FAKE_ADB_STATE      the state `adb devices` reports (default: device)
 #   FAKE_ADB_FAIL_PUSH  a push whose source path contains this text fails
@@ -66,6 +72,15 @@ case "$cmd" in
             fi
             # Named after the SOURCE's basename when DEST is a folder, as adb
             # names the device file, and DEST itself when it is a file path.
+            if [[ -d $dest ]]; then
+                name="${1##*/}"
+            else
+                name="${dest##*/}"
+            fi
+            if printf '%s' "$name" | LC_ALL=C grep -q '["*:<>?\\|[:cntrl:]]'; then
+                printf "adb: error: failed to copy '%s' to '%s': remote couldn't create file: Operation not permitted\n" "$1" "$dest" >&2
+                exit 1
+            fi
             cp "$1" "$dest"
             shift
         done

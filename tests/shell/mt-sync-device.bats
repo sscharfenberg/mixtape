@@ -62,6 +62,21 @@ device_listing() {
     [ "$(device_listing | count_decomposed_lines)" -eq 0 ]
 }
 
+# The phone refuses a file named with `?` or `:`, and accepts the private-use
+# characters the server stores for them — the premise sfm_encode rests on, and
+# the one thing fakes/adb can only copy from a measurement.
+@test "reserved characters land on the phone in the server's private-use spelling" {
+    make_nfd_file "$TEST_MEDIA_ROOT/music/Soundtrack/06 - What's This?.mp3" 400
+    make_nfd_file "$TEST_MEDIA_ROOT/music/Soundtrack/07 - Town Meeting Song.mp3" 300
+    make_nfd_file "$TEST_MEDIA_ROOT/music/AC:DC/[1980] Back in Black/01 - Hells Bells.mp3" 500
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    device_listing > "$BATS_TEST_TMPDIR/listing"
+    LC_ALL=C grep -qF "./Soundtrack/06 - What's This$(printf '\357\200\245').mp3" "$BATS_TEST_TMPDIR/listing"
+    LC_ALL=C grep -qF './Soundtrack/07 - Town Meeting Song.mp3' "$BATS_TEST_TMPDIR/listing"
+    LC_ALL=C grep -qF "./AC$(printf '\357\200\242')DC/[1980] Back in Black/01 - Hells Bells.mp3" "$BATS_TEST_TMPDIR/listing"
+}
+
 # How many lines of stdin are not in NFC — count_decomposed for a listing that
 # arrives as text, because the phone cannot be `find`-ed from here.
 count_decomposed_lines() {

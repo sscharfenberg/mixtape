@@ -33,6 +33,35 @@ setup() {
     nfc < "$BATS_TEST_TMPDIR/in" | cmp - "$BATS_TEST_TMPDIR/in"
 }
 
+# --- Spelling: sfm_encode ------------------------------------------------------
+
+# The private-use character U+F0xx that macOS's SMB client stores for a reserved
+# one, as UTF-8 bytes — EF 80, then 0x80 plus the low byte.
+pu() {
+    perl -e 'print "\xef\x80", chr(0x80 + hex($ARGV[0]))' "$1"
+}
+
+@test "sfm_encode puts back the private-use character for every reserved one" {
+    # The table measured against the share: what the server stores for each
+    # character the client lists. The size and listed-path columns stay as given.
+    printf 'A"B*C:D<E>F?G\\H|I\x01J\x1fK\tname?.mp3\t42\tlisted?\n' | sfm_encode > "$BATS_TEST_TMPDIR/out"
+    printf 'A%sB%sC%sD%sE%sF%sG%sH%sI%sJ%sK\tname%s.mp3\t42\tlisted?\n' \
+        "$(pu 20)" "$(pu 21)" "$(pu 22)" "$(pu 23)" "$(pu 24)" "$(pu 25)" "$(pu 26)" "$(pu 27)" \
+        "$(pu 01)" "$(pu 1f)" "$(pu 25)" | cmp - "$BATS_TEST_TMPDIR/out"
+}
+
+@test "sfm_encode encodes only a name's last space or period, per name" {
+    # A folder can end in a period as well as a file; a period or space anywhere
+    # else is an ordinary character, and only the final one is in the table.
+    printf 'Vol. 2./Live \tend .\t5\tx\n' | sfm_encode > "$BATS_TEST_TMPDIR/out"
+    printf 'Vol. 2%s/Live%s\tend %s\t5\tx\n' "$(pu 29)" "$(pu 28)" "$(pu 29)" | cmp - "$BATS_TEST_TMPDIR/out"
+}
+
+@test "sfm_encode leaves the area root, plain names and non-UTF-8 bytes alone" {
+    printf '.\tplain.mp3\t9\tplain.mp3\nGuns N'"'"' Roses/[1987] x\tcaf\xe9.mp3\t1\tcaf\xe9.mp3\n' > "$BATS_TEST_TMPDIR/in"
+    sfm_encode < "$BATS_TEST_TMPDIR/in" | cmp - "$BATS_TEST_TMPDIR/in"
+}
+
 # --- Small helpers -------------------------------------------------------------
 
 @test "shq quotes a name so the device's shell reads it back unchanged" {

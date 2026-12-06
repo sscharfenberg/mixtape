@@ -630,6 +630,19 @@ file whose name changes under precomposing is pushed on its own to an explicit d
 other file, a plain name in an accented folder included, still goes in a chunk to a folder created
 precomposed.
 
+**Reserved characters are pushed the way the server stores them, too.** Windows forbids
+`" * : < > ? \ |` and the control characters in a name, so macOS's SMB client writes each through a share
+as a private-use character — `?` as U+F025, the Services for Macintosh table — and the server stores that.
+Listing the share, the client decodes them back to ASCII, and the phone refuses a file named with any of
+them (`Operation not permitted`, measured for every member of the set); inside one `adb push` of a whole
+folder, that one refusal fails the rest of the folder with it. The private-use spellings are accepted, and
+they are what an exported `.m3u` carries, so the listing is re-encoded before anything compares it; a
+trailing space or period, which the table also covers (U+F028, U+F029), goes back the same way. It is
+never a guess: a name the server holds with a *literal* reserved character, trailing space or period
+reaches the client as a mangled 8.3 name (`PGHHSE~5`), not as itself, so a reserved character in the
+listing can only have come from the private-use range. The file is still opened by its listed name,
+which the client maps back on the way out.
+
 **A device that already holds decomposed names is refused, not repaired.** Android's shared storage is
 *casefolded*: both spellings of a name are one entry, so the storage finds the file either way, and it
 is only the *listed* spelling that is wrong. That cannot be fixed in place from a script. Pushing over

@@ -421,6 +421,27 @@ build_media_find() {
 # ARE precomposed — `app:audit`'s path-encoding check reports any that are not,
 # since a combining accent has no Windows-1252 byte to export it with.
 #
+# RESERVED CHARACTERS ARE PUT BACK THE SAME WAY. Windows forbids `" * : < > ? \ |`
+# and the control characters in a name, so macOS's SMB client writes each one
+# through the share as a private-use character — `?` as U+F025, the Services for
+# Macintosh table — and the server stores that. Listing the share, the client
+# decodes them back to ASCII, and the phone's shared storage refuses a file
+# named with any of them: measured, every one of the set fails `adb push` with
+# "Operation not permitted", and inside a chunk the failure takes the rest of
+# the chunk with it. The private-use spellings themselves are accepted, files
+# and folders alike, and they are the bytes an exported playlist carries — so
+# sfm_encode re-encodes the listing, and the device is told the server's name.
+# A trailing space or period is in the table too (U+F028, U+F029), because
+# Windows strips both; a phone would take them, but its name would then differ
+# from the playlist's.
+#
+# Putting them back is never a guess. A name the server holds with a LITERAL
+# reserved character, or a literal trailing space or period — written there by
+# something other than a Mac — reaches the client as a mangled 8.3 name
+# (`PGHHSE~5`), never as itself: measured against this share for every member
+# of the set. So a reserved character in the listing can only have come from
+# the private-use range.
+#
 # TWO SPELLINGS, ONE FOR EACH END: a file is OPENED by the name the share listed
 # and the device is TOLD the precomposed one. The share cannot be trusted to
 # open a precomposed path. Samba compares names byte for byte, so a name the
@@ -430,9 +451,11 @@ build_media_find() {
 # `01 - Jorōgumo.mp3`): `stat` by the precomposed path says No such file, by the
 # listed one it finds the file, while the server holds it precomposed. Nothing
 # documents which characters the client converts back, so the listed spelling is
-# the only one this script opens. And because `adb push` names a device file
-# after its source's basename, a file whose basename changes under precomposing
-# is pushed on its own, to an explicit device path (see adb_push_group).
+# the only one this script opens — a `?` included, which the client maps on the
+# way out as it did on the way in. And because `adb push` names a device file
+# after its source's basename, a file whose basename the server spells
+# differently from the listing is pushed on its own, to an explicit device path
+# (see adb_push_group).
 #
 # AND NOTHING HERE DELETES. See the --mirror refusal in run_adb for why that is
 # a property of the destination rather than a missing feature.
@@ -458,6 +481,44 @@ nfc() {
     perl -MUnicode::Normalize -MEncode -ne '
         my $s = eval { decode("UTF-8", $_, Encode::FB_CROAK | Encode::LEAVE_SRC) };
         print defined $s ? encode("UTF-8", NFC($s)) : $_'
+}
+
+# The manifest's directory and file columns with every reserved character put
+# back to the private-use one the server stores (see *Reserved characters are
+# put back the same way* above): `"*:<>?\|` and 0x01–0x1F anywhere in a name,
+# a space or period only as a name's LAST character. The size column, and
+# anything after it, passes through.
+#
+# PER NAME, NOT PER PATH, because "trailing" belongs to each component:
+# `Vol. 2./01.mp3` ends a FOLDER in a period. The area root, which the manifest
+# spells ".", is not a name and is left alone — as is any name made of dots
+# alone, which the client could not have produced from the table.
+#
+# BYTES, NOT CHARACTERS: everything it maps is ASCII and everything it writes is
+# U+F0xx, whose UTF-8 is EF 80 followed by 0x80 plus the low byte. So a name that
+# is not valid UTF-8 needs no special case, unlike in nfc.
+sfm_encode() {
+    LC_ALL=C perl -ne '
+        BEGIN {
+            sub pu { "\xef\x80" . chr(0x80 + $_[0]) }
+            %sfm = ((map { (chr($_), pu($_)) } 0x01 .. 0x1f),
+                    q(") => pu(0x20), q(*) => pu(0x21), q(:) => pu(0x22), q(<) => pu(0x23),
+                    q(>) => pu(0x24), q(?) => pu(0x25), q(\\) => pu(0x26), q(|) => pu(0x27));
+        }
+        chomp;
+        my @f = split /\t/, $_, -1;
+        for my $i (0, 1) {
+            next unless defined $f[$i];
+            $f[$i] = join "/", map {
+                my $n = $_;
+                if ($n !~ /\A\.*\z/) {
+                    $n =~ s/([\x01-\x1f"*:<>?\\|])/$sfm{$1}/g;
+                    $n =~ s/ \z/pu(0x28)/e or $n =~ s/\.\z/pu(0x29)/e;
+                }
+                $n
+            } split m{/}, $f[$i], -1;
+        }
+        print join("\t", @f), "\n"'
 }
 
 # The device path an area-relative directory lands in. A file sitting directly in
@@ -497,17 +558,18 @@ ADB_MANIFEST_AWK='
 # without any prefix arithmetic, and sorted under LC_ALL=C so the order is by
 # bytes rather than by a locale's idea of alphabetical.
 #
-# PRECOMPOSED BEFORE ANYTHING ELSE SEES IT, because every later step takes its
-# spelling from here: the comparison with the device, the directory created on
-# it, and the name the device file is given. Before the sort, so the order is
+# SPELLED THE SERVER'S WAY BEFORE ANYTHING ELSE SEES IT — precomposed by nfc,
+# reserved characters re-encoded by sfm_encode — because every later step takes
+# its spelling from here: the comparison with the device, the directory created
+# on it, and the name the device file is given. Before the sort, so the order is
 # that of the bytes actually compared.
 #
 # A FOURTH COLUMN KEEPS THE PATH AS THE SHARE LISTED IT, which is the one
 # spelling the share is sure to open (see *Two spellings, one for each end*
 # above). It rides along unread by the comparison: both manifests are matched on
 # the first three columns, which the shared formatter keeps identical in shape.
-# The lines pair up by position because `nfc` and the formatter each turn one
-# line into one line.
+# The lines pair up by position because `nfc`, the formatter and `sfm_encode`
+# each turn one line into one line.
 adb_manifest_source() {
     # THE SUBSHELL HAS TO SPAN `stat` AS WELL AS `find`. A `( cd … && find )`
     # alone ends at the pipe, so `stat` is handed relative paths and run in the
@@ -515,9 +577,9 @@ adb_manifest_source() {
     # as missing and the manifest comes back empty.
     ( cd "$ADB_SRC" && find "${MEDIA_FIND[@]}" | xargs -0 stat -f '%z %N' ) > "$ADB_TMP/src.raw"
 
-    nfc < "$ADB_TMP/src.raw" | LC_ALL=C awk "$ADB_MANIFEST_AWK" > "$ADB_TMP/src.nfc"
+    nfc < "$ADB_TMP/src.raw" | LC_ALL=C awk "$ADB_MANIFEST_AWK" | sfm_encode > "$ADB_TMP/src.server"
     LC_ALL=C sed 's/^[0-9]* //; s|^\./||' "$ADB_TMP/src.raw" > "$ADB_TMP/src.listed"
-    LC_ALL=C paste "$ADB_TMP/src.nfc" "$ADB_TMP/src.listed" | LC_ALL=C sort > "$ADB_TMP/src.tsv"
+    LC_ALL=C paste "$ADB_TMP/src.server" "$ADB_TMP/src.listed" | LC_ALL=C sort > "$ADB_TMP/src.tsv"
 }
 
 # The same shape, read off the device in one round trip — `-exec … +` batches the
@@ -687,17 +749,18 @@ adb_push_call() {
 }
 
 # Push the files of one area-relative directory, given as PAIRS: the name the
-# device is to list (precomposed), then the area-relative path the share listed
-# the file under.
+# device is to list (the server's spelling), then the area-relative path the
+# share listed the file under.
 #
-# A FILE WHOSE NAME PRECOMPOSING CHANGES GOES ON ITS OWN, to an explicit device
-# path. `adb push` names a device file after its source's basename, and the
-# source is opened by the share's spelling (see *Two spellings, one for each
-# end*), so a chunk would land it decomposed. Every other file — a plain name in
-# an accented folder included — goes in a chunk to the folder, whose own
-# spelling comes from the mkdir below. That keeps the per-file cost to the names
-# that need it — measured on this library, 465 files of 14,281 (music and
-# audiobooks), against 620 plain names under an accented folder.
+# A FILE WHOSE NAME THE SERVER SPELLS DIFFERENTLY GOES ON ITS OWN, to an
+# explicit device path — an accented name, or one holding a reserved character.
+# `adb push` names a device file after its source's basename, and the source is
+# opened by the share's spelling (see *Two spellings, one for each end*), so a
+# chunk would land it decomposed, or have it refused for a `?`. Every other
+# file — a plain name in an accented folder included — goes in a chunk to the
+# folder, whose own spelling comes from the mkdir below. That keeps the per-file
+# cost to the names that need it — measured on this library, 465 files of 14,281
+# (music and audiobooks), against 620 plain names under an accented folder.
 #
 # THE PARENT MUST EXIST FIRST. `adb push <dir> <dest>` where <dest> is absent
 # treats it as the destination for the CONTENTS — it silently drops one level,

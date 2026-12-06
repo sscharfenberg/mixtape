@@ -43,6 +43,40 @@ pushes() {
     output_has "files copied                  5"
 }
 
+# A `?` in a file's name and a `:` in a folder's, listed as the share lists them:
+# the server holds U+F025 and U+F022 there (see sfm_encode), and the phone — like
+# fakes/adb — refuses a file named with the ASCII one.
+reserved_library() {
+    local m="$TEST_MEDIA_ROOT/music"
+    make_nfd_file "$m/+Soundtracks/The Nightmare Before Christmas/05 - Doctor Finklestein.mp3" 300
+    make_nfd_file "$m/+Soundtracks/The Nightmare Before Christmas/06 - What's This?.mp3" 400
+    make_nfd_file "$m/+Soundtracks/The Nightmare Before Christmas/07 - Town Meeting Song.mp3" 500
+    make_nfd_file "$m/AC:DC/[1980] Back in Black/01 - Hells Bells.mp3" 600
+}
+
+@test "reserved characters land in the server's private-use spelling" {
+    reserved_library
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "files copied                  4"
+    lists_exactly "$DEVICE" "/06 - What's This$(printf '\357\200\245').mp3"
+    lists_exactly "$DEVICE" "/AC$(printf '\357\200\242')DC/[1980] Back in Black/01 - Hells Bells.mp3"
+    # Its siblings arrive too: a refused name fails the whole chunk it is
+    # pushed in, so a `?` left in place costs the rest of the folder.
+    lists_exactly "$DEVICE" "/07 - Town Meeting Song.mp3"
+    [ "$(find "$DEVICE" -mindepth 1 | LC_ALL=C grep -c '[?:]')" -eq 0 ]
+}
+
+@test "a second run over reserved characters finds nothing to do" {
+    reserved_library
+    run_sync music "adb:$DEVICE"
+    : > "$FAKE_ADB_LOG"
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "Nothing to do"
+    [ "$(pushes)" -eq 0 ]
+}
+
 @test "a second run finds nothing to do" {
     library
     run_sync music "adb:$DEVICE"

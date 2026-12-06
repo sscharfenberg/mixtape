@@ -634,6 +634,11 @@ the record of *why* that code exists.
   hands the rest of it to the first `adb` call, copies one folder and reports success; draining is what
   makes that mistake visible here. It is also why `run_sync` gives every run `/dev/null` — a fake reading a
   terminal would wait for typing.
+- **`fakes/adb` refuses a reserved character in a file's name, because the phone does.** APFS takes
+  `06 - What's This?.mp3` happily, so without the refusal a run that pushed the share's ASCII spelling would
+  pass layer 2 and fail on the phone. The set is the measured one — `" * : < > ? \ |` and control
+  characters refused, a trailing space or period accepted — and folders made through `shell` are not
+  checked, because the phone's `mkdir` let a `:` through where its push refused it.
 - **A whole run goes in a separate bash, not `run main` in the test's shell.** `main` turns on
   `set -Eeuo pipefail`, and bats' own error trap must not run under it.
 - **A buffer bug needs its boundary placed.** The test that keeps `iconv` out of `nfc` puts a letter's accent
