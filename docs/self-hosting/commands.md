@@ -671,9 +671,10 @@ one that is rejected.
 surprises someone with. MediaStore learns about a file because the framework tells it when an *app*
 writes one; a push goes round that entirely, so the tracks are on the disk and invisible to every
 player until something rescans. There is no shell command for it worth relying on — a current Pixel
-has no `cmd media` service at all — so the run ends by saying to rescan in the player. Exported `.m3u`
-playlists go at the top of the device directory with that same path as the export prefix, which is the
-phone's version of *mirror music to the volume root*.
+has no `cmd media` service at all — so the run ends by saying to rescan in the player. It also names the directory as the prefix an
+export preset needs: after a music run, exported `.m3u` playlists go at the top of the device directory
+with that same path as the preset's music path prefix, which is the phone's version of *mirror music to
+the volume root*; after an audiobooks run, the directory is the preset's audiobook path prefix.
 
 **A bare `adb:` means the area's standard Android directory** (`/storage/emulated/0/Music`,
 `/storage/emulated/0/Audiobooks`) because every player that reads MediaStore looks in those — which is

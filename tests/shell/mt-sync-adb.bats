@@ -53,6 +53,26 @@ pushes() {
     [ "$(pushes)" -eq 0 ]
 }
 
+# The closing hint names the device folder as the prefix an export preset needs,
+# and an export preset has one per area: a chapter's stored path is relative to
+# the audiobooks root, so the music folder would be the wrong one for it.
+@test "a music run names its folder as the export preset's music prefix" {
+    library
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "Exported .m3u playlists go in $DEVICE, with that same path as the export preset's music path prefix."
+}
+
+@test "an audiobooks run names its folder as the export preset's audiobook prefix" {
+    local books="$BATS_TEST_TMPDIR/device/Audiobooks"
+    make_nfd_file "$TEST_MEDIA_ROOT/audiobooks/Stephen King/The Stand/01 - Chapter One.mp3" 300
+    mkdir -p "$books"
+    run_sync audiobooks "adb:$books"
+    [ "$status" -eq 0 ]
+    output_has "Use $books as the export preset's audiobook path prefix"
+    output_lacks "music path prefix"
+}
+
 @test "a dry run lists the plan and touches nothing" {
     library
     run_sync music "adb:$DEVICE" -n

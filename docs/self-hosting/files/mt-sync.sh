@@ -1009,7 +1009,15 @@ run_adb() {
     # worth relying on — a current Pixel has no `cmd media` service at all — so
     # the honest instruction is the one the player itself offers.
     warn "Rescan in your player — nothing on Android indexes a file that arrived over adb."
-    warn "Exported .m3u playlists go in $DEVICE_DIR, with that same path as the export prefix."
+    # An export preset carries one prefix per area, because a stored path is
+    # relative to its own area's root: the music folder is the prefix for songs
+    # (and where the playlists themselves go), the audiobooks folder the one for
+    # chapters.
+    if [[ $AREA == audiobooks ]]; then
+        warn "Use $DEVICE_DIR as the export preset's audiobook path prefix, so exported playlists find these chapters."
+    else
+        warn "Exported .m3u playlists go in $DEVICE_DIR, with that same path as the export preset's music path prefix."
+    fi
 }
 
 # ---------------------------------------------------------------------------
