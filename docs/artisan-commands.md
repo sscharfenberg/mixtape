@@ -636,7 +636,9 @@ user) and never on the command line.
 - `app/Console/Commands/Concerns/RunsPostgresTools.php` — the `PGPASSFILE` handling,
   shared with the restore.
 - `config/mixtape.php` → `backup` — path and retention.
-- `docs/self-hosting/03-production-deploy.md` → *Scheduled database backup* — the timer.
+- `docs/self-hosting/03-production-deploy.md` → *Scheduled database backup* — the timer, which
+  runs `files/mixtape-db-backup` instead of this command: it runs as root, and root runs no PHP
+  from a tree the web user can write to. Same dumps, same names, same checks.
 
 ## `app:db-restore`
 

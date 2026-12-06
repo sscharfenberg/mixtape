@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# /usr/local/sbin/mixtape-db-backup   — 750 root:root
+#
+# Daily dump of the production database to the backup drive, run as root by
+# mixtape-db-backup.service. Dumps, verifies, renames into place, prunes:
+#
+#   /mnt/usb/db-backups/mixtape-db-YYYY-MM-DD.dump
+#
+# The same files, names and checks as `php artisan app:db-backup`, which
+# `app:db-restore` and the restic job read — but WITHOUT PHP, because this runs
+# as root. The backup drive is exFAT, mounted with fixed ownership
+# (uid=1000,gid=1000,umask=077), so www-data can neither write to it nor read
+# it, and the job has to be root's. Root running the app's PHP would run
+# whatever is in the app tree, and www-data writes part of that tree (storage/,
+# bootstrap/cache/): a compromised web worker would be root at the next 02:30.
+# Here root runs only this file, Debian's pg_dump and pg_restore, and nothing a
+# web request can change.
+#
+# THE DUMP IS TAKEN AS `postgres`, over the local socket with peer
+# authentication: no password, so none to keep, pass or leak. --no-owner and
+# --no-privileges, so it restores into whatever role does the restoring (prod's
+# own, or a dev database's).
+#
+# WRITTEN AS `.partial`, VERIFIED, THEN RENAMED. A dump cut short by a full
+# disk, a pulled cable or a reboot is a file that exists and does not restore;
+# `pg_restore --list` reads its table of contents back, and only a dump that
+# passes gets the name without `.partial`. So a name in that directory means
+# "this one restores", not "this one finished writing".
+#
+# PRUNED BY THE DATE IN THE NAME, NOT BY MTIME: a copied or restored file has a
+# new mtime, while the name still carries the date of the data.
+#
+# Output goes to stdout and stderr, which for the oneshot unit is the journal
+# (`journalctl -u mixtape-db-backup`). Any failure exits non-zero, so the unit's
+# OnFailure= reporter fires.
+
+set -Eeuo pipefail
+
+DATABASE=mixtape_prod             # DB_DATABASE in prod's .env
+BACKUP_DIR=/mnt/usb/db-backups    # a directory on the backup drive, not the drive itself
+RETENTION_DAYS=30                 # whole days, at least 1
+PREFIX=mixtape-db-
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# Every file this creates is root's alone, 0600, on a drive that keeps
+# permissions. exFAT keeps none, and its mount options decide instead.
+umask 077
+
+fail() { printf 'mixtape-db-backup: %s\n' "$*" >&2; exit 1; }
+
+[[ $(id -u) -eq 0 ]] || fail "run as root (mixtape-db-backup.service does)"
+
+# A typo must not become a deletion: 0 days prunes every dump but today's, and
+# anything that is not a positive whole number refuses the run before it dumps.
+[[ $RETENTION_DAYS =~ ^[1-9][0-9]*$ ]] \
+    || fail "RETENTION_DAYS must be a whole number of days, at least 1 — got '$RETENTION_DAYS'"
+
+# A MISSING DRIVE IS A FAILURE, NOT A REASON TO CREATE THE PATH. On an unmounted
+# drive `mkdir -p /mnt/usb/db-backups` succeeds on the root filesystem, and the
+# backup then runs green for months onto the disk it exists to survive. The unit
+# names the mount in RequiresMountsFor=; this is the second line.
+drive=$(dirname "$BACKUP_DIR")
+mountpoint -q "$drive" || fail "the backup drive is not mounted at $drive"
+mkdir -p "$BACKUP_DIR"
+
+final="$BACKUP_DIR/$PREFIX$(date +%F).dump"
+partial="$final.partial"
+
+echo "Dumping $DATABASE to $(basename "$final")"
+if ! runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges "$DATABASE" > "$partial"; then
+    rm -f -- "$partial"
+    fail "pg_dump failed"
+fi
+
+# Read as postgres from a descriptor root opened: the archive's contents come
+# from the database, and root has no reason to parse them.
+if ! toc=$(runuser -u postgres -- pg_restore --list < "$partial") || [[ -z $toc ]]; then
+    rm -f -- "$partial"
+    fail "the dump could not be read back by pg_restore — discarded"
+fi
+
+mv -f -- "$partial" "$final"
+echo "Wrote $(numfmt --to=iec --suffix=B "$(stat -c %s "$final")") to $(basename "$final")"
+
+cutoff=$(date -d "today - $RETENTION_DAYS days" +%F)
+shopt -s nullglob
+for file in "$BACKUP_DIR/$PREFIX"*.dump; do
+    name=$(basename "$file")
+    [[ $name =~ ^${PREFIX}([0-9]{4}-[0-9]{2}-[0-9]{2})\.dump$ ]] || continue
+    if [[ ${BASH_REMATCH[1]} < $cutoff ]]; then
+        rm -f -- "$file"
+        echo "Pruned $name"
+    fi
+done
+
+# Left by a run that died between writing and renaming. Cleared here rather than
+# when it failed, so the file is still there to look at in between.
+for stale in "$BACKUP_DIR/$PREFIX"*.dump.partial; do
+    rm -f -- "$stale"
+    echo "Removed stale $(basename "$stale")"
+done

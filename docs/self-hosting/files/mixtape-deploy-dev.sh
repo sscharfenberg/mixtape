@@ -114,6 +114,14 @@ sudo chown -R "$DEV_USER:www-data" storage bootstrap/cache
 sudo find storage bootstrap/cache -type d -exec chmod 2775 {} +
 sudo find storage bootstrap/cache -type f -exec chmod 664 {} +
 
+# Drop sudo's ticket before any third-party code runs. The commands above leave
+# one behind (15 minutes by default), and everything below them runs as you —
+# composer's plugins and scripts, npm's lifecycle scripts, the Vite build — so
+# while it lives, any of them could `sudo` without being asked for a password.
+# Ended here, the reload at the end asks for the password again. An account with
+# NOPASSWD sudo needs no ticket, so for it this changes nothing.
+sudo -k
+
 # --- Node ---------------------------------------------------------------
 # Source nvm explicitly: Debian's stock .bashrc returns early for
 # non-interactive shells, so a scripted run never reaches the nvm block.

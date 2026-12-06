@@ -31,9 +31,11 @@ use Illuminate\Support\Facades\Process;
  * which would be readable out of /proc/<pid>/environ for anyone running as the same user, and
  * never on the command line, which is world-readable on any Linux box.
  *
- * Designed to run unattended from mixtape-db-backup.service. Progress goes to stdout, which
- * for a systemd oneshot is the journal (`journalctl -u mixtape-db-backup`); a failure both
- * logs and exits non-zero, so the unit's OnFailure= reporter fires.
+ * Progress goes to stdout; a failure both logs and exits non-zero. The self-hosting guide's
+ * nightly job does not run this command: mixtape-db-backup.service runs as root (the backup
+ * drive admits nobody else), and root runs no PHP from a tree the web user writes to, so the
+ * unit calls /usr/local/sbin/mixtape-db-backup, which writes the same dumps under the same
+ * names with pg_dump alone (docs/self-hosting/files/mixtape-db-backup).
  */
 class BackupDatabase extends Command
 {

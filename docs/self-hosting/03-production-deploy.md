@@ -168,15 +168,24 @@ not a path to root.
 
 ```bash
 sudo install -m 644 $SRC/mixtape-prod.pool.conf /etc/php/8.4/fpm/pool.d/mixtape-prod.conf
+sudo install -m 644 $SRC/mixtape-prod-downloads.pool.conf /etc/php/8.4/fpm/pool.d/mixtape-prod-downloads.conf
 sudo install -d -o www-data -g www-data -m 700 /var/lib/php/sessions/mixtape-prod
 sudo install -d -o www-data -g www-data -m 750 /var/log/php
 sudo php-fpm8.4 -t                        # config test
 sudo systemctl restart php8.4-fpm
-ls -l /run/php/mixtape-prod.sock          # must exist, www-data:www-data 0660
+ls -l /run/php/mixtape-prod*.sock         # both must exist, www-data:www-data 0660
 ```
 
 An isolated pool means a production worker crash or slow-log flood cannot affect the dev site, and
 vice versa. Dev keeps the default `[www]` pool.
+
+**Two pools for prod, not one.** The album and audiobook zips are built while the reader downloads
+them, so each one holds a worker for the whole transfer: a gigabyte over a slow line outlasts the web
+pool's 300-second `request_terminate_timeout`, which would cut the download off. They go to
+`mixtape-prod-downloads` instead (the map `$mx_php_pool` in `mixtape-limits.conf`, step 9): a timeout
+of hours, at most three workers, none running while nobody downloads. The web pool keeps its short
+guard, and a few downloads cannot take the workers the pages need. A fourth download at once waits
+for a free worker.
 
 The pool also switches off what the app never uses: file uploads, PHP's upload-progress tracking,
 and the shell-execution functions. It sizes `post_max_size` to the largest body the app accepts.
@@ -196,7 +205,8 @@ sudo ln -s /etc/nginx/sites-available/mixtape.prod /etc/nginx/sites-enabled/
 
 The rate-limit zones **must** live in `conf.d/` (the `http` context) — `limit_req_zone` and
 `limit_conn_zone` are invalid inside a `server{}` block. Defining a zone costs nothing until a server
-block references it. `mixtape-hardening.conf` is there for the same reason. It holds the `map` the
+block references it. The same file holds the `map` that picks the php-fpm pool by route.
+`mixtape-hardening.conf` is there for the same reason. It holds the `map` the
 prod vhost uses to refuse multipart bodies with a 415 (the app takes no uploads, so only an attack
 sends one), plus the TLS cipher and session settings every vhost inherits.
 
@@ -753,10 +763,12 @@ losing the `shares` table means links in other people's chat windows stop workin
 there is no way to tell them.
 
 A **daily** timer dumps the database to the backup drive, where the nightly restic run picks the
-dumps up and takes them off-site ([`04`](04-going-public.md#step-8--backups-and-alerting)):
+dumps up and takes them off-site ([`04`](04-going-public.md#step-8--backups-and-alerting)). The
+job is a short root script, [`files/mixtape-db-backup`](files/mixtape-db-backup), around
+`pg_dump`:
 
 ```
-php artisan app:db-backup
+/mnt/usb/db-backups/mixtape-db-YYYY-MM-DD.dump
 ```
 
 **Daily**, because a dump is megabytes and changes every time anyone plays a song.
@@ -764,7 +776,7 @@ Daily also sets the worst case for a restore: one day of listening history.
 
 **It writes to the backup drive, not to `storage/`.** A dump that only exists on the
 system disk is no use against the failure it is there for. The unit names the mount in
-`RequiresMountsFor=` and the command refuses if the parent directory is missing —
+`RequiresMountsFor=` and the script refuses unless the drive is a mount point —
 belt and braces, because the failure mode here is a *green light*: `mkdir -p` on an
 unmounted path cheerfully creates the directory on the root filesystem, and the backup
 then succeeds for months onto exactly the disk it was supposed to survive.
@@ -775,14 +787,15 @@ then is it renamed into place. So a name in that directory means "this one resto
 not "this one finished writing", and a dump interrupted by a full disk or a pulled cable
 is discarded rather than kept.
 
-Retention is 30 days (`MIXTAPE_DB_BACKUP_RETENTION_DAYS`), pruned by the date in the
+Retention is 30 days (`RETENTION_DAYS` at the top of the script), pruned by the date in the
 filename rather than by mtime — a file copied or restored carries a new mtime, where
 the name still carries the date of the data. The restic snapshots keep one dump a month
 for a year beyond that.
 
 | File | Destination | Purpose |
 | --- | --- | --- |
-| [`files/mixtape-db-backup.service`](files/mixtape-db-backup.service) | `/etc/systemd/system/…` | the oneshot unit (www-data) |
+| [`files/mixtape-db-backup`](files/mixtape-db-backup) | `/usr/local/sbin/mixtape-db-backup` (`750 root:root`) | the dump: `DATABASE`, `BACKUP_DIR` and `RETENTION_DAYS` at the top |
+| [`files/mixtape-db-backup.service`](files/mixtape-db-backup.service) | `/etc/systemd/system/…` | the oneshot unit (root) |
 | [`files/mixtape-db-backup.timer`](files/mixtape-db-backup.timer) | `/etc/systemd/system/…` | daily `02:30`, `Persistent=true` |
 
 ```bash
@@ -793,8 +806,9 @@ systemctl list-timers mixtape-db-backup.timer
 **Check it by hand first**, which costs one dump:
 
 ```bash
-sudo -u www-data /usr/bin/php /var/www/mixtape.prod/artisan app:db-backup
-ls -lh /mnt/usb/db-backups
+sudo systemctl start mixtape-db-backup.service
+journalctl -u mixtape-db-backup.service -n 20 --no-pager
+sudo ls -lh /mnt/usb/db-backups
 ```
 
 Unlike the library scan and the share prune, this one **does** have an `OnFailure=`
@@ -809,15 +823,15 @@ database and marks that job's own dead-man's switch rather than the restic run's
 drive, not chosen. The backup disk is exFAT, which carries no Unix permissions and is
 therefore mounted with fixed ownership (`uid=1000,gid=1000,umask=077`; with `022`, every
 account on the box, the web server's included, reads every dump), so `www-data` can
-neither write to it nor read it. `Environment=LOG_CHANNEL=stderr` is what makes that safe:
-Laravel's `daily` channel *creates* `storage/logs/laravel-YYYY-MM-DD.log`, and a job
-at 02:30 is often the first thing to log on a new day — as root that would leave a
-root-owned log file php-fpm cannot write, and the app would silently stop logging.
-Sending this unit's output to stderr opens no file at all and puts everything in the
-journal. The variable works only beside `Environment=APP_CONFIG_CACHE=` naming a file that
-does not exist: the deploy's `config:cache` pins the channel `.env` names and never reads
-the environment again, so without it `LOG_CHANNEL` changes nothing. With it, this one run
-loads `config/*.php` and `.env`, and a variable already in the environment beats `.env`'s.
+neither write to it nor read it.
+
+**And so it runs no PHP.** `php artisan app:db-backup` does the same work, but run as root
+it would execute whatever is in the app tree, and `www-data` writes part of that tree
+(`storage/`, `bootstrap/cache/`): a compromised web worker would be root at the next 02:30.
+The script runs `pg_dump` and `pg_restore` as `postgres`, over the local socket with peer
+authentication, so it needs no password either, and nothing a web request can change runs
+with root's rights. Its dumps have the names and format the command's have, so
+`app:db-restore` reads them.
 
 **It is a full dead-man's switch** if you set `HC_MIXTAPE_DB_BACKUP` in
 `/etc/notify/secrets.env`: `OnFailure=` reports a run that ran and failed, while the

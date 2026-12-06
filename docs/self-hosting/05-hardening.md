@@ -84,7 +84,9 @@ the kernel, so code that can start a process steps around it — which is why it
 `disable_functions`, never instead of it. Together they keep PHP in the prod pool (the web user) out of
 the other app's tree, its media and the access logs.
 
-[`files/mixtape-prod.pool.conf`](files/mixtape-prod.pool.conf) carries the line. The list is what the
+[`files/mixtape-prod.pool.conf`](files/mixtape-prod.pool.conf) carries the line, and the downloads
+pool beside it ([`files/mixtape-prod-downloads.pool.conf`](files/mixtape-prod-downloads.pool.conf))
+the same one. The list is what the
 app uses: its tree, the two media areas, `/tmp`, the PHP error log's directory and the pool's (unused)
 native session path. Every entry ends in `/`, because `open_basedir` compares prefixes; artisan on the
 command line is not affected. A path missing from the list surfaces as a **500**, so walk the app after

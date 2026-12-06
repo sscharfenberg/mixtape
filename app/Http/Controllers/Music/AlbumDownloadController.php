@@ -25,7 +25,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * with `X-Accel-Redirect`: a zip does not exist on disk, so there is nothing for nginx to
  * serve and php-fpm holds a worker for the length of the transfer. That is acceptable
  * here where it is not for streaming audio — a download is a deliberate, occasional act
- * on a home server, not something the player fires per track.
+ * on a home server, not something the player fires per track. The self-hosting guide gives
+ * this route and the audiobook's a php-fpm pool of their own, whose timeout is hours where
+ * the web pool's is five minutes (docs/self-hosting/files/mixtape-prod-downloads.pool.conf).
  */
 class AlbumDownloadController extends Controller
 {

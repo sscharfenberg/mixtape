@@ -12,7 +12,7 @@
 #   mixtape-media   /var/media/music and /var/media/audiobooks, the only data
 #                   whose loss is permanent. Nobody can serve these again, so
 #                   they go off-site.
-#   mixtape-db      app:db-backup's nightly dumps (02:30), which it writes to
+#   mixtape-db      mixtape-db-backup's nightly dumps (02:30), which it writes to
 #                   the backup drive. The directory keeps 30 days; the
 #                   snapshots keep a monthly dump for a year.
 #   mixtape-config  prod's .env (APP_KEY — without it the restored 2FA secrets
@@ -39,7 +39,7 @@
 # versions after 90 days. A break-in on the server can therefore hide the
 # off-site copy, not destroy it: 90 days to notice and restore.
 #
-# Run by mixtape-restic.timer (04:00, after app:db-backup); a failure alerts
+# Run by mixtape-restic.timer (04:00, after mixtape-db-backup); a failure alerts
 # through notify-failure@, success pings healthchecks.io from the unit (both by
 # /usr/local/sbin/notify). One repository failing does not stop the other.
 #

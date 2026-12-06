@@ -1,7 +1,8 @@
 # /etc/systemd/system/mixtape-db-backup.service
 #
-# Daily dump of the application database to the backup drive
-# (php artisan app:db-backup). Paired with mixtape-db-backup.timer.
+# Daily dump of the application database to the backup drive, by
+# /usr/local/sbin/mixtape-db-backup (pg_dump, verified, 30-day retention).
+# Paired with mixtape-db-backup.timer.
 #
 # WHAT IT PROTECTS is the half of the database nothing can rebuild: accounts and
 # their 2FA enrolment, invites, playlists, listening history, player state,
@@ -16,7 +17,7 @@
 # no way to tell them.
 #
 # RequiresMountsFor=/mnt/usb IS LOAD-BEARING. Without the drive mounted, the
-# command's own guard refuses — but this stops the unit before PHP starts, and
+# script's own guard refuses — but this stops the unit before it starts, and
 # both exist because the failure mode is a GREEN LIGHT: `mkdir -p` on an
 # unmounted path happily creates the directory on the root filesystem, and the
 # backup then runs successfully for months onto the disk it exists to survive.
@@ -29,20 +30,11 @@
 # server's included, reads every dump, and a dump is the whole database. The
 # restic backup that takes these dumps off-site runs as root as well.
 #
-# LOG_CHANNEL=stderr IS WHAT MAKES THAT SAFE, and it is not a tidiness preference.
-# The `daily` channel writes storage/logs/laravel-YYYY-MM-DD.log and CREATES that
-# file if it is missing — and a job at 02:30 is very often the first thing to log on
-# a new day. As root that leaves a root-owned log file which php-fpm then cannot
-# write, so the app silently stops logging until somebody notices. Sending this
-# unit's log to stderr means no file is opened at all, and everything lands in
-# `journalctl -u mixtape-db-backup` where an operator is already looking.
-#
-# APP_CONFIG_CACHE IS WHAT LETS LOG_CHANNEL WORK. A prod deploy runs config:cache,
-# and a cached config never reads the environment: it pins the channel .env named
-# at deploy time, and LOG_CHANNEL=stderr alone changes nothing. Pointing
-# APP_CONFIG_CACHE at a file that does not exist makes this one run load
-# config/*.php and .env instead, where a variable already in the environment beats
-# .env's. Every other value comes from the same files the cache was built from.
+# AND THEREFORE IT RUNS NO PHP. `php artisan app:db-backup` would do the same
+# work, but as root it would run whatever is in the app tree, and www-data writes
+# part of that tree (storage/, bootstrap/cache/): a compromised web worker would
+# become root at the next run. The script runs pg_dump as `postgres` and touches
+# nothing a web request can change.
 #
 # IT HAS AN OnFailure= REPORTER, unlike the library scan and the share prune. A
 # failed scan leaves stale rows and the next run fixes it; a failed backup leaves
@@ -72,10 +64,7 @@ OnFailure=notify-failure@%n.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/var/www/mixtape.prod
-Environment=LOG_CHANNEL=stderr
-Environment=APP_CONFIG_CACHE=/nonexistent/config.php
-ExecStart=/usr/bin/php /var/www/mixtape.prod/artisan app:db-backup
+ExecStart=/usr/local/sbin/mixtape-db-backup
 ExecStartPost=-/usr/local/sbin/notify --ok %n
 
 # Yield to anything a listener is doing. A dump of this size is seconds of work,
@@ -88,11 +77,6 @@ IOSchedulingClass=idle
 # `full` rather than `strict` deliberately — `strict` makes the whole filesystem
 # read-only and would need every writable path enumerated in ReadWritePaths=.
 # Check the result with `systemd-analyze security <unit>`.
-#
-# PrivateTmp= is doing real work here rather than being boilerplate: the command
-# writes the database password to a 0600 file in /tmp for the duration of the
-# dump, and a private /tmp puts that where no other service can see it at all.
-# It matters more for a unit running as root than it would for one that is not.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

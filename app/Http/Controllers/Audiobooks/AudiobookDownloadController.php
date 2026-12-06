@@ -24,7 +24,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * A BOOK IS THE BIGGEST ZIP THIS APP MAKES — the largest here runs to 673 chapters — which is
  * what the streaming and the two headers below are for; ZipStream's docblock carries the
  * measured reasoning. php-fpm holds a worker for the length of the transfer, acceptable for a
- * deliberate, occasional download on a home server in a way it is not for playback.
+ * deliberate, occasional download on a home server in a way it is not for playback. That
+ * worker is the downloads pool's, as the album's is (AlbumDownloadController).
  */
 class AudiobookDownloadController extends Controller
 {
