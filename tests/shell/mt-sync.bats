@@ -116,40 +116,65 @@ carried() {
 @test "the manifest keeps a folder's files together, ahead of its subfolders" {
     # Sorted whole, `CD 1/` lands between `01 - a.mp3` and `Folder.JPG`, and the
     # push loop visits Album twice.
-    printf '%s\n' '10 ./Album/01 - a.mp3' '20 ./Album/CD 1/01 - b.mp3' '30 ./Album/Folder.JPG' '40 ./root.mp3' \
+    printf '%s\n' '10 1001 ./Album/01 - a.mp3' '20 1002 ./Album/CD 1/01 - b.mp3' '30 1003 ./Album/Folder.JPG' '40 1004 ./root.mp3' \
         | LC_ALL=C awk "$ADB_MANIFEST_AWK" | LC_ALL=C sort > "$BATS_TEST_TMPDIR/manifest"
-    printf '%s\t%s\t%s\n' . root.mp3 40  Album '01 - a.mp3' 10  Album Folder.JPG 30  'Album/CD 1' '01 - b.mp3' 20 \
-        | cmp - "$BATS_TEST_TMPDIR/manifest"
+    printf '%s\t%s\t%s\t%s\n' . root.mp3 40 1004  Album '01 - a.mp3' 10 1001  Album Folder.JPG 30 1003 \
+        'Album/CD 1' '01 - b.mp3' 20 1002 | cmp - "$BATS_TEST_TMPDIR/manifest"
 }
 
 @test "the source manifest spells every name precomposed, and keeps the path the share listed" {
     ADB_SRC="$BATS_TEST_TMPDIR/music"
     make_nfd_file "$ADB_SRC/Blue Öyster Cult/[1976] Agents/03 - Fëar.mp3" 7
+    perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or die "$!\n"' 1733400000 \
+        "$(nfd "$ADB_SRC/Blue Öyster Cult/[1976] Agents/03 - Fëar.mp3")"
     ALL=0
     build_media_find
     # From somewhere else: the subshell has to span `stat` as well as `find`, or
     # stat resolves the relative paths here and the manifest comes back empty.
     cd /
     adb_manifest_source
-    printf '%s\t%s\t%s\t%s\n' 'Blue Öyster Cult/[1976] Agents' '03 - Fëar.mp3' 7 \
+    printf '%s\t%s\t%s\t%s\t%s\n' 'Blue Öyster Cult/[1976] Agents' '03 - Fëar.mp3' 7 1733400000 \
         "$(nfd 'Blue Öyster Cult/[1976] Agents/03 - Fëar.mp3')" | cmp - "$ADB_TMP/src.tsv"
 }
 
 @test "the plan takes every file when the device is empty, a zero-byte one too" {
     # `NR == FNR` cannot tell an empty first file from the first file, and an
     # unset size reads as 0 — either way a fresh phone would get nothing.
-    printf 'A\ta.mp3\t10\nA\tempty.mp3\t0\n' > "$ADB_TMP/src.tsv"
+    printf 'A\ta.mp3\t10\t100\tA/a.mp3\nA\tempty.mp3\t0\t100\tA/empty.mp3\n' > "$ADB_TMP/src.tsv"
     : > "$ADB_TMP/dev.tsv"
     adb_todo
     [ "$TODO_FILES" -eq 2 ]
     [ "$TODO_BYTES" -eq 10 ]
+    [ "$TODO_UPDATED" -eq 0 ]
 }
 
-@test "the plan skips a file present at its size and re-sends one that differs" {
-    printf 'A\ta.mp3\t10\nA\tb.mp3\t20\nA\tc.mp3\t30\n' > "$ADB_TMP/src.tsv"
-    printf 'A\ta.mp3\t10\nA\tb.mp3\t19\n' > "$ADB_TMP/dev.tsv"
+@test "the plan skips a file present at its size and time and re-sends one whose size differs" {
+    printf 'A\ta.mp3\t10\t100\tA/a.mp3\nA\tb.mp3\t20\t100\tA/b.mp3\nA\tc.mp3\t30\t100\tA/c.mp3\n' > "$ADB_TMP/src.tsv"
+    printf 'A\ta.mp3\t10\t100\nA\tb.mp3\t19\t100\n' > "$ADB_TMP/dev.tsv"
     adb_todo
-    [ "$(cut -f2 "$ADB_TMP/todo")" = "$(printf '%s\n' b.mp3 c.mp3)" ]
+    [ "$(cut -f2,5 "$ADB_TMP/todo")" = "$(printf '%s\t%s\n' b.mp3 updated c.mp3 new)" ]
+}
+
+@test "the plan re-sends a same-size copy whose time differs, in either direction" {
+    # A tag rewritten inside its padding keeps the size (ReplayGain does it to
+    # most files), and a file restored from a backup comes back OLDER — both are
+    # different bytes the size cannot see.
+    printf 'A\tnewer.mp3\t10\t200\tA/newer.mp3\nA\tolder.mp3\t10\t100\tA/older.mp3\nA\tsame.mp3\t10\t100\tA/same.mp3\n' > "$ADB_TMP/src.tsv"
+    printf 'A\tnewer.mp3\t10\t100\nA\tolder.mp3\t10\t200\nA\tsame.mp3\t10\t100\n' > "$ADB_TMP/dev.tsv"
+    adb_todo
+    [ "$(cut -f2 "$ADB_TMP/todo")" = "$(printf '%s\n' newer.mp3 older.mp3)" ]
+    [ "$TODO_UPDATED" -eq 2 ]
+}
+
+@test "the plan needs a new file's whole size, but only an updated one's growth" {
+    # The push replaces the old copy, so re-sending a file that grew by 5 bytes
+    # takes 5 more, and one that shrank takes none.
+    printf 'A\tgrew.mp3\t105\t200\tA/grew.mp3\nA\tnew.mp3\t40\t200\tA/new.mp3\nA\tshrank.mp3\t90\t200\tA/shrank.mp3\n' > "$ADB_TMP/src.tsv"
+    printf 'A\tgrew.mp3\t100\t100\nA\tshrank.mp3\t100\t100\n' > "$ADB_TMP/dev.tsv"
+    adb_todo
+    [ "$TODO_FILES" -eq 3 ]
+    [ "$TODO_BYTES" -eq 235 ]
+    [ "$TODO_NEED_BYTES" -eq 45 ]
 }
 
 # --- Daylight saving: the disk half's re-stamp ---------------------------------

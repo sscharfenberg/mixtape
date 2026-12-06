@@ -72,6 +72,9 @@ case "$cmd" in
             fi
             # Named after the SOURCE's basename when DEST is a folder, as adb
             # names the device file, and DEST itself when it is a file path.
+            # `cp -p`, because adb gives the device copy the source's
+            # modification time — the plan's time comparison rests on it, and
+            # mt-sync-device.bats pins it on the phone.
             if [[ -d $dest ]]; then
                 name="${1##*/}"
             else
@@ -81,7 +84,7 @@ case "$cmd" in
                 printf "adb: error: failed to copy '%s' to '%s': remote couldn't create file: Operation not permitted\n" "$1" "$dest" >&2
                 exit 1
             fi
-            cp "$1" "$dest"
+            cp -p "$1" "$dest"
             shift
         done
         ;;

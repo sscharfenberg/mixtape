@@ -662,14 +662,24 @@ and says to delete them; the next run puts them back precomposed. Only names who
 is a library path count, so the owner's own files — a file manager's `@Recycle` included — never block a
 sync.
 
-**It compares sizes, not timestamps — and `adb push --sync` is the trap that looks like the whole
-answer.** `--sync` compares timestamps and in practice re-pushes files that are already on the device
-and byte-identical. So both sides are reduced to a manifest of *directory, file, size*, and the plan
-is every source file the device does not already hold at that size.
+**It compares size and modification time, from one listing of each side — and `adb push --sync` is
+the trap that looks like the whole answer.** `--sync` decides file by file inside the push, so there is
+no plan to dry-run, count or weigh against the free space, and it names each device file after the
+share's spelling; it compares timestamps alone, and in practice re-pushed files that were already on
+the device and byte-identical. So both sides are reduced to a manifest of *directory, file, size,
+modification time*, and the plan is every source file the device does not hold at the same size **and**
+the same time. The time is what catches a tag rewritten inside its ID3 padding, which keeps the size:
+ReplayGain's first run does that to most of a library — measured, 9,760 of the 9,998 music files it
+changed — and a plan by size alone would leave the phone holding the old bytes for good. It works
+because `adb push` gives the device copy the source's modification time, so a copy `mt sync` pushed
+matches to the second until the server's file changes; a copy that arrived another way carries a time
+of its own and is sent once. A difference in **either** direction counts, because a file restored from
+a backup comes back with an older time. The plan says how many of its files replace a changed copy,
+and the summary counts new and updated files apart.
 
 **The verification is the next plan.** After a push pass both manifests are read again and the diff
 recomputed, so the run can only finish once every file the library holds is on the device at the right
-size — a stronger claim than "no push reported an error", which a truncated file or a dropped directory
+size and time — a stronger claim than "no push reported an error", which a truncated file or a dropped directory
 level both satisfy. It is also why the two sides' *totals* are never compared: a phone's media folder
 holds the owner's own music, a file manager's `@Recycle` and a player's thumbnail cache, so equal sums
 would be the wrong question and an unequal one the wrong alarm. The device manifest is a lookup table,
@@ -677,7 +687,10 @@ not a mirror; a file the library does not have is simply never looked up.
 
 **Free space is checked before a byte moves**, because the phone deliberately does not hold
 everything. A run that fills the device and then fails on file nine thousand reports a push error,
-which reads like a cable fault.
+which reads like a cable fault. What it weighs is what the run *adds*: a new file's whole size, but only
+what an updated one grew by, since the push replaces the old copy. Weighed by the bytes sent, re-sending
+most of a library after a ReplayGain run would be refused by any phone with less free space than the
+library holds.
 
 **`--mirror` is refused outright, and not for want of an `rm`.** On a car stick everything present is
 a copy of something the server still has, which is the assumption `--delete` rests on. A phone's media

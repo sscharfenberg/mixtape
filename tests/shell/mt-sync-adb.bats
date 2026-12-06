@@ -32,6 +32,18 @@ pushes() {
     LC_ALL=C grep -c '^push ' "$FAKE_ADB_LOG" || true
 }
 
+# One row of the closing summary, laid out as the summary lays it out.
+row() {
+    printf '%-18s %12s' "$1" "$2"
+}
+
+# Give every file under DIR this modification time (epoch seconds) — a device
+# copy whose time no longer matches its source, as a same-size re-tag on the
+# server leaves it.
+set_mtime() {
+    find "$1" -type f -exec perl -e 'utime $ARGV[0], $ARGV[0], @ARGV[1..$#ARGV] or die "$!\n"' "$2" {} +
+}
+
 @test "a fresh device gets every file, spelled precomposed" {
     library
     run_sync music "adb:$DEVICE"
@@ -40,7 +52,7 @@ pushes() {
     [ "$(count_decomposed "$DEVICE")" -eq 0 ]
     lists_exactly "$DEVICE" 'Equilibrium/[2008] Sagas/07 - Heimwärts.mp3'
     lists_exactly "$DEVICE" 'Blue Öyster Cult/[1976] Agents/03 - Reaper.mp3'
-    output_has "files copied                  5"
+    output_has "$(row "new files" 5)"
 }
 
 # A `?` in a file's name and a `:` in a folder's, listed as the share lists them:
@@ -58,7 +70,7 @@ reserved_library() {
     reserved_library
     run_sync music "adb:$DEVICE"
     [ "$status" -eq 0 ]
-    output_has "files copied                  4"
+    output_has "$(row "new files" 4)"
     lists_exactly "$DEVICE" "/06 - What's This$(printf '\357\200\245').mp3"
     lists_exactly "$DEVICE" "/AC$(printf '\357\200\242')DC/[1980] Back in Black/01 - Hells Bells.mp3"
     # Its siblings arrive too: a refused name fails the whole chunk it is
@@ -75,6 +87,33 @@ reserved_library() {
     [ "$status" -eq 0 ]
     output_has "Nothing to do"
     [ "$(pushes)" -eq 0 ]
+}
+
+@test "a same-size copy whose time differs is re-sent, and counted as updated" {
+    library
+    run_sync music "adb:$DEVICE"
+    set_mtime "$DEVICE/Equilibrium" 1500000000
+    : > "$FAKE_ADB_LOG"
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "2 file(s) to copy, 700 B — 2 of them replace a changed copy"
+    output_has "$(row "new files" 0)"
+    output_has "$(row updated 2)"
+    [ "$(pushes)" -eq 2 ]
+    # And they now match: the push carries the source's time across.
+    : > "$FAKE_ADB_LOG"
+    run_sync music "adb:$DEVICE"
+    output_has "Nothing to do"
+}
+
+@test "replacing copies needs room only for what they grew by" {
+    library
+    run_sync music "adb:$DEVICE"
+    set_mtime "$DEVICE" 1500000000
+    export FAKE_DF_FREE_KB=1
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "$(row updated 5)"
 }
 
 @test "a second run finds nothing to do" {
@@ -135,7 +174,7 @@ reserved_library() {
     make_nfd_file "$DEVICE/@Recycle/Mý Own/nöte.txt" 10
     run_sync music "adb:$DEVICE"
     [ "$status" -eq 0 ]
-    output_has "files copied                  5"
+    output_has "$(row "new files" 5)"
     [ "$(count_decomposed "$DEVICE/@Recycle")" -eq 2 ]
 }
 

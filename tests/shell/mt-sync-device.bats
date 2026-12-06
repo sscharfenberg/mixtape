@@ -77,6 +77,28 @@ device_listing() {
     LC_ALL=C grep -qF "./AC$(printf '\357\200\242')DC/[1980] Back in Black/01 - Hells Bells.mp3" "$BATS_TEST_TMPDIR/listing"
 }
 
+# The premise of the plan's time comparison: `adb push` gives the phone's copy
+# the source's modification time, and the phone's toybox `stat` reports it.
+# Without either, every run would re-send every file it had ever pushed — the
+# "Nothing to do" after each push below is what would show it.
+@test "a same-size change reaches the phone, and its copy then matches" {
+    local f="$TEST_MEDIA_ROOT/music/Album/01 - Track.mp3"
+    make_nfd_file "$f" 400
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    run_sync music "adb:$DEVICE"
+    output_has "Nothing to do"
+    # Other bytes at the same size and a later time: a tag rewritten in its padding.
+    head -c 400 /dev/urandom > "$f"
+    perl -e 'my $t = time + 100; utime $t, $t, $ARGV[0] or die "$!\n"' "$f"
+    run_sync music "adb:$DEVICE"
+    [ "$status" -eq 0 ]
+    output_has "1 file(s) to copy, 400 B — 1 of them replace a changed copy"
+    [ "$(adb shell "md5sum '$DEVICE/Album/01 - Track.mp3'" < /dev/null | cut -d' ' -f1)" = "$(md5 -q "$f")" ]
+    run_sync music "adb:$DEVICE"
+    output_has "Nothing to do"
+}
+
 # How many lines of stdin are not in NFC — count_decomposed for a listing that
 # arrives as text, because the phone cannot be `find`-ed from here.
 count_decomposed_lines() {

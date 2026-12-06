@@ -382,9 +382,12 @@ build_media_find() {
 # a sync: the mount does not report modification times reliably, so every run
 # re-sends the entire library unless --size-only is passed.
 #
-# WHY NOT `adb push --sync`, WHICH LOOKS LIKE THE WHOLE ANSWER. It compares
-# timestamps, and in practice re-pushes files that are already on the device and
-# byte-identical. Sizes are compared here instead.
+# WHY NOT `adb push --sync`, WHICH LOOKS LIKE THE WHOLE ANSWER. It decides file by
+# file inside the push, so there is no plan to dry-run, count, or weigh against
+# the device's free space, and it names each device file after the source's —
+# the share's — spelling. It compares timestamps alone, and in practice
+# re-pushed files that were already on the device and byte-identical. Here each
+# side is listed once and compared by size and modification time (adb_todo).
 #
 # NO ssh IN THIS HALF. `adb push` reads a LOCAL path, so the source is
 # LOCAL_MEDIA_ROOT — the share this workstation already mounts — and HOST is
@@ -532,8 +535,9 @@ adb_remote_dir() {
     fi
 }
 
-# `stat`'s "size path" turned into the manifest's three columns — the
-# area-relative directory, the file, the size in bytes. One copy of it, because
+# `stat`'s "size mtime path" turned into the manifest's four columns — the
+# area-relative directory, the file, the size in bytes, the modification time
+# in seconds since the epoch. One copy of it, because
 # both sides are compared field by field and a formatter written twice can
 # disagree with itself.
 #
@@ -547,12 +551,13 @@ adb_remote_dir() {
 # A TAB separates the fields because every other plausible character occurs in
 # this library's names; no file in it contains a tab.
 ADB_MANIFEST_AWK='
-    { size = $1 + 0
+    { size = $1 + 0; mtime = $2 + 0
       path = substr($0, index($0, " ") + 1)
+      path = substr(path, index(path, " ") + 1)
       sub(/^\.\//, "", path)
       base = path; sub(/^.*\//, "", base)
       dir  = path; if (sub(/\/[^\/]*$/, "", dir) == 0) dir = "."
-      printf "%s\t%s\t%d\n", dir, base, size }'
+      printf "%s\t%s\t%d\t%d\n", dir, base, size, mtime }'
 
 # The source side. `find .` from INSIDE the area, so the paths are relative
 # without any prefix arithmetic, and sorted under LC_ALL=C so the order is by
@@ -567,7 +572,7 @@ ADB_MANIFEST_AWK='
 # A FOURTH COLUMN KEEPS THE PATH AS THE SHARE LISTED IT, which is the one
 # spelling the share is sure to open (see *Two spellings, one for each end*
 # above). It rides along unread by the comparison: both manifests are matched on
-# the first three columns, which the shared formatter keeps identical in shape.
+# the first four columns, which the shared formatter keeps identical in shape.
 # The lines pair up by position because `nfc`, the formatter and `sfm_encode`
 # each turn one line into one line.
 adb_manifest_source() {
@@ -575,10 +580,10 @@ adb_manifest_source() {
     # alone ends at the pipe, so `stat` is handed relative paths and run in the
     # directory this script was started in — where it reports every one of them
     # as missing and the manifest comes back empty.
-    ( cd "$ADB_SRC" && find "${MEDIA_FIND[@]}" | xargs -0 stat -f '%z %N' ) > "$ADB_TMP/src.raw"
+    ( cd "$ADB_SRC" && find "${MEDIA_FIND[@]}" | xargs -0 stat -f '%z %m %N' ) > "$ADB_TMP/src.raw"
 
     nfc < "$ADB_TMP/src.raw" | LC_ALL=C awk "$ADB_MANIFEST_AWK" | sfm_encode > "$ADB_TMP/src.server"
-    LC_ALL=C sed 's/^[0-9]* //; s|^\./||' "$ADB_TMP/src.raw" > "$ADB_TMP/src.listed"
+    LC_ALL=C sed 's/^[0-9]* [0-9]* //; s|^\./||' "$ADB_TMP/src.raw" > "$ADB_TMP/src.listed"
     LC_ALL=C paste "$ADB_TMP/src.server" "$ADB_TMP/src.listed" | LC_ALL=C sort > "$ADB_TMP/src.tsv"
 }
 
@@ -587,8 +592,8 @@ adb_manifest_source() {
 #
 # THE DEVICE SIDE IS A LOOKUP TABLE, NOT A MIRROR, which is why it filters
 # nothing. The only question ever asked of it is whether one source file is
-# present at the right size, so a file the library does not have is never looked
-# up. That is the right answer for a phone, where the same folder holds the
+# present at the right size and time, so a file the library does not have is
+# never looked up. That is the right answer for a phone, where the same folder holds the
 # owner's own music, a file manager's @Recycle and a player's .thumbnails —
 # nothing here deletes, so nothing here has to decide what those are.
 #
@@ -603,7 +608,7 @@ adb_manifest_source() {
 adb_manifest_device() {
     local rc
     rc=0
-    adb shell "cd $(shq "$DEVICE_DIR") || exit 9; find . -type f -exec stat -c '%s %n' {} + 2>/dev/null; exit 0" \
+    adb shell "cd $(shq "$DEVICE_DIR") || exit 9; find . -type f -exec stat -c '%s %Y %n' {} + 2>/dev/null; exit 0" \
         </dev/null > "$ADB_TMP/dev.raw" || rc=$?
     if [[ $rc != 0 ]]; then
         fail "could not read '$DEVICE_DIR' on the device (adb exited $rc)"
@@ -678,7 +683,19 @@ adb_check_spelling() {
         "     precomposed. Nothing has been copied.")"
 }
 
-# The plan: every source file the device does not already have at that size.
+# The plan: every source file the device does not hold at the same size AND the
+# same modification time, each marked `new` or `updated` in a column of its own.
+#
+# THE TIME CATCHES WHAT THE SIZE CANNOT: a tag rewritten inside its ID3 padding.
+# ReplayGain's first run does that to most of a library — measured, 9,760 of the
+# 9,998 music files it changed kept their size — and a plan by size alone leaves
+# the phone holding the old bytes for good, with nothing reporting it. It works
+# because `adb push` gives the device copy the source's modification time
+# (pinned in mt-sync-device.bats), so a copy this script pushed matches to the
+# second until the server's file changes; a copy that arrived another way — a
+# file manager, an MTP mount — carries a time of its own and is sent once.
+# EITHER DIRECTION COUNTS, not only "the server's is newer": a file restored
+# from a backup comes back with its OLDER time and different bytes.
 #
 # THE DEVICE FILE IS MATCHED BY FILENAME, NOT BY THE USUAL `NR == FNR`. When the
 # device side is empty — a fresh phone, the exact case this exists for — awk
@@ -689,15 +706,33 @@ adb_check_spelling() {
 # `key in have` rather than comparing a fetched size directly, because an unset
 # array element is numerically zero: a zero-byte source file would otherwise read
 # as present on a device that has never seen it.
+#
+# THE FREE SPACE IT NEEDS IS NOT THE BYTES IT SENDS. A new file takes its whole
+# size, an updated one only what it grew by, because the push replaces the old
+# copy. Re-sending most of a library to a phone with less free space than that
+# is the normal case after a ReplayGain run, and weighing it whole would refuse
+# it. Written to a file of its own, since awk cannot set a shell variable.
 adb_todo() {
-    LC_ALL=C awk -F'\t' -v devf="$ADB_TMP/dev.tsv" '
+    LC_ALL=C awk -F'\t' -v devf="$ADB_TMP/dev.tsv" -v needf="$ADB_TMP/need" '
         { key = $1 "\t" $2 }
-        FILENAME == devf { have[key] = 1; size[key] = $3; next }
-        !(key in have) || size[key] != $3 { print }
+        FILENAME == devf { have[key] = 1; size[key] = $3; mtime[key] = $4; next }
+        {
+            if (!(key in have)) {
+                kind = "new"; need += $3
+            } else if (size[key] != $3 || mtime[key] != $4) {
+                kind = "updated"; if ($3 > size[key]) need += $3 - size[key]
+            } else {
+                next
+            }
+            printf "%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, kind, $5
+        }
+        END { printf "%d\n", need + 0 > needf }
     ' "$ADB_TMP/dev.tsv" "$ADB_TMP/src.tsv" > "$ADB_TMP/todo"
 
     TODO_FILES="$(wc -l < "$ADB_TMP/todo" | tr -d ' ')"
     TODO_BYTES="$(LC_ALL=C awk -F'\t' '{ b += $3 } END { printf "%d", b + 0 }' "$ADB_TMP/todo")"
+    TODO_UPDATED="$(LC_ALL=C awk -F'\t' '$5 == "updated" { n++ } END { printf "%d", n + 0 }' "$ADB_TMP/todo")"
+    TODO_NEED_BYTES="$(cat "$ADB_TMP/need")"
 }
 
 # A plan line as a reader recognises it. The manifest keeps the directory and the
@@ -817,16 +852,17 @@ adb_push_group() {
 # thirteen hundred. The private descriptor is the structural fix; the redirect
 # also stops `adb shell` waiting on a terminal that is not there.
 adb_push_pass() {
-    local dir base size listed cur landed gbytes nfiles tab
+    local dir base size mtime kind listed cur landed gbytes nfiles nupdated tab
     local -a files
     cur=""
     files=()
     gbytes=0
     nfiles=0
+    nupdated=0
     landed=0
     tab="$(printf '\t')"
 
-    while IFS="$tab" read -r dir base size listed <&3; do
+    while IFS="$tab" read -r dir base size mtime kind listed <&3; do
         if [[ -z $base ]]; then
             continue
         fi
@@ -840,6 +876,7 @@ adb_push_pass() {
             if adb_push_group "$cur" ${files[@]+"${files[@]}"}; then
                 landed=$((landed + nfiles))
                 ADB_PUSHED_FILES=$((ADB_PUSHED_FILES + nfiles))
+                ADB_PUSHED_UPDATED=$((ADB_PUSHED_UPDATED + nupdated))
                 ADB_PUSHED_BYTES=$((ADB_PUSHED_BYTES + gbytes))
                 ADB_PUSHED_DIRS=$((ADB_PUSHED_DIRS + 1))
             fi
@@ -847,11 +884,15 @@ adb_push_pass() {
             files=()
             gbytes=0
             nfiles=0
+            nupdated=0
         fi
 
         cur="$dir"
         files+=("$base" "$listed")
         nfiles=$((nfiles + 1))
+        if [[ $kind == updated ]]; then
+            nupdated=$((nupdated + 1))
+        fi
         gbytes=$((gbytes + size))
     done 3< "$ADB_TMP/todo"
 
@@ -859,6 +900,7 @@ adb_push_pass() {
         if adb_push_group "$cur" ${files[@]+"${files[@]}"}; then
             landed=$((landed + nfiles))
             ADB_PUSHED_FILES=$((ADB_PUSHED_FILES + nfiles))
+            ADB_PUSHED_UPDATED=$((ADB_PUSHED_UPDATED + nupdated))
             ADB_PUSHED_BYTES=$((ADB_PUSHED_BYTES + gbytes))
             ADB_PUSHED_DIRS=$((ADB_PUSHED_DIRS + 1))
         fi
@@ -972,7 +1014,14 @@ run_adb() {
     adb_manifest_device
     adb_todo
 
-    note "$(commify "$TODO_FILES") file(s) to copy, $(human_bytes "$TODO_BYTES")"
+    # How many of them replace a copy already on the device, because that is the
+    # number a reader checks the plan against: new files are what they added,
+    # replacements are what changed underneath the phone.
+    if [[ $TODO_FILES == 0 ]]; then
+        note "0 file(s) to copy, 0 B"
+    else
+        note "$(commify "$TODO_FILES") file(s) to copy, $(human_bytes "$TODO_BYTES") — $(commify "$TODO_UPDATED") of them replace a changed copy"
+    fi
 
     if [[ $DRY == 1 ]]; then
         LC_ALL=C awk -F'\t' "$ADB_PATH_AWK" "$ADB_TMP/todo"
@@ -992,16 +1041,17 @@ run_adb() {
     # means the run finds out the slow way.
     free_kb="$(adb shell "df -k $(shq "$DEVICE_DIR")" </dev/null | tr -d '\r' \
         | awk 'NR > 1 && NF >= 4 { print $4; exit }')"
-    need_kb=$(( (TODO_BYTES + 1023) / 1024 ))
+    need_kb=$(( (TODO_NEED_BYTES + 1023) / 1024 ))
     if [[ ${free_kb:-} =~ ^[0-9]+$ && $need_kb -gt $free_kb ]]; then
         fail "$(printf '%s\n' \
-            "this needs $(human_bytes "$TODO_BYTES") and the device has $(human_bytes $((free_kb * 1024))) free." \
+            "this needs $(human_bytes "$TODO_NEED_BYTES") more and the device has $(human_bytes $((free_kb * 1024))) free." \
             "     Nothing has been copied — free space on the phone, or send less of the library.")"
     fi
 
     # --- Transfer, verifying by re-planning --------------------------------
     started="$SECONDS"
     ADB_PUSHED_FILES=0
+    ADB_PUSHED_UPDATED=0
     ADB_PUSHED_DIRS=0
     ADB_PUSHED_BYTES=0
 
@@ -1015,9 +1065,9 @@ run_adb() {
 
         # THE VERIFICATION IS THE NEXT PLAN. Both manifests are read again and
         # the diff recomputed, so the loop can only end once every file the
-        # library holds is on the device at the right size. That is a stronger
-        # claim than "no push reported an error", which a truncated file or a
-        # dropped directory level both satisfy — and it is why this does not
+        # library holds is on the device at the right size and time. That is a
+        # stronger claim than "no push reported an error", which a truncated
+        # file or a dropped directory level both satisfy — and it is why this does not
         # compare totals instead: the device's folder holds the owner's own
         # files, so equal sums would be the wrong question and an unequal one
         # the wrong alarm.
@@ -1057,7 +1107,8 @@ run_adb() {
     printf '\n'
     note "  $AREA → adb:$DEVICE_DIR"
     printf '  %s\n' "$RULE"
-    printf '  %-18s %12s\n' "files copied"  "$(commify "$ADB_PUSHED_FILES")"
+    printf '  %-18s %12s\n' "new files"     "$(commify $((ADB_PUSHED_FILES - ADB_PUSHED_UPDATED)))"
+    printf '  %-18s %12s\n' "updated"       "$(commify "$ADB_PUSHED_UPDATED")"
     printf '  %-18s %12s\n' "directories"   "$(commify "$ADB_PUSHED_DIRS")"
     printf '  %-18s %12s%s\n' "transferred" "$(human_bytes "${ADB_PUSHED_BYTES:-0}")" "$rate"
     printf '  %-18s %12s\n' "elapsed"       "$(printf '%dm %02ds' $((elapsed / 60)) $((elapsed % 60)))"
