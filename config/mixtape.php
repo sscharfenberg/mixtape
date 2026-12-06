@@ -165,6 +165,36 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | The instance's calendar
+    |--------------------------------------------------------------------------
+    |
+    | `timezone` — the zone this instance's readers live in, which decides where a
+    | DAY and a YEAR begin for the listening history (`/history`, paged over days)
+    | and the year in listening (`/history/year`, its months, busiest day and
+    | longest run, and which year is "this year"). In `Europe/Berlin` a listen at
+    | 00:30 belongs to that morning rather than to the evening before, and New
+    | Year's first hour to the new year.
+    |
+    | It is NOT `app.timezone`, and that one stays UTC: every timestamp is stored
+    | and read in `app.timezone`, so changing it would shift every stored time by
+    | the offset. Storage never converts; only the bucketing does, in one place
+    | (App\Support\InstanceCalendar).
+    |
+    | A canonical IANA identifier — a Region/City name such as `Europe/Berlin`, or
+    | `UTC`, the default. Blank behaves as absent. Never an offset or an abbreviation
+    | (`+01:00`, `CET`): a fixed offset is wrong for half the year, and the zone's
+    | own rules are what carry its DST changes. Anything else is refused WHERE IT IS
+    | USED — the history pages answer 500 with the variable and the bad value in
+    | the log, while every other page keeps working (InstanceCalendar argues that
+    | against a silent UTC fallback and against a boot-time check). After changing
+    | it on a cached box, run `config:cache`.
+    |
+    */
+
+    'timezone' => env('MIXTAPE_TIMEZONE', 'UTC'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Playlists
     |--------------------------------------------------------------------------
     |

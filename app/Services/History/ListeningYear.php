@@ -10,6 +10,7 @@ use App\Models\Play;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\Music\ArtistCredits;
+use App\Support\InstanceCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -30,15 +31,23 @@ use Illuminate\Support\Facades\DB;
  * and the same total the music stats card calls "listened". A track with no duration adds
  * nothing rather than guessing.
  *
- * THE YEAR IS THE APPLICATION'S CALENDAR YEAR (`config('app.timezone')`, which `played_at` is
- * stored in), for the reason the history page gives for its day boundary: a per-reader boundary
- * would need a timezone sent up, and it would only move New Year's Eve's small hours.
+ * THE YEAR IS THE INSTANCE'S CALENDAR YEAR — `mixtape.timezone` (MIXTAPE_TIMEZONE), while
+ * `played_at` stays stored in UTC. In Berlin, New Year's first hour is 23:00–24:00 UTC on the
+ * 31st and belongs to the new year; so do its days, months and "this year".
+ * App\Support\InstanceCalendar owns the conversion, the same one the history page cuts its days
+ * with, so a listen sits on the same day on both pages.
  *
- * ONE RANGE, `[1 Jan, 1 Jan next year)`, on `plays (user_id, played_at)` — the index the
- * migration calls "a user's history feed" — under every query here. The calendar figures (the
- * months, the busiest day, the longest run of days) come from ONE grouped read of the year's
- * days rather than a query each: at most 366 rows, and three figures that cannot disagree about
- * which day a listen fell on.
+ * ONE RANGE, `[local midnight 1 Jan, local midnight 1 Jan next year)` converted to stored time,
+ * on `plays (user_id, played_at)` — the index the migration calls "a user's history feed" —
+ * under every query here. The rankings and totals group in SQL inside it, since which listens
+ * the range admits is the only calendar question they ask.
+ *
+ * THE CALENDAR FIGURES (the months, the busiest day, the longest run of days) come from ONE read
+ * of the year's listens, bucketed into local days in PHP rather than a query each — so the three
+ * cannot disagree about which day a listen fell on. In PHP because a local day is not one
+ * portable SQL expression (`date(played_at)` is the UTC day, and the engines shift a timestamp
+ * in different spellings), and one row per listen is cheap: measured on the live instance, the
+ * heaviest reader has 549 listens in all.
  *
  * RANKINGS ARE TOTAL ORDERS — listens, then the name, then the id — so the top five of a tie are
  * the same five on every load (search.md argues the same for its `LIMIT 5`).
@@ -57,11 +66,14 @@ final class ListeningYear
      * The first and the last listen bound the span (two index probes), and each year inside it
      * is asked whether it holds a listen at all, so a gap year is not offered as a page that
      * could only say "nothing". A handful of probes for an app that has existed a few years.
+     * Both ends are read as the instance's calendar years, so a first listen at 23:30 UTC on
+     * New Year's Eve opens the span in the year Berlin was already in.
      *
      * @return list<int>
      */
     public static function years(User $user): array
     {
+        $calendar = InstanceCalendar::configured();
         $plays = fn () => Play::query()->where('user_id', $user->id);
         $first = $plays()->min('played_at');
         $last = $plays()->max('played_at');
@@ -71,8 +83,8 @@ final class ListeningYear
         }
 
         $years = [];
-        for ($year = (int) substr((string) $last, 0, 4); $year >= (int) substr((string) $first, 0, 4); $year--) {
-            [$from, $until] = self::bounds($year);
+        for ($year = $calendar->yearOf((string) $last); $year >= $calendar->yearOf((string) $first); $year--) {
+            [$from, $until] = $calendar->year($year);
             if ($plays()->where('played_at', '>=', $from)->where('played_at', '<', $until)->exists()) {
                 $years[] = $year;
             }
@@ -114,23 +126,16 @@ final class ListeningYear
     }
 
     /**
-     * The year as a half-open range of stored timestamps — `[from, until)`, so a listen at
-     * 23:59:59.5 on New Year's Eve belongs to the year it happened in and nothing falls between.
-     *
-     * @return array{string, string}
-     */
-    private static function bounds(int $year): array
-    {
-        return [sprintf('%04d-01-01 00:00:00', $year), sprintf('%04d-01-01 00:00:00', $year + 1)];
-    }
-
-    /**
      * The reader's listens in the year, joined to the tracks they were of — the base every
      * figure here narrows and groups.
+     *
+     * The year is a half-open range of stored timestamps (InstanceCalendar::year), so a listen
+     * at 23:59:59.5 local on New Year's Eve belongs to the year it happened in and nothing falls
+     * between two years.
      */
     private static function plays(User $user, int $year): Builder
     {
-        [$from, $until] = self::bounds($year);
+        [$from, $until] = InstanceCalendar::configured()->year($year);
 
         return DB::table('plays')
             ->join('tracks', 'tracks.id', '=', 'plays.track_id')
@@ -140,28 +145,34 @@ final class ListeningYear
     }
 
     /**
-     * Each day of the year that had listening in it, oldest first, with its listens and seconds.
+     * Each local day of the year that had listening in it, oldest first, with its listens and
+     * seconds — the one read every calendar figure on the page is derived from.
      *
-     * `date(played_at)` for the grouping because it is the one spelling Postgres and sqlite agree
-     * on (the history page's controller records the measurement).
+     * One row per listen (its instant and its track's length), bucketed here rather than grouped
+     * in SQL, because the day is the instance's local one and no single SQL spelling of that runs
+     * on both engines (the class docblock has the measurement that makes the read cheap). Read in
+     * `played_at` order, so the days arrive oldest first. A track with no duration adds a listen
+     * and no seconds, as `coalesce` does in the grouped figures.
      *
      * @return list<array{date: string, plays: int, seconds: float}>
      */
     private static function days(User $user, int $year): array
     {
-        return self::plays($user, $year)
-            ->selectRaw('date(plays.played_at) as day')
-            ->selectRaw('count(*) as plays')
-            ->selectRaw('coalesce(sum(tracks.duration), 0) as seconds')
-            ->groupBy(DB::raw('date(plays.played_at)'))
-            ->orderBy('day')
-            ->get()
-            ->map(fn (object $row): array => [
-                'date' => substr((string) $row->day, 0, 10),
-                'plays' => (int) $row->plays,
-                'seconds' => (float) $row->seconds,
-            ])
-            ->all();
+        $calendar = InstanceCalendar::configured();
+        $days = [];
+
+        $listens = self::plays($user, $year)
+            ->orderBy('plays.played_at')
+            ->get(['plays.played_at', 'tracks.duration']);
+
+        foreach ($listens as $listen) {
+            $date = $calendar->dayOf((string) $listen->played_at);
+            $days[$date] ??= ['date' => $date, 'plays' => 0, 'seconds' => 0.0];
+            $days[$date]['plays']++;
+            $days[$date]['seconds'] += (float) ($listen->duration ?? 0);
+        }
+
+        return array_values($days);
     }
 
     /**
@@ -229,8 +240,9 @@ final class ListeningYear
      * The longest run of consecutive days with any listening in them, with where it began and
      * ended. A tie goes to the earlier run. Null for a year with no listening.
      *
-     * Walked in PHP over the days the grouped read already returned: "consecutive" is calendar
-     * arithmetic on at most 366 dates, which neither engine spells the same way.
+     * Walked over the local days `days()` already bucketed: "consecutive" is calendar arithmetic
+     * on at most 366 dates, which neither engine spells the same way. The dates are local DAYS,
+     * not instants, so parsing them in the default zone and stepping a day is exact.
      *
      * @param  list<array{date: string, plays: int, seconds: float}>  $days
      * @return array{days: int, from: string, to: string}|null

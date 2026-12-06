@@ -23,8 +23,9 @@ import { expect, test } from "../support/test";
  * (E2ESeeder::seedPlays), and it records none of its own. Other specs on that account may add
  * listens, so nothing here asserts a count — only what the listens there are must produce.
  *
- * THE YEAR IS THE SERVER'S, and the server's calendar is UTC (`config('app.timezone')`), so the
- * expected year is read in UTC too.
+ * THE YEAR IS THE SERVER'S — the instance's calendar, `mixtape.timezone` — and the harness pins
+ * that to UTC (MIXTAPE_TIMEZONE in support/environment.ts), so the expected year is read in UTC
+ * too.
  */
 
 /** The calendar year the server files today's listens under. */

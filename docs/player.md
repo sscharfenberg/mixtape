@@ -531,18 +531,42 @@ one column is a setting nobody came here to make). Every play on the page travel
 Accordion's panels are `v-if`, so nothing is built until a day is opened — one request per page
 rather than one per day, against a payload bounded by how much a person can physically listen to.
 
-**`date(played_at)` is portable**, which is why the grouping is spelled that way rather than with
-`to_char` or `strftime`: Postgres serves this app, sqlite serves its tests, and both answer
-`date(x)` with `YYYY-MM-DD`. Verified against both. The day boundary is the **application's**
-(`config('app.timezone')`), not the browser's — a per-reader boundary would mean sending a
-timezone up with the request, and the only listening it would move is between local midnight and
-the app's, where keeping an evening together in one section is arguably the better answer anyway.
+**A day is the instance's local day.** `played_at` is stored in `app.timezone`, which stays UTC —
+changing it would shift every stored time — while the day a reader means is cut at the midnight of
+**`mixtape.timezone`** (`MIXTAPE_TIMEZONE`, default `UTC`, for example `Europe/Berlin`). So with
+Berlin set, a listen at 00:30 is that morning's, not the evening before's, in
+winter time and in summer time alike. One zone for the instance rather than one per reader: a
+per-reader boundary would need a timezone sent up with every request and would make two readers'
+"Saturday" different spans of the same rows, for an instance whose readers share a clock.
+`App\Support\InstanceCalendar` owns the conversion, for this page and the year page alike.
 
-**Two queries, and the second is a range.** Having the page's days, their plays could be fetched
-with `whereIn(date(played_at), …)` — a scan, since no index serves an expression. But a page's days
-are *consecutive* in the descending sequence of days that have plays, so everything between the
-oldest and the newest of them belongs to one of them: a `BETWEEN` on `played_at` answers the same
-rows and rides `plays (user_id, played_at)`, the index the migration calls "a user's history feed".
+- **A real zone, never an offset.** The value must be a canonical IANA identifier (a Region/City, or
+  `UTC`), whose rules carry the DST changes: `+01:00` is wrong for half the year, and a local day is
+  23 or 25 hours long twice a year, so every range is built from two local midnights rather than by
+  adding 24 hours.
+- **An invalid value fails loudly, where it is used.** The history and year pages answer 500 with
+  `MIXTAPE_TIMEZONE "…" is not a canonical IANA timezone identifier` in the log; every other page
+  keeps working. A silent fallback to UTC would file every small-hours listen under the wrong day
+  with nothing saying so, and a boot-time check would take the whole site down — share links
+  included — for a setting two pages read (`config:cache` clears the old cache before it evaluates,
+  so not even a deploy could fall back to it).
+- **Bucketed in PHP, one code path for both engines.** A local day is not one portable SQL
+  expression: `date(played_at)` is the UTC day, and the spellings that shift it (`AT TIME ZONE`,
+  sqlite's modifiers) differ per engine, so the production half would be the one no test runs. The
+  page reads the reader's `played_at` column alone, in index order, and turns each instant into a
+  local day — measured on the live instance, three readers have listened and the heaviest has 549
+  listens in all, and a conversion costs under a microsecond.
+- **The page is told the zone.** `timezone` travels as a prop and each row formats its clock (and its
+  announced date) in it, so a listen at 00:30 under the heading for the 15th does not read "23:30" in
+  a browser an hour to the west. The heading itself is the raw `YYYY-MM-DD` formatted as a day, never
+  as an instant (`formatDay`).
+
+**Two queries, and the second is a range.** Having the page's days, their plays are fetched as
+`[local midnight starting the oldest, local midnight ending the newest)`, converted to stored time.
+A page's days are *consecutive* in the descending sequence of days that have plays, so everything in
+that span belongs to one of them: a range on `played_at` answers exactly those rows and rides
+`plays (user_id, played_at)`, the index the migration calls "a user's history feed" — where a
+`whereIn` on an expression of the column could only scan.
 
 **A row is for reading, not for playing.** Every other listing of tracks in this app can start
 audio; this one deliberately cannot — a history that could add to itself would be the wrong page —
@@ -568,7 +592,9 @@ rows **summed by calendar year** rather than listed — listening time, listens,
 artists, days, the longest run of consecutive days, the busiest day, a column per month, and five
 top-five lists. `App\Services\History\ListeningYear` computes all of it; the controller only
 picks the year. Without one in the URL it opens on the current year if that has listening, else
-the latest year that does — in early January last year is the interesting one.
+the latest year that does — in early January last year is the interesting one. "Current" is the
+instance's calendar too: at 00:30 on New Year's Day in Berlin it is already the new year, while UTC
+is still in the old one.
 
 **The same grain as every other play count.** A listen is a row counted against the track played
 (see *What counts as a play* below), an artist is credited as the performer-plus-album-artist union
@@ -581,11 +607,15 @@ length, and "11 hours" says more about a book than "40 chapters".
 honest reading of a log that stores events rather than seconds, and the same total the music stats
 card calls "Hörzeit".
 
-**The year is a half-open range** on `played_at`, `[1 Jan, 1 Jan next year)`, in the application's
-timezone for the reason the day boundary above gives. Every query rides `plays (user_id,
-played_at)`. The months, the busiest day and the streak come from **one** grouped read of the
-year's days (at most 366 rows) walked in PHP, so the three cannot disagree about which day a listen
-fell on, and "consecutive" is calendar arithmetic neither engine spells the same way.
+**The year is a half-open range** on `played_at`, `[1 Jan, 1 Jan next year)` at the instance's
+local midnight (see *A day is the instance's local day* above), converted to stored time — in Berlin
+a year begins at 23:00 UTC on New Year's Eve, so the first hour of the new year is the new year's.
+Every query rides `plays (user_id, played_at)`, and the rankings and totals group in SQL inside the
+range. The months, the busiest day and the streak come from **one** read of the year's listens,
+bucketed into local days in PHP by the same `InstanceCalendar` the history page uses — so the three
+cannot disagree about which day a listen fell on, a listen sits on the same day on both pages, and
+"consecutive" is calendar arithmetic over at most 366 dates rather than something either engine has
+to spell.
 
 **Rankings are total orders** — listens, then name, then id — so a tie shows the same five on every
 load. **The years offered are the years with listening** (a gap year is not a link), drawn as links

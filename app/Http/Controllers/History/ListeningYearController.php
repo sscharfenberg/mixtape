@@ -6,6 +6,7 @@ namespace App\Http\Controllers\History;
 
 use App\Http\Controllers\Controller;
 use App\Services\History\ListeningYear;
+use App\Support\InstanceCalendar;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,8 +21,11 @@ use Inertia\Response;
  *
  * WITHOUT A YEAR IT OPENS ON THE ONE A READER MEANS: the current year when it has listening in
  * it, otherwise the latest year that does (in early January, last year is the interesting one).
- * The URL then names no year, which is right for the history page's link — "your year" — while
- * the switcher's links each name theirs, so any year is bookmarkable.
+ * "Current" is the instance's calendar (App\Support\InstanceCalendar), the same one the year's
+ * listens are counted on — in Berlin, half past midnight on New Year's Day is already the new
+ * year while UTC is still in the old one. The URL then names no year, which is right for the
+ * history page's link — "your year" — while the switcher's links each name theirs, so any year
+ * is bookmarkable.
  *
  * NO FORM REQUEST, and that is the honest shape rather than an omission: the one input is the
  * year in the path, which the router already narrows to 1900–2099, and there is no subject to
@@ -36,7 +40,7 @@ class ListeningYearController extends Controller
     {
         $user = $request->user();
         $years = ListeningYear::years($user);
-        $current = (int) now()->year;
+        $current = InstanceCalendar::configured()->currentYear();
 
         $shown = $year !== null
             ? (int) $year

@@ -29,6 +29,9 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- UTC whatever a developer's .env says: the history tests read days in UTC unless they
+             set `mixtape.timezone` themselves, and a Berlin .env would move every one of them. -->
+        <env name="MIXTAPE_TIMEZONE" value="UTC"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

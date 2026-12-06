@@ -16,8 +16,9 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  *   - THE KIND PICKS THREE GLYPHS AND A WORD. A song and a chapter differ in nothing else — both
  *     have a title, a credit and a container — so an `author` glyph on a song, or "Song" over a
  *     book, is a mistake with no other symptom.
- *   - THE CLOCK IS THE READER'S. The server sends an instant and knows neither their timezone
- *     nor their language.
+ *   - THE CLOCK IS IN THE READER'S LANGUAGE AND THE INSTANCE'S ZONE. The server sends a raw
+ *     instant and the zone it cut the days in; the row formats the one in the other, so its
+ *     time and date agree with the heading above it whatever zone the browser is in.
  *   - IT SHOWS THE TIME AND ANNOUNCES THE DATE. Under a heading that already says which day it
  *     is, a date on every row is noise — but read on its own by a screen reader, "23:30" is a
  *     time attached to nothing.
@@ -37,8 +38,9 @@ const play = (overrides: Partial<HistoryPlay> = {}): HistoryPlay => ({
     ...overrides
 });
 
-/** Mount one row. */
-const row = (overrides: Partial<HistoryPlay> = {}) => mountApp(HistoryRow, { props: { play: play(overrides) } });
+/** Mount one row, on a UTC instance unless a test names another zone. */
+const row = (overrides: Partial<HistoryPlay> = {}, timezone = "UTC") =>
+    mountApp(HistoryRow, { props: { play: play(overrides), timezone } });
 
 /** The row's glyphs, in DOM order — the kind pip, then one per fact. */
 const glyphs = (wrapper: ReturnType<typeof row>) =>
@@ -89,6 +91,18 @@ describe("HistoryRow", () => {
 
         expect(wrapper.find(".history-row__when .sr-only").text()).toBe(
             translate("history.playedAt").replace("{date}", "16.08.2026, 21:30:00")
+        );
+    });
+
+    it("reads the clock and the announced date in the instance's zone, not the browser's", () => {
+        // The suite's browser is UTC; the instance is Berlin, where this listen was 00:30 on the
+        // 15th — the day of the heading the server put it under. In the browser's zone it would
+        // be 23:30 on the 14th, both on screen and read aloud.
+        const wrapper = row({ playedAt: "2026-03-14T23:30:00+00:00" }, "Europe/Berlin");
+
+        expect(wrapper.find(".history-row__when [aria-hidden]").text()).toBe("00:30");
+        expect(wrapper.find(".history-row__when .sr-only").text()).toBe(
+            translate("history.playedAt").replace("{date}", "15.03.2026, 00:30:00")
         );
     });
 

@@ -130,6 +130,13 @@ export const serverEnv: Record<string, string> = {
     MIXTAPE_AUDIOBOOKS_PATH: MEDIA_ROOT,
     MIXTAPE_STREAM_INTERNAL_PREFIX: "",
     /*
+     * The instance's calendar pinned to UTC, the same zone as the browser (`timezoneId` in
+     * playwright.config.ts), for the reason the prefix above is pinned: a developer's `.env`
+     * naming their own zone would move the history's days and "this year" under the specs
+     * that compute them in UTC.
+     */
+    MIXTAPE_TIMEZONE: "UTC",
+    /*
      * The Content-Security-Policy ENFORCED, where production may still run it report-only:
      * every spec then loads every page under the policy for real, and the guard in test.ts
      * fails any test that trips it. `content-security-policy.spec.ts` checks this took effect,

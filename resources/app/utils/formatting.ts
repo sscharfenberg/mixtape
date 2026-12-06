@@ -86,6 +86,33 @@ export const formatClock = (seconds: number | null): string | null => {
 };
 
 /**
+ * An `Intl.DateTimeFormat` reading instants in `timeZone`, or in the viewer's own zone when this
+ * browser does not know that name.
+ *
+ * The server accepts any identifier in PHP's bundled tz database, which is often newer than a
+ * browser's ICU data — an older Safari or Android WebView predates names such as `Europe/Kyiv` —
+ * and an unknown zone makes the constructor THROW a RangeError. Thrown from a row's computed,
+ * that takes the whole page with it; a clock read in the viewer's zone is off by an offset at
+ * worst. Anything else that throws (a bad locale) is rethrown untouched.
+ *
+ * @param options  the formatter's options, minus the zone
+ * @param timeZone IANA zone; omitted → the viewer's own
+ */
+const zonedFormatter = (
+    locale: string,
+    options: Intl.DateTimeFormatOptions,
+    timeZone?: string
+): Intl.DateTimeFormat => {
+    try {
+        return new Intl.DateTimeFormat(locale, { ...options, timeZone });
+    } catch (error) {
+        if (timeZone === undefined || !(error instanceof RangeError)) throw error;
+
+        return new Intl.DateTimeFormat(locale, options);
+    }
+};
+
+/**
  * An ISO-8601 timestamp as a locale-formatted date + time, to the second
  * (de → "28.07.2026, 14:23:05", en → "Jul 28, 2026, 2:23:05 PM").
  *
@@ -95,16 +122,22 @@ export const formatClock = (seconds: number | null): string | null => {
  * null for a missing or unparseable value, so a caller can drop the row rather
  * than print "Invalid Date".
  *
- * @param iso    ISO-8601 timestamp (with offset), or null
- * @param locale BCP-47 locale tag (the app's active locale)
+ * `timeZone` overrides the viewer's zone for an instant that sits on a calendar the
+ * SERVER cut — the listening history, whose days are the instance's — so the date it
+ * names is the day of the heading above it rather than the viewer's.
+ *
+ * @param iso      ISO-8601 timestamp (with offset), or null
+ * @param locale   BCP-47 locale tag (the app's active locale)
+ * @param timeZone IANA zone to read the instant in; omitted, or unknown to this browser →
+ *                 the viewer's own
  */
-export const formatDateTime = (iso: string | null, locale: string): string | null => {
+export const formatDateTime = (iso: string | null, locale: string, timeZone?: string): string | null => {
     if (!iso) return null;
 
     const parsed = new Date(iso);
     if (Number.isNaN(parsed.getTime())) return null;
 
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(parsed);
+    return zonedFormatter(locale, { dateStyle: "medium", timeStyle: "medium" }, timeZone).format(parsed);
 };
 
 /**
@@ -208,16 +241,22 @@ export const formatHoursOrMinutes = (seconds: number, locale: string): string =>
  * the minutes that tell one listen from the next. Callers that need the whole instant — a
  * tooltip, an accessible name — ask {@link formatDateTime} for it instead.
  *
- * @param iso    ISO-8601 timestamp (with offset), or null
- * @param locale BCP-47 locale tag (the app's active locale)
+ * `timeZone` reads the clock on the zone that list's days were cut in, when that is the
+ * server's rather than the viewer's: under a heading for the 15th, a listen at 00:30 in
+ * the instance's zone must not read "23:30" in a browser an hour to the west.
+ *
+ * @param iso      ISO-8601 timestamp (with offset), or null
+ * @param locale   BCP-47 locale tag (the app's active locale)
+ * @param timeZone IANA zone to read the instant in; omitted, or unknown to this browser →
+ *                 the viewer's own
  */
-export const formatTimeOfDay = (iso: string | null, locale: string): string | null => {
+export const formatTimeOfDay = (iso: string | null, locale: string, timeZone?: string): string | null => {
     if (!iso) return null;
 
     const parsed = new Date(iso);
     if (Number.isNaN(parsed.getTime())) return null;
 
-    return new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(parsed);
+    return zonedFormatter(locale, { timeStyle: "short" }, timeZone).format(parsed);
 };
 
 /**

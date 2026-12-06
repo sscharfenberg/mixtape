@@ -19,6 +19,9 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  *     instant. Formatted the obvious way — `new Date("2026-08-16")` — it parses as UTC midnight
  *     and names the day before for every reader west of Greenwich, which is a heading
  *     disagreeing with the rows under it.
+ *   - THE ROWS' CLOCKS ON THE SERVER'S CALENDAR. The server cuts days at the instance's midnight
+ *     and says which zone that is; a row read in the browser's zone instead could show a time
+ *     from the day before under the heading for the day after.
  *   - THE SECTION ID STAYING RAW while its label is translated: the id names the panel's slot,
  *     so a localised one would change a section's identity with the language switcher.
  *   - THE PAGER BEING CONDITIONAL, and having no page-size control when it is drawn. A reader
@@ -50,7 +53,7 @@ const day = (overrides: Partial<HistoryDay> = {}): HistoryDay => ({
 /** Mount the page with sensible defaults, overriding only what a test is about. */
 const page = (props: Partial<InstanceType<typeof HistoryPage>["$props"]> = {}) =>
     mountApp(HistoryPage, {
-        props: { days: [day()], page: 1, perPage: 25, totalDays: 1, ...props }
+        props: { days: [day()], page: 1, perPage: 25, totalDays: 1, timezone: "UTC", ...props }
     });
 
 describe("HistoryPage", () => {
@@ -77,6 +80,23 @@ describe("HistoryPage", () => {
         const wrapper = page({ days: [day({ date: "2026-01-01" })] });
 
         expect(wrapper.find(".accordion__label").text()).toContain("1. Januar 2026");
+    });
+
+    it("reads a day's clocks on the instance's calendar, so they agree with its heading", async () => {
+        /*
+         * THE SERVER CUT THIS DAY IN BERLIN: 23:30 UTC on the 14th is 00:30 on the 15th there,
+         * and that is the section it sent the listen in. The suite's browser runs in UTC, so a
+         * row read in the viewer's zone would show 23:30 — an hour that belongs to the 14th —
+         * under a heading for the 15th. Read in the `timezone` prop, both name the same day.
+         */
+        const wrapper = page({
+            days: [day({ date: "2026-03-15", plays: [play({ playedAt: "2026-03-14T23:30:00+00:00" })] })],
+            timezone: "Europe/Berlin"
+        });
+        await wrapper.find(".accordion__trigger").trigger("click");
+
+        expect(wrapper.find(".accordion__label").text()).toBe("Sonntag, 15. März 2026");
+        expect(wrapper.find(".history-row__when [aria-hidden]").text()).toBe("00:30");
     });
 
     it("keeps the section id raw, so the language switcher cannot change what a section is", () => {

@@ -19,6 +19,9 @@ use Tests\TestCase;
  *
  *   - THE YEAR IS A HALF-OPEN RANGE. A listen at New Year's Eve 23:59:59 is that year's, one at
  *     midnight is the next one's, and nothing falls between.
+ *   - MIDNIGHT IS THE INSTANCE'S (`mixtape.timezone`), for the year, its days, its months, its
+ *     longest run and "this year" alike. Stored times stay UTC; the tests that set Berlin write
+ *     UTC instants and read local days back.
  *   - IT IS THE READER'S OWN. Nobody else's listens move a single figure.
  *   - THE FIGURES AGREE WITH THE REST OF THE APP: a listen is counted against the track played,
  *     an artist is credited as the performer-plus-album-artist union, a chapter is listening
@@ -42,7 +45,7 @@ class ListeningYearTest extends TestCase
         ]);
     }
 
-    /** Record one listen of `$track` by `$user` at `$at` (the app's own timezone). */
+    /** Record one listen of `$track` by `$user` at `$at`, a stored instant in `app.timezone` (UTC). */
     private function listen(User $user, Track $track, string $at): void
     {
         Play::factory()->create(['user_id' => $user->id, 'track_id' => $track->id, 'played_at' => $at]);
@@ -93,6 +96,81 @@ class ListeningYearTest extends TestCase
                 // Every year the reader listened in, newest first.
                 ->where('years', [2026, 2025, 2024])
             );
+    }
+
+    public function test_new_years_first_hour_in_the_instance_timezone_belongs_to_the_new_year(): void
+    {
+        /*
+         * THE YEAR IS THE INSTANCE'S. In Berlin, 23:30 UTC on New Year's Eve is half past
+         * midnight on New Year's Day — 2027's listen, its first day and its January — while an
+         * hour earlier is still 2026's last evening. Cut at UTC midnight, both would be 2026's.
+         */
+        config(['mixtape.timezone' => 'Europe/Berlin']);
+        $reader = User::factory()->create();
+        $song = $this->song('Airbag', 100);
+
+        $this->listen($reader, $song, '2026-12-31 22:30:00');
+        $this->listen($reader, $song, '2026-12-31 23:30:00');
+
+        $this->actingAs($reader)
+            ->get('/history/year/2027')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('years', [2027, 2026])
+                ->where('listening.totals.plays', 1)
+                ->where('listening.totals.days', 1)
+                ->where('listening.months.0.plays', 1)
+                ->where('listening.busiestDay.date', '2027-01-01')
+                ->where('listening.streak', ['days' => 1, 'from' => '2027-01-01', 'to' => '2027-01-01'])
+                ->where('listening.topSongs.0.plays', 1)
+            );
+
+        $this->actingAs($reader)
+            ->get('/history/year/2026')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('listening.totals.plays', 1)
+                ->where('listening.months.11.plays', 1)
+                ->where('listening.busiestDay.date', '2026-12-31')
+            );
+    }
+
+    public function test_the_days_months_and_longest_run_are_the_instances_local_days(): void
+    {
+        // Summer time, +02:00: 22:30 UTC on 30 June is 00:30 on 1 July, so the month and the run
+        // move with the day — two days in July, none in June. In UTC it would be one of each.
+        config(['mixtape.timezone' => 'Europe/Berlin']);
+        $reader = User::factory()->create();
+        $song = $this->song('Airbag', 100);
+
+        $this->listen($reader, $song, '2026-06-30 22:30:00');
+        $this->listen($reader, $song, '2026-07-01 10:00:00');
+        $this->listen($reader, $song, '2026-07-01 22:30:00');
+
+        $this->actingAs($reader)
+            ->get('/history/year/2026')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('listening.totals.days', 2)
+                ->where('listening.months.5.plays', 0)
+                ->where('listening.months.6.plays', 3)
+                ->where('listening.months.6.seconds', 300)
+                ->where('listening.busiestDay.date', '2026-07-01')
+                ->where('listening.busiestDay.plays', 2)
+                ->where('listening.streak', ['days' => 2, 'from' => '2026-07-01', 'to' => '2026-07-02'])
+            );
+    }
+
+    public function test_this_year_is_the_instances_while_utc_is_still_in_the_old_one(): void
+    {
+        // Half past midnight on New Year's Day in Berlin, 23:30 on New Year's Eve in UTC: the
+        // page without a year opens on the year the reader is in.
+        config(['mixtape.timezone' => 'Europe/Berlin']);
+        $this->travelTo('2026-12-31 23:30:00');
+        $reader = User::factory()->create();
+        $song = $this->song('Airbag');
+        $this->listen($reader, $song, '2026-06-01 12:00:00');
+        $this->listen($reader, $song, '2026-12-31 23:30:00');
+
+        $this->actingAs($reader)->get('/history/year')
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('year', 2027)->where('years', [2027, 2026]));
     }
 
     public function test_without_a_year_it_opens_on_this_year_or_else_the_latest_one_listened_in(): void

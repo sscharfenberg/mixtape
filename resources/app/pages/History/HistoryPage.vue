@@ -14,6 +14,11 @@
  * question somebody actually arrives with. The section headers carry the count, so the size of
  * an evening is readable before it is opened.
  *
+ * THE DAYS ARE THE INSTANCE'S, cut by the server at the midnight of `mixtape.timezone` and sent
+ * as plain `YYYY-MM-DD` keys. The heading formats the key as a day, never as an instant, and the
+ * rows read their clocks in the `timezone` prop — so in any browser, anywhere, a heading and
+ * the listens under it name the same day.
+ *
  * THE STACK OPENS CLOSED, and only one section at a time (the Accordion's own default). Twenty-
  * five days of listening opened at once is a page nobody can find their way back up, and the
  * first thing worth seeing here is the run of days itself.
@@ -60,7 +65,10 @@ import HistoryRow from "./HistoryRow.vue";
 
 /** One day that had listening in it, with the listens themselves. */
 export interface HistoryDay {
-    /** The calendar day as `YYYY-MM-DD` — a DAY, not an instant. See `formatDay`. */
+    /**
+     * The calendar day as `YYYY-MM-DD` — a DAY, not an instant, and the instance's local day the
+     * server grouped by. See `formatDay`, which keeps it the same day in every browser.
+     */
     date: string;
     /** How many listens that day. The header's fact, and the length of `plays`. */
     count: number;
@@ -77,6 +85,11 @@ const props = defineProps<{
     perPage: number;
     /** How many days have listening in them altogether — what the pager counts. */
     totalDays: number;
+    /**
+     * The IANA zone the server cut these days in — the instance's (`mixtape.timezone`), not the
+     * browser's. Handed to every row, so the clocks under a heading are read on its calendar.
+     */
+    timezone: string;
 }>();
 
 const { t, locale } = useI18n();
@@ -175,7 +188,12 @@ const goToPage = (page: number): void => {
                              when read out of context — every panel here is otherwise "list of
                              plays". -->
                         <ul class="history__day" :aria-label="formatDay(day.date, locale) ?? day.date">
-                            <history-row v-for="play in day.plays" :key="play.id" :play="play" />
+                            <history-row
+                                v-for="play in day.plays"
+                                :key="play.id"
+                                :play="play"
+                                :timezone="props.timezone"
+                            />
                         </ul>
                     </template>
                 </accordion>

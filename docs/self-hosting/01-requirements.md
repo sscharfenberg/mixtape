@@ -39,7 +39,9 @@ A reference build used an 8-core / 32 GB box with a ~930 GB NVMe holding a ~96 G
   flexibility; only LUKS is dropped. If your collection *is* sensitive, reverse this and accept that
   every reboot needs a passphrase at the console.
 - **Timezone UTC.** The database and app store UTC; the browser renders the visitor's local time.
-  Setting a local timezone on the server buys nothing and makes log correlation worse.
+  Setting a local timezone on the server buys nothing and makes log correlation worse. Where your
+  readers' day and year begin — the listening history and the year in listening — is an app
+  setting instead, `MIXTAPE_TIMEZONE` (e.g. `Europe/Berlin`), which converts only when bucketing.
 
 ## Storage layout (LVM)
 

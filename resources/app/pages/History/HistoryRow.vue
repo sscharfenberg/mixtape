@@ -46,7 +46,7 @@ import { formatDateTime, formatTimeOfDay } from "Utils/formatting";
 export interface HistoryPlay {
     /** The play row's own id — the key this list is rendered by, since a track can repeat. */
     id: string;
-    /** ISO-8601 instant of the listen. Raw: the row prints it in the reader's own zone. */
+    /** ISO-8601 instant of the listen. Raw: the row prints it on the instance's calendar. */
     playedAt: string;
     /** Which kind of thing was listened to — picks this row's glyphs and its word. */
     kind: "music" | "audiobook";
@@ -63,6 +63,12 @@ export interface HistoryPlay {
 const props = defineProps<{
     /** The listen this row draws. */
     play: HistoryPlay;
+    /**
+     * The IANA zone the server cut the history's days in (`mixtape.timezone`). The clock and the
+     * announced date are read in it rather than in the browser's, so a row never disagrees with
+     * the day heading it sits under.
+     */
+    timezone: string;
 }>();
 
 const { t, locale } = useI18n();
@@ -77,23 +83,28 @@ const { t, locale } = useI18n();
 const isChapter = computed<boolean>(() => props.play.kind === "audiobook");
 
 /**
- * The clock this listen happened at, in the reader's own timezone.
+ * The clock this listen happened at, in the reader's locale and the instance's timezone.
  *
  * THE TIME ALONE, not the date: this row lives inside a section whose heading is the day, so a
  * date here would repeat that heading on every row of it. What tells one listen from the next
  * within a day is the minutes.
+ *
+ * THE INSTANCE'S ZONE, NOT THE BROWSER'S, because the heading's day is the server's: it cut the
+ * days at the instance's midnight. Read in a browser an hour to the west, a listen at 00:30
+ * under the heading for the 15th would otherwise say 23:30 — a time that belongs to the 14th.
  */
-const time = computed<string | null>(() => formatTimeOfDay(props.play.playedAt, locale.value));
+const time = computed<string | null>(() => formatTimeOfDay(props.play.playedAt, locale.value, props.timezone));
 
 /**
- * The whole instant, for the pip's accessible name.
+ * The whole instant, for the pip's accessible name — in the instance's zone for the reason
+ * `time` gives, which here is about the DATE it names agreeing with the section it is in.
  *
  * The clock on screen is unambiguous only because of where it sits — under a heading, in a list
  * of one day. Read on its own by a screen reader, "21:34" is a time with no day attached, so
  * the name it announces carries both. There is deliberately no tooltip alongside it; the
  * template says why one could not have worked.
  */
-const instant = computed<string | null>(() => formatDateTime(props.play.playedAt, locale.value));
+const instant = computed<string | null>(() => formatDateTime(props.play.playedAt, locale.value, props.timezone));
 </script>
 
 <template>

@@ -374,8 +374,14 @@ instance, written for someone else's server.
 
   **The LISTENING HISTORY lives here too** (`/history`): the `plays` rows
   themselves rather than a count of them. It **pages over DAYS** (25 a page, fixed) rather than
-  over plays, grouped with the deliberately portable `date(played_at)` and fetched with a
-  **range** rather than a `whereIn` on that expression. Its way in is the `hasPlays` shared boolean,
+  over plays — **the INSTANCE'S local days**, cut at the midnight of `mixtape.timezone`
+  (`MIXTAPE_TIMEZONE`, a canonical IANA name, default UTC) while storage and `app.timezone` stay
+  UTC. **`App\Support\InstanceCalendar` is the one conversion** (history days, the year, "this
+  year"): days are bucketed in PHP from the reader's `played_at` column and a page's plays are
+  fetched with a **range** of stored instants between two local midnights — one code path sqlite
+  and Postgres both run, never an `AT TIME ZONE` branch, never `date(played_at)` (that is the UTC
+  day). An invalid zone throws there, so only the two history pages 500. The page gets `timezone`
+  and the rows format their clocks in it. Its way in is the `hasPlays` shared boolean,
   the same gate `hasShares` has — **and that `has` prefix is a RULE**: a page's own props are merged
   OVER the shared ones, so a shared key any page also sends is silently replaced on exactly those
   pages. `plays` is what six detail pages call their PlayCounts pair and `shares` what
@@ -387,10 +393,11 @@ instance, written for someone else's server.
   here.
 
   **The YEAR IN LISTENING lives here too** (`/history/year/{year?}`, `App\Services\History\ListeningYear`):
-  the same `plays` rows summed by calendar year. **Same grain as every other count** — a listen per
-  track played, an artist via `ArtistCredits`, a chapter is time but never a song — and
-  **audiobooks rank by seconds**, not listens. Months, busiest day and streak come from ONE grouped
-  read of the year's days, so they cannot disagree; rankings break ties on name then id. The month
+  the same `plays` rows summed by the instance's calendar year (`InstanceCalendar`, as above).
+  **Same grain as every other count** — a listen per track played, an artist via `ArtistCredits`, a
+  chapter is time but never a song — and **audiobooks rank by seconds**, not listens. Months,
+  busiest day and streak come from ONE read of the year's listens bucketed into local days, so they
+  cannot disagree; rankings break ties on name then id. The month
   chart measures TIME and pins its peak label inwards at either end of the year (centred over
   December it overflowed a phone's card).
 

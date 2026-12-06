@@ -26,14 +26,14 @@ class ShowHistoryRequest extends FormRequest
      *
      * `sometimes`, because no parameter means the first page — the ordinary way to arrive
      * here. What the rules are actually defending against is a hand-typed `?page=-3` or
-     * `?page=abc` reaching the paginator, which answers an empty list for the first and
-     * treats the second as page 1: a 422 says which of the two happened.
+     * `?page=abc` reaching the controller's page arithmetic, which would answer a negative
+     * offset for the first and read the second as page 0: a 422 says which of the two happened.
      *
      * `nullable` IS NOT SPARE. `ConvertEmptyStringsToNull` is a global middleware, so `?page=`
      * arrives with the key present and the value **null** — `sometimes` therefore lets it
      * through and `integer` refuses it, answering 422 for a URL that was plainly asking for the
      * first page. The same trap CLAUDE.md records for `GET /search?kinds=`. Null then reaches
-     * the paginator, which resolves it to page 1.
+     * the controller, which reads it as page 1.
      *
      * @return array<string, array<int, mixed>>
      */

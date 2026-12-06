@@ -150,6 +150,18 @@ describe("formatDateTime", () => {
         expect(formatDateTime("2026-07-28T14:23:05Z", "en")).toMatch(/^Jul 28, 2026, 2:23:05\s?PM$/u);
     });
 
+    it("reads the instant in a named zone instead of the viewer's, DATE included", () => {
+        // A calendar the server cut: in Berlin this listen is the 15th, in the suite's UTC the 14th.
+        expect(formatDateTime("2026-03-14T23:30:00+00:00", "de", "Europe/Berlin")).toBe("15.03.2026, 00:30:00");
+        // Summer time moves the offset to +02:00, and the zone's rules carry it.
+        expect(formatDateTime("2026-07-01T22:30:00+00:00", "de", "Europe/Berlin")).toBe("02.07.2026, 00:30:00");
+    });
+
+    it("falls back to the viewer's zone for a zone this browser does not know, rather than throwing", () => {
+        // The server's tz database can be newer than a browser's ICU; Intl throws a RangeError there.
+        expect(formatDateTime("2026-03-14T23:30:00+00:00", "de", "Not/A_Zone")).toBe("14.03.2026, 23:30:00");
+    });
+
     it("returns null for a missing or unparseable value instead of 'Invalid Date'", () => {
         expect(formatDateTime(null, "de")).toBeNull();
         expect(formatDateTime("", "de")).toBeNull();
@@ -196,6 +208,16 @@ describe("formatTimeOfDay", () => {
 
     it("converts the instant into the viewer's timezone", () => {
         expect(formatTimeOfDay("2026-07-28T16:23:05+02:00", "de")).toBe("14:23");
+    });
+
+    it("reads the clock in a named zone when the list's days are the server's", () => {
+        // 00:30 in Berlin in winter (+01:00) and in summer (+02:00) — never the suite's 23:30 / 22:30.
+        expect(formatTimeOfDay("2026-03-14T23:30:00+00:00", "de", "Europe/Berlin")).toBe("00:30");
+        expect(formatTimeOfDay("2026-07-01T22:30:00+00:00", "de", "Europe/Berlin")).toBe("00:30");
+    });
+
+    it("falls back to the viewer's zone for a zone this browser does not know, rather than throwing", () => {
+        expect(formatTimeOfDay("2026-03-14T23:30:00+00:00", "de", "Not/A_Zone")).toBe("23:30");
     });
 
     it("returns null for a missing or unparseable value", () => {
