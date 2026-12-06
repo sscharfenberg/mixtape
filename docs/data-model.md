@@ -89,13 +89,17 @@ A scan needs exactly one column the naive schema would not have — `content_has
    gone, keeps the cascade). A reader with a rating or a bookmark on both keeps the one on the
    survivor, as with a clone; two share links to one album both keep working. No `updated_at`
    moves: a relink is nobody's edit, and a bookmark's orders the books a reader is in.
-7. **Carry an emptied artist's share links:** an artist is keyed on its name, so a rename beyond a
-   change of case credits the tracks to a NEW `artists` row and leaves the old one credited with
-   nothing. Its `shares` move to the artist its credits went to, asked per arm — a track it
-   performed counts for that track's performer now, a track on a record it owned counts for the
-   owner of the album the track sits on now — and only when that is ONE artist (split in two, or
-   gone, keeps the cascade). Same rules as step 6 otherwise
-   ([`sharing.md`](sharing.md) → *A re-tag is not a drop*).
+7. **Carry an emptied artist's share links and mix rules:** an artist is keyed on its name, so a
+   rename beyond a change of case credits the tracks to a NEW `artists` row and leaves the old one
+   credited with nothing. Its `shares` move to the artist its credits went to, asked per arm — a
+   track it performed counts for that track's performer now, a track on a record it owned counts
+   for the owner of the album the track sits on now — and only when that is ONE artist (split in
+   two, or gone, keeps the cascade). Same rules as step 6 otherwise
+   ([`sharing.md`](sharing.md) → *A re-tag is not a drop*). Every mix whose `artists` rule names
+   it is rewritten to name that artist instead, and an emptied GENRE does the same for `genres`
+   rules when its tracks all went to one genre: `mixes.rules` is JSON, with no foreign key to
+   cascade, so a dead id would otherwise sit there matching nothing
+   ([`mixes.md`](mixes.md) → *The rules*).
 8. **Prune orphan taxonomy** (below).
 
 Trace the two feared mutations: a **rename** misses the fast-path → hashes → matches → updates the

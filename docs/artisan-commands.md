@@ -204,9 +204,9 @@ needs explicit handling: name dedup is a case-insensitive column collation, so a
 `firstOrCreate` *finds* the old row and hands it back unchanged, with no insert and no update
 to notice. The tags are the source of truth for the spelling, so the scan adopts it
 (`LibraryScanService::adoptSpelling`). **Any other rename mints a new row** and the old one is
-pruned, so a URL naming the old artist or album stops working; the share links sent for it
-move to the new row when its tracks all went to one ([`sharing.md`](sharing.md) → *A re-tag is
-not a drop*).
+pruned, so a URL naming the old artist or album stops working; the share links sent for it,
+and the mix rules naming an artist or genre, move to the new row when its tracks all went to
+one ([`sharing.md`](sharing.md) → *A re-tag is not a drop*).
 
 > **A scan only re-reads files whose `(size, mtime)` moved**, so this fixes future re-tags and
 > does not retroactively repair a name that a previous scan already recorded. If a row is

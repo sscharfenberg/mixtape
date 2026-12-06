@@ -78,9 +78,17 @@ audiobook is a slice of one work, not a song to mix.
 **A list rule names at most fifty ids** (`MixRule::MAX_LIST`). A mix is a choice, not a catalogue,
 and the cap bounds the `whereIn` the rule becomes.
 
+**A rename carries the rule along.** A genre or artist is keyed on its name, so a re-tag beyond a
+change of case files the songs under a new row and the scan prunes the old one. Before the prune,
+the scan rewrites every list rule naming the emptied row to name the row its tracks went to — in
+place, without repeating an id the rule already holds, and without moving the mix's `updated_at`
+(`LibraryScanService::relinkMixRule`). The test is the share link's: only when ALL of them went to
+ONE row, and for an artist asked per credit, as `sharing.md` → *A re-tag is not a drop* explains.
+
 **An id that no longer exists matches nothing**, which is the honest reading of a genre a rescan
-removed. The edit form leaves such ids out of what it offers back, and the mix page names only the
-ones that still resolve, so a stale uuid never reaches a reader as text.
+removed, or of one split in two by a re-tag. The edit form leaves such ids out of what it offers
+back, and the mix page names only the ones that still resolve, so a stale uuid never reaches a
+reader as text.
 
 ### The form
 
@@ -193,7 +201,8 @@ the page sends no fallback for it.
   and who reaches what (`MixPagesTest`: the form both ways, per-owner names, 404 on every route for a
   stranger, the export's bytes, and a share link playing only what the mix holds). The two
   route-table tests (`RateLimitBucketsTest`, `PrecognitionSideEffectsTest`) list the mix routes like
-  every other.
+  every other. A rule following a rename is the scan's, and `LibraryScanServiceTest` pins it beside
+  the share links it moves with.
 - **Vitest** owns what PHP cannot see: the rules as sentences in either language (`MixRules.test.ts`),
   the picker's chips and hidden inputs (`MixPicker.test.ts`), and the mix entries on the listing.
 - **Playwright** (`mixes.spec.ts`) takes the journey: the picker's ids actually reaching the server, an

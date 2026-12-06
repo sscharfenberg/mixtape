@@ -79,7 +79,8 @@ enum MixRule: string
      * across two fields (ValidatesMix).
      *
      * A list names ids that must exist — a genre or artist removed by a rescan is refused on the
-     * next save rather than stored to match nothing.
+     * next save rather than stored to match nothing. One the rescan RENAMED is not removed: the scan
+     * rewrites the stored id to the new row (LibraryScanService::relinkMixRule).
      *
      * @return array<string, list<mixed>>
      */

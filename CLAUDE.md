@@ -536,6 +536,9 @@ instance, written for someone else's server.
   order ends on `tracks.id`, or the `LIMIT` behind it changes WHICH songs a mix holds.
   **`App\Services\Mixes\MixTracks` is the one resolver** — the page, the listing's count, the export
   and, through `ShareGrant`, both media routes behind a link. Anything new that shows a mix asks it.
+  **`mixes.rules` holds artist and genre ids with no foreign key**, so the scan rewrites them when
+  a rename empties a row (`LibraryScanService::relinkMixRule`, by the share link's rule) — anything
+  else that stores a taxonomy id in JSON needs the same, or it silently matches nothing.
   The share space alone asks `MixTracks::cachedFor` (a minute's cache keyed on rules, sort, size,
   seed and `updated_at`, because every cover and stream re-asks); the owner's side asks `for`, so a
   star just given shows at once.

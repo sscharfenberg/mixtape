@@ -9,6 +9,7 @@ use App\Models\AudiobookBookmark;
 use App\Models\Author;
 use App\Models\Collection;
 use App\Models\Genre;
+use App\Models\Mix;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
 use App\Models\Rating;
@@ -17,6 +18,7 @@ use App\Models\Track;
 use App\Models\User;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Library\LibraryScanService;
+use App\Services\Mixes\MixTracks;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -778,6 +780,116 @@ class LibraryScanServiceTest extends TestCase
 
         $this->assertNotNull(Artist::find($stays->id));
         $this->assertSame($stays->id, $share->fresh()->artist_id);
+    }
+
+    public function test_renaming_an_artist_carries_the_mixes_that_name_them(): void
+    {
+        // A mix rule has no foreign key: left alone it keeps the dead id, and the mix — and every
+        // link to it — silently loses the artist's songs. No share names the artist here, so the
+        // mix alone is what makes the scan look.
+        $one = $this->media('a/01.mp3', ['hash' => 'q1', 'title' => 'One', 'artist' => 'The Bnad', 'album' => 'Debut', 'track' => 1, 'year' => 1994]);
+        $two = $this->media('a/02.mp3', ['hash' => 'q2', 'title' => 'Two', 'artist' => 'The Bnad', 'album' => 'Debut', 'track' => 2, 'year' => 1994]);
+        $this->media('b/01.mp3', ['hash' => 'q3', 'title' => 'Three', 'artist' => 'Another', 'album' => 'Other', 'year' => 1994]);
+        $this->scan();
+
+        $typo = Artist::where('name', 'The Bnad')->sole();
+        $another = Artist::where('name', 'Another')->sole();
+        $mix = Mix::factory()->create([
+            'rules' => ['artists' => [$typo->id, $another->id], 'yearFrom' => 1990],
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $this->retag($one, ['hash' => 'q1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Debut', 'track' => 1, 'year' => 1994]);
+        $this->retag($two, ['hash' => 'q2', 'title' => 'Two', 'artist' => 'The Band', 'album' => 'Debut', 'track' => 2, 'year' => 1994]);
+        $this->scan();
+
+        $right = Artist::where('name', 'The Band')->sole();
+        $this->assertNull(Artist::find($typo->id), 'the emptied artist is still pruned');
+        $fresh = $mix->fresh();
+        $this->assertSame([$right->id, $another->id], $fresh->rules['artists'], 'renamed in place, order kept');
+        $this->assertSame(1990, $fresh->rules['yearFrom'], 'the other rules are untouched');
+        $this->assertTrue($fresh->updated_at->equalTo($mix->updated_at), 'a relink is nobody\'s edit');
+        $this->assertSame(3, MixTracks::for($fresh)->count(), 'the mix still holds the renamed artist\'s songs');
+    }
+
+    public function test_an_artist_folded_into_one_a_mix_already_names_is_named_once(): void
+    {
+        // The Motorhead shape again: a mix that named both rows ends up naming the survivor once.
+        // A repeat would match nothing more, and the next save's `distinct` would refuse it.
+        $one = $this->media('m/01.mp3', ['hash' => 'n1', 'title' => 'Ace of Spades', 'artist' => 'Motörhead', 'albumArtist' => 'Motorhead', 'album' => 'Ace of Spades', 'track' => 1]);
+        $this->scan();
+
+        $wrong = Artist::where('name', 'Motorhead')->sole();
+        $right = Artist::where('name', 'Motörhead')->sole();
+        $mix = Mix::factory()->create(['rules' => ['artists' => [$wrong->id, $right->id]]]);
+
+        $this->retag($one, ['hash' => 'n1', 'title' => 'Ace of Spades', 'artist' => 'Motörhead', 'albumArtist' => 'Motörhead', 'album' => 'Ace of Spades', 'track' => 1]);
+        $this->scan();
+
+        $this->assertNull(Artist::find($wrong->id));
+        $this->assertSame([$right->id], $mix->fresh()->rules['artists']);
+    }
+
+    public function test_an_artist_split_in_two_leaves_the_mix_rule_alone(): void
+    {
+        // Neither half is obviously the artist the rule meant. The dead id stays, matches nothing,
+        // and the edit form leaves it out — the same answer the cascade gives a share link.
+        $one = $this->media('a/01.mp3', ['hash' => 'w1', 'title' => 'One', 'artist' => 'Both', 'album' => 'Alb', 'track' => 1]);
+        $two = $this->media('a/02.mp3', ['hash' => 'w2', 'title' => 'Two', 'artist' => 'Both', 'album' => 'Alb', 'track' => 2]);
+        $this->scan();
+        $both = Artist::where('name', 'Both')->sole();
+        $mix = Mix::factory()->create(['rules' => ['artists' => [$both->id]]]);
+
+        $this->retag($one, ['hash' => 'w1', 'title' => 'One', 'artist' => 'Left', 'album' => 'Alb', 'track' => 1]);
+        $this->retag($two, ['hash' => 'w2', 'title' => 'Two', 'artist' => 'Right', 'album' => 'Alb', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Artist::find($both->id));
+        $this->assertSame([$both->id], $mix->fresh()->rules['artists']);
+    }
+
+    public function test_renaming_a_genre_carries_the_mixes_that_name_it(): void
+    {
+        // A genre is keyed on its name too, so "Postrock" → "Post-Rock" files the songs under a new
+        // row and prunes the old one. A mix of "Postrock" must still be a mix of those songs.
+        $one = $this->media('a/01.mp3', ['hash' => 'r1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb', 'track' => 1, 'genre' => 'Postrock']);
+        $two = $this->media('a/02.mp3', ['hash' => 'r2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Alb', 'track' => 2, 'genre' => 'Postrock']);
+        $this->media('b/01.mp3', ['hash' => 'r3', 'title' => 'Three', 'artist' => 'B', 'album' => 'Other', 'genre' => 'Doom']);
+        $this->scan();
+
+        $typo = Genre::where('name', 'Postrock')->sole();
+        $doom = Genre::where('name', 'Doom')->sole();
+        $mix = Mix::factory()->create([
+            'rules' => ['genres' => [$doom->id, $typo->id]],
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $this->retag($one, ['hash' => 'r1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb', 'track' => 1, 'genre' => 'Post-Rock']);
+        $this->retag($two, ['hash' => 'r2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Alb', 'track' => 2, 'genre' => 'Post-Rock']);
+        $this->scan();
+
+        $right = Genre::where('name', 'Post-Rock')->sole();
+        $this->assertNull(Genre::find($typo->id), 'the emptied genre is still pruned');
+        $fresh = $mix->fresh();
+        $this->assertSame([$doom->id, $right->id], $fresh->rules['genres']);
+        $this->assertTrue($fresh->updated_at->equalTo($mix->updated_at));
+        $this->assertSame(3, MixTracks::for($fresh)->count());
+    }
+
+    public function test_a_genre_split_in_two_leaves_the_mix_rule_alone(): void
+    {
+        $one = $this->media('a/01.mp3', ['hash' => 't1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb', 'track' => 1, 'genre' => 'Mixed']);
+        $two = $this->media('a/02.mp3', ['hash' => 't2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Alb', 'track' => 2, 'genre' => 'Mixed']);
+        $this->scan();
+        $mixed = Genre::where('name', 'Mixed')->sole();
+        $mix = Mix::factory()->create(['rules' => ['genres' => [$mixed->id]]]);
+
+        $this->retag($one, ['hash' => 't1', 'title' => 'One', 'artist' => 'A', 'album' => 'Alb', 'track' => 1, 'genre' => 'Rock']);
+        $this->retag($two, ['hash' => 't2', 'title' => 'Two', 'artist' => 'A', 'album' => 'Alb', 'track' => 2, 'genre' => 'Pop']);
+        $this->scan();
+
+        $this->assertNull(Genre::find($mixed->id));
+        $this->assertSame([$mixed->id], $mix->fresh()->rules['genres']);
     }
 
     public function test_unreadable_file_is_skipped_and_does_not_abort_the_scan(): void

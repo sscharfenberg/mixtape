@@ -3,12 +3,14 @@
 namespace App\Services\Library;
 
 use App\Enums\CollectionType;
+use App\Enums\MixRule;
 use App\Enums\TrackType;
 use App\Models\Artist;
 use App\Models\AudiobookBookmark;
 use App\Models\Author;
 use App\Models\Collection as MediaCollection;
 use App\Models\Genre;
+use App\Models\Mix;
 use App\Models\Narrator;
 use App\Models\Play;
 use App\Models\PlaylistTrack;
@@ -17,6 +19,7 @@ use App\Models\Share;
 use App\Models\Track;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Media\CoverService;
+use App\Services\Mixes\MixTracks;
 use App\Services\Music\ArtistCredits;
 use App\Services\Search\FoldedSearch;
 use Closure;
@@ -232,6 +235,9 @@ final class LibraryScanService
             // The containers' keys double as the set that existed before the walk, which is how
             // syncCollectionYears tells a container this scan created from one with a stored year.
             $formerArtist = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->artist_id])->all();
+            // …and each track's genre, so a genre a re-tag empties can hand the mix rules naming it
+            // to the one its tracks moved to (relinkEmptiedGenres).
+            $formerGenre = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->genre_id])->all();
             $formerContainers = MediaCollection::query()
                 ->where('type', $type->collectionType())
                 ->pluck('album_artist_id', 'id')
@@ -364,11 +370,13 @@ final class LibraryScanService
             // take them.
             $this->relinkEmptiedCollections($type, $formerCollection);
 
-            // --- …and what hangs off an artist the diff emptied -----------------
-            // Share links, for the same reason and before the same prune. Music only: an
-            // audiobook credits no artist, and only the music prune deletes one.
+            // --- …and what hangs off an artist or a genre the diff emptied -------
+            // Share links and the mix rules naming them, for the same reason and before the same
+            // prune. Music only: an audiobook credits no artist and files under no genre, and
+            // only the music prune deletes either.
             if ($type === TrackType::Music) {
                 $this->relinkEmptiedArtists($formerArtist, $formerCollection, $formerContainers);
+                $this->relinkEmptiedGenres($formerGenre);
             }
 
             // --- Prune taxonomy/collections the diff orphaned -----------------
@@ -1009,10 +1017,12 @@ final class LibraryScanService
     }
 
     /**
-     * Hand the share links sent for every artist this scan EMPTIED to the one artist its credits
-     * moved to, before the prune deletes it and the FK cascade takes them — the artist
-     * counterpart of {@see relinkEmptiedCollections}, and for the same reason: the link is
-     * already in somebody's chat, and it would stop working with nothing to say why.
+     * Hand the share links sent for every artist this scan EMPTIED, and the mix rules naming it, to
+     * the one artist its credits moved to, before the prune deletes it — the artist counterpart of
+     * {@see relinkEmptiedCollections}, and for the same reason: the link is already in somebody's
+     * chat, and it would stop working with nothing to say why. A mix rule has no foreign key to
+     * cascade (`mixes.rules` is JSON), so left alone it would keep the dead id and quietly match
+     * nothing: the mix, and every link to it, loses that artist's songs.
      *
      * An artist is keyed on its name, so correcting a performer or album-artist tag by more than
      * a change of case (which {@see adoptSpelling} handles in place) does not rename the row — it
@@ -1042,8 +1052,9 @@ final class LibraryScanService
      * relinkEmptiedCollections follows. A track that lost the tag outright (no performer, no
      * album) contributes nothing, as there.
      *
-     * No per-reader rule: two links to one artist both keep working. Written through the base
-     * query, so no `updated_at` moves — a relink is nobody's edit.
+     * No per-reader rule: two links to one artist both keep working, and a mix already naming the
+     * new artist names it once ({@see relinkMixRule}). Nothing it writes moves an `updated_at` — a
+     * relink is nobody's edit.
      *
      * @param  array<string, string|null>  $formerArtist  track id => its performer before this scan
      * @param  array<string, string|null>  $formerCollection  track id => its container before this scan
@@ -1055,7 +1066,12 @@ final class LibraryScanService
             ->whereNotNull('artist_id')
             ->whereNotIn('artist_id', ArtistCredits::artistIds())
             ->distinct()
-            ->pluck('artist_id');
+            ->pluck('artist_id')
+            ->merge(Artist::query()
+                ->whereKey($this->mixRuleIds(MixRule::Artists))
+                ->whereNotIn('id', ArtistCredits::artistIds())
+                ->pluck('id'))
+            ->unique();
 
         foreach ($emptied as $from) {
             $performed = array_keys(array_filter($formerArtist, fn (?string $was): bool => $was === $from));
@@ -1081,6 +1097,85 @@ final class LibraryScanService
             }
 
             Share::query()->where('artist_id', $from)->toBase()->update(['artist_id' => $targets->first()]);
+            $this->relinkMixRule(MixRule::Artists, $from, $targets->first());
+        }
+    }
+
+    /**
+     * Point every mix rule naming a genre this scan EMPTIED at the one genre its tracks moved to,
+     * before the prune deletes it — {@see relinkEmptiedArtists}' rule for the other list a mix
+     * keeps. A genre is keyed on its name like an artist, so correcting a genre tag by more than a
+     * change of case files the tracks under a new row and the prune deletes the old one, and a
+     * mix of "Postrock" would stop matching the songs it was made for once they read "Post-Rock".
+     *
+     * Only when the emptied genre's tracks ALL went to one genre: split across two, or gone, there
+     * is no genre the rule obviously meant, and it keeps the dead id — which matches nothing, and
+     * which the edit form leaves out (docs/mixes.md → "The rules"). No share names a genre, so mix
+     * rules are all there is to move.
+     *
+     * @param  array<string, string|null>  $formerGenre  track id => its genre before this scan
+     */
+    private function relinkEmptiedGenres(array $formerGenre): void
+    {
+        $emptied = Genre::query()
+            ->whereKey($this->mixRuleIds(MixRule::Genres))
+            ->whereDoesntHave('tracks')
+            ->pluck('id');
+
+        foreach ($emptied as $from) {
+            $moved = array_keys(array_filter($formerGenre, fn (?string $was): bool => $was === $from));
+            $targets = Track::query()->whereKey($moved)->whereNotNull('genre_id')->distinct()->pluck('genre_id');
+
+            if ($targets->count() === 1) {
+                $this->relinkMixRule(MixRule::Genres, $from, $targets->first());
+            }
+        }
+    }
+
+    /**
+     * Every id any mix names in one list rule, so the relinks can ask which of them a scan emptied.
+     *
+     * Read in PHP rather than with a JSON operator, because `json` columns answer containment
+     * differently on Postgres and sqlite, and a reader keeps a handful of mixes — the whole table is
+     * a few rows, read once per scan of the music area.
+     *
+     * @return list<string>
+     */
+    private function mixRuleIds(MixRule $rule): array
+    {
+        return Mix::query()
+            ->pluck('rules')
+            ->flatMap(fn (array $rules): array => (array) ($rules[$rule->value] ?? []))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Replace `$from` with `$to` in one list rule of every mix that names it.
+     *
+     * In place, so the order the owner chose is kept, and DEDUPLICATED, so a mix that already named
+     * the artist a rename folded into names it once — the list is an either-of, and a repeat would
+     * only be refused by the next save's `distinct`. Saved with timestamps off, through the model so
+     * the `array` cast writes the JSON: a relink is nobody's edit, and `updated_at` is when the
+     * OWNER last changed the mix. The share space's cache needs no help either way — it keys on the
+     * rules themselves ({@see MixTracks::cachedFor}).
+     */
+    private function relinkMixRule(MixRule $rule, string $from, string $to): void
+    {
+        foreach (Mix::query()->get(['id', 'rules']) as $mix) {
+            $ids = (array) ($mix->rules[$rule->value] ?? []);
+
+            if (! in_array($from, $ids, true)) {
+                continue;
+            }
+
+            $mix->rules = [
+                ...$mix->rules,
+                $rule->value => array_values(array_unique(array_map(fn (string $id): string => $id === $from ? $to : $id, $ids))),
+            ];
+            $mix->timestamps = false;
+            $mix->save();
         }
     }
 
