@@ -89,7 +89,14 @@ A scan needs exactly one column the naive schema would not have — `content_has
    gone, keeps the cascade). A reader with a rating or a bookmark on both keeps the one on the
    survivor, as with a clone; two share links to one album both keep working. No `updated_at`
    moves: a relink is nobody's edit, and a bookmark's orders the books a reader is in.
-7. **Prune orphan taxonomy** (below).
+7. **Carry an emptied artist's share links:** an artist is keyed on its name, so a rename beyond a
+   change of case credits the tracks to a NEW `artists` row and leaves the old one credited with
+   nothing. Its `shares` move to the artist its credits went to, asked per arm — a track it
+   performed counts for that track's performer now, a track on a record it owned counts for the
+   owner of the album the track sits on now — and only when that is ONE artist (split in two, or
+   gone, keeps the cascade). Same rules as step 6 otherwise
+   ([`sharing.md`](sharing.md) → *A re-tag is not a drop*).
+8. **Prune orphan taxonomy** (below).
 
 Trace the two feared mutations: a **rename** misses the fast-path → hashes → matches → updates the
 path, **id preserved**; a **re-tag** trips size/mtime → matched by `path` → updates the tags, **id
@@ -212,7 +219,10 @@ tag claims; `collections.year` is the release's year, which is what every page s
 is not a copy of one file's — it is reconciled from all of them, on unanimity, so a single
 mis-tagged file cannot re-date a record and the answer does not depend on which file the scanner
 read first (`LibraryScanService::syncCollectionYears`). Where an album's files disagree, the
-container keeps the year it has and the disagreement is visible in its tracks.
+container keeps the year it has and the disagreement is visible in its tracks — and a container the
+scan has just created has no year to keep: the one it was created with came from whichever file the
+walk reached first, so a new album whose files disagree gets none. A file with no year is a vote like
+any other, so one untagged file among dated ones is a disagreement too.
 
 The per-file column exists because a conclusion should not be the only copy of its evidence: with
 nowhere to put a file's year, a corrected tag was read on every scan and dropped, which made the

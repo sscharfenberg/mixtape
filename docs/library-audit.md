@@ -110,7 +110,7 @@ years of mixed sources.
 
 | Check | Source | What it means |
 | --- | --- | --- |
-| Files with no year | database | The scanner reconciles an album's year from its files and never guesses, so one untagged file leaves the album with a year it did not choose. |
+| Files with no year | database | The scanner reconciles an album's year from its files and never guesses, and a file with no year disagrees with a dated one — so one untagged file leaves a new album with no year at all, and an existing one stuck on the year it had. |
 | Songs with no genre | database | Reachable from search and its album, and **from nowhere else** — the Genres section cannot list it and an artist's dominant genre is calculated without it. |
 | Songs with no artist | database | Search matches a row on its own name, so it can only be found by title, and it appears under no artist anywhere. ALBUM ARTIST does not stand in. |
 | Files with no embedded cover | database | Only a real gap where the folder has no image either — read it beside *Albums with no folder image* and fix whichever is cheaper. |

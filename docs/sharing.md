@@ -83,6 +83,17 @@ expired one may yet be renewed). A song's share needs nothing: a re-tag keeps th
 tracks went to more than one collection, there is no single album the link meant, and it cascades
 ([`data-model.md`](data-model.md) → the scan's steps).
 
+An artist is the same story one table over. A change of case keeps the row, but any other rename credits
+the tracks to a NEW `artists` row and leaves the old one credited with nothing, which the prune deletes.
+So the scan moves an emptied artist's shares to the one artist its credits went to — asked **per arm**,
+because a re-tag moves the two independently: a track it performed counts where that track's performer
+tag now points, and a track it was credited with as album artist counts for the owner of the album the
+track now sits on. A corrected compilation owner therefore follows its records to their new owner, and a
+renamed "feat." credit follows its own track rather than the band whose album that track is on — asked
+through the union, both would find several artists and cascade. An artist split across two names, or
+whose files are gone, keeps the cascade; two links to one artist both keep working
+(`LibraryScanService::relinkEmptiedArtists`).
+
 `user_id` cascades too: delete the account, and the links it handed out stop working.
 
 ## The grant: the same query "play this" already means

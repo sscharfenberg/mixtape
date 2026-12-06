@@ -188,21 +188,25 @@ whenever files are added, removed, re-tagged, or moved.
    facts about a CONTAINER derived from its files, so neither can be written by a single track:
    the year moves only when **every file of the container agrees** on one, which is what stops a
    single mis-tagged file re-dating a record and makes the outcome independent of the order the
-   walk read them in (`LibraryScanService::syncCollectionYears`). A container whose files
-   disagree is left alone — guessing a winner would invent a fact about a release out of a
-   tagging mistake. Unanimity is measured over the WHOLE container, so correcting one file of a
-   fifteen-track album makes the scan read the other fourteen before it decides.
+   walk read them in (`LibraryScanService::syncCollectionYears`). An existing container whose
+   files disagree keeps its year, and a new one gets none (a file with no year disagrees with a
+   dated one) — guessing a winner would invent a fact about a release out of a tagging mistake.
+   Unanimity is measured over the WHOLE container, so correcting one file of a fifteen-track
+   album makes the scan read the other fourteen before it decides.
 
 **Identity is the audio-frame hash**, so a rename *or* a re-tag keeps the track's
 id — playlists, most-played, and share links stay anchored. Two files with
 identical audio are two rows (clones) sharing a hash.
 
-**Re-tagging an artist, genre or album title renames the row in place**, id intact — so the
-URLs to it, and any share pointing at it, keep working. That includes a **change of case
-only** (`NARGAROTH` → `Nargaroth`), which needs explicit handling: name dedup is a
-case-insensitive column collation, so a plain `firstOrCreate` *finds* the old row and hands it
-back unchanged, with no insert and no update to notice. The tags are the source of truth for
-the spelling, so the scan adopts it (`LibraryScanService::adoptSpelling`).
+**Re-casing an artist, genre or album title renames the row in place** (`NARGAROTH` →
+`Nargaroth`), id intact — so the URLs to it, and any share pointing at it, keep working. It
+needs explicit handling: name dedup is a case-insensitive column collation, so a plain
+`firstOrCreate` *finds* the old row and hands it back unchanged, with no insert and no update
+to notice. The tags are the source of truth for the spelling, so the scan adopts it
+(`LibraryScanService::adoptSpelling`). **Any other rename mints a new row** and the old one is
+pruned, so a URL naming the old artist or album stops working; the share links sent for it
+move to the new row when its tracks all went to one ([`sharing.md`](sharing.md) → *A re-tag is
+not a drop*).
 
 > **A scan only re-reads files whose `(size, mtime)` moved**, so this fixes future re-tags and
 > does not retroactively repair a name that a previous scan already recorded. If a row is

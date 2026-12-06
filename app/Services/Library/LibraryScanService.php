@@ -17,6 +17,7 @@ use App\Models\Share;
 use App\Models\Track;
 use App\Services\Library\Contracts\TagReader;
 use App\Services\Media\CoverService;
+use App\Services\Music\ArtistCredits;
 use App\Services\Search\FoldedSearch;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -47,10 +48,12 @@ use Symfony\Component\Finder\SplFileInfo;
  *   4. Orphans — rows whose file is gone → relink-then-cascade → hard delete, unless
  *      so many have gone that a missing mount is the likelier story
  *      (MASS_DELETE_MIN_ROWS): then they are all kept and the command alerts.
- *   5. Prune orphaned taxonomy + empty collections the diff left behind.
+ *   5. Carry what hangs off a container or an artist the diff emptied to the one
+ *      its tracks moved to, then prune orphaned taxonomy + empty collections the
+ *      diff left behind.
  *   6. Record each surviving container's cover image as a path (see
  *      syncCollectionCovers) — the step that keeps cover lookup off the
- *      filesystem at request time.
+ *      filesystem at request time — and reconcile its year (syncCollectionYears).
  *
  * Identity is the audio-frame hash, so a rename OR a re-tag keeps the row's id —
  * the guarantee every downstream feature (playlists, most-played, share links)
@@ -223,6 +226,17 @@ final class LibraryScanService
             // what hangs off it to the one its tracks moved to (relinkEmptiedCollections).
             $formerCollection = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->collection_id])->all();
 
+            // Each track's performer BEFORE this scan, and each container's owner, so an artist a
+            // re-tag empties can hand its share links to the one its credits moved to
+            // (relinkEmptiedArtists). Snapshots, because the walk saves into these same models.
+            // The containers' keys double as the set that existed before the walk, which is how
+            // syncCollectionYears tells a container this scan created from one with a stored year.
+            $formerArtist = $existing->mapWithKeys(fn (Track $t) => [$t->getKey() => $t->artist_id])->all();
+            $formerContainers = MediaCollection::query()
+                ->where('type', $type->collectionType())
+                ->pluck('album_artist_id', 'id')
+                ->all();
+
             $claimed = []; // [track id => true] — rows matched to a file this scan
             $newFiles = []; // files whose path isn't in the DB → pass 2
 
@@ -350,6 +364,13 @@ final class LibraryScanService
             // take them.
             $this->relinkEmptiedCollections($type, $formerCollection);
 
+            // --- …and what hangs off an artist the diff emptied -----------------
+            // Share links, for the same reason and before the same prune. Music only: an
+            // audiobook credits no artist, and only the music prune deletes one.
+            if ($type === TrackType::Music) {
+                $this->relinkEmptiedArtists($formerArtist, $formerCollection, $formerContainers);
+            }
+
             // --- Prune taxonomy/collections the diff orphaned -----------------
             $this->pruneOrphans($type);
 
@@ -359,7 +380,7 @@ final class LibraryScanService
 
             // --- Reconcile each container's year against its files' tags -------
             // Also after the prune, and for the same reason.
-            $result->years = $this->syncCollectionYears($root, $yearsSeen);
+            $result->years = $this->syncCollectionYears($root, $yearsSeen, $formerContainers);
         });
 
         $this->announce($progress, sprintf(
@@ -668,19 +689,19 @@ final class LibraryScanService
     /**
      * Bring each touched container's `year` back in line with what its files' tags say.
      *
-     * WHY THIS EXISTS. A collection's year is written when the row is created and was never
-     * revisited, so correcting a mis-tagged album's year did nothing that a reader could see:
-     * the files said 1992, the page said 1982, and the only cure was deleting the row and
-     * rescanning. Every other tag already follows an edit — a re-tagged file's row is rebuilt
-     * from `buildAttributes` — which made the year the one fact in the library that could not be
+     * WHY THIS EXISTS. `collection()` writes a year only when it creates the row, so without this
+     * step correcting a mis-tagged album's year would change nothing a reader can see: the files
+     * would say 1992, the page 1982, and the only cure would be deleting the row and rescanning.
+     * Every other tag follows an edit — a re-tagged file's row is rebuilt from `buildAttributes`
+     * — and the year has to as well, or it is the one fact in the library that cannot be
      * corrected by correcting the source.
      *
-     * IT TAKES UNANIMITY, NEVER A LAST WRITE. The rule the old comment defended is still the
-     * right one: one mis-tagged file must not be able to re-date a record. So a year moves only
-     * when EVERY file of the container agrees on the same one, which also makes the outcome
-     * independent of the order the walk happened to read them in. Where the files disagree, the
-     * stored year stays and the disagreement is the reader's to fix — guessing a winner would be
-     * inventing a fact about a release out of a tagging mistake.
+     * IT TAKES UNANIMITY, NEVER A LAST WRITE: one mis-tagged file must not be able to re-date a
+     * record. So a year moves only when EVERY file of the container agrees on the same one, which
+     * also makes the outcome independent of the order the walk happened to read them in. Where
+     * the files of an existing container disagree, its stored year stays and the disagreement is
+     * the reader's to fix — guessing a winner would be inventing a fact about a release out of a
+     * tagging mistake.
      *
      * UNANIMITY IS OVER THE WHOLE CONTAINER, not over the files this run read, and that is what
      * the extra reads below are for. An incremental scan sees only what changed, so correcting
@@ -700,13 +721,26 @@ final class LibraryScanService
      *
      * A NULL YEAR IS A VALUE, both ways round: tags that no longer carry a year clear it, because
      * the tags are the source of truth and a stale year nobody can remove is the bug this fixes
-     * pointing the other way.
+     * pointing the other way. And a file with no year is a vote like any other, so one untagged
+     * file among dated ones is a disagreement — the "Files with no year" audit check names it.
+     *
+     * A CONTAINER THIS SCAN CREATED HAS NO STORED YEAR TO KEEP. Its row carries the year of
+     * whichever file created it (`collection()`), which is a fact only when every file agrees;
+     * where they disagree, keeping it would date the record by directory order, forever, since the
+     * rule above then protects it. So a new container whose files disagree — on two years, or on
+     * a year and none — ends with no year at all, and one whose files agree keeps theirs. Every
+     * one of its files was read this run (a track is filed under a container only by being read),
+     * so nothing else needs reading to know. Not counted as a correction: the row was born inside
+     * this transaction, and nobody has seen the year it loses. Fixing the odd file out later is an
+     * ordinary correction — that file contradicts the NULL, the rest are read, and they agree.
      *
      * @param  string  $root  the area root, for turning a stored relative path back into a file
      * @param  array<string, array<string, int|null>>  $seen  [collection id => [path => year]]
-     * @return int containers whose year changed
+     * @param  array<string, string|null>  $formerContainers  the area's containers before the
+     *                                                        walk, keyed by id (values unused here)
+     * @return int existing containers whose year changed
      */
-    private function syncCollectionYears(string $root, array $seen): int
+    private function syncCollectionYears(string $root, array $seen, array $formerContainers): int
     {
         $corrected = 0;
 
@@ -718,6 +752,18 @@ final class LibraryScanService
         foreach ($collections as $collection) {
             $years = $seen[$collection->getKey()] ?? [];
             $candidate = $this->unanimousYear($years);
+
+            // Created by this walk: the unanimous year, or none. `array_key_exists` rather than
+            // `isset`, because an album with no album artist and every book has a NULL owner.
+            if (! array_key_exists($collection->getKey(), $formerContainers)) {
+                $decided = $candidate === false ? null : $candidate;
+
+                if ($decided !== $collection->year) {
+                    $collection->update(['year' => $decided]);
+                }
+
+                continue;
+            }
 
             // The files we read disagree among themselves, or they already say what the row
             // says. Either way there is nothing to decide and no reason to read anything.
@@ -780,11 +826,13 @@ final class LibraryScanService
      * firstOrCreate a collection, keyed on (type, name, owner) — the same tuple
      * the DB dedup index enforces.
      *
-     * `year` is written only HERE, on creation, because a single file is the wrong voice to date
-     * a release with: the file being read is whichever one the walk reached first, so letting it
-     * write would make an album's year depend on directory order and let one typo re-date a
-     * record. Keeping the year current is {@see syncCollectionYears}'s job instead, after the
-     * diff, where the whole container can be asked at once.
+     * `year` is written HERE only on creation, and only provisionally, because a single file is
+     * the wrong voice to date a release with: the file being read is whichever one the walk
+     * reached first, so letting it decide would make an album's year depend on directory order
+     * and let one typo re-date a record. It is the right year whenever the container's files
+     * agree, which is nearly always; {@see syncCollectionYears} asks the whole container after the
+     * diff, clears it from a new container whose files turn out to disagree, and keeps it current
+     * from then on.
      *
      * @param  array{album_artist_id?: ?string}  $owner  empty for an audiobook, which has no
      *                                                   owner column — its author is per chapter
@@ -919,6 +967,7 @@ final class LibraryScanService
      * primary key), so a reader who already has one on the new container keeps THAT one — the
      * same rule relinkThenDelete applies to a track's clone. Shares carry no such rule: a link is
      * a sent thing rather than a reader's state, and two links to one album both keep working.
+     * An artist's links follow the same way, from {@see relinkEmptiedArtists}.
      *
      * Written through the base query, so no row's `updated_at` moves: a bookmark's is when its
      * reader was last in the book, which orders what they are in the middle of, and a relink is
@@ -956,6 +1005,82 @@ final class LibraryScanService
             }
 
             Share::query()->where('collection_id', $from)->toBase()->update(['collection_id' => $to]);
+        }
+    }
+
+    /**
+     * Hand the share links sent for every artist this scan EMPTIED to the one artist its credits
+     * moved to, before the prune deletes it and the FK cascade takes them — the artist
+     * counterpart of {@see relinkEmptiedCollections}, and for the same reason: the link is
+     * already in somebody's chat, and it would stop working with nothing to say why.
+     *
+     * An artist is keyed on its name, so correcting a performer or album-artist tag by more than
+     * a change of case (which {@see adoptSpelling} handles in place) does not rename the row — it
+     * credits the same tracks to a new one, leaves the old one credited with nothing, and the
+     * prune deletes it.
+     *
+     * "EMPTIED" IS ArtistCredits' QUESTION: an artist credited with no track by either arm. Asked
+     * before the prune, while the containers the re-tag emptied still stand — they hold no tracks,
+     * so the relation already reads nothing through them, which makes this exactly the set of
+     * artists the prune is about to delete.
+     *
+     * WHERE THE CREDITS WENT IS ASKED PER ARM, and that is the one departure from the union. A
+     * re-tag moves the two arms independently: a performer credit follows the file's performer
+     * tag, an album-artist credit follows the record's owner — a new album-artist tag files the
+     * record under a new container keyed on the new owner (`collection()`). Asking instead
+     * which artists the old tracks are credited to NOW, through the union, would count every
+     * performer on a compilation as somewhere its owner's link might have meant, so a corrected
+     * "Various Artists" could never relink — nor could a "feat." row, whose track still sits on the
+     * band's own record. So each track that credited the artist as its performer contributes its
+     * performer now, each track that credited it through its container contributes the owner of
+     * the container it sits in now, and the links move only when that comes to exactly ONE artist.
+     * The pre-scan side is read from snapshots rather than from ArtistCredits because the walk has
+     * already rewritten the tables it reads; the two arms are its two arms.
+     *
+     * An artist split across two names by the re-tag, or one whose files are simply gone, has
+     * nowhere obvious to send its links, and the cascade is the honest answer — the rule
+     * relinkEmptiedCollections follows. A track that lost the tag outright (no performer, no
+     * album) contributes nothing, as there.
+     *
+     * No per-reader rule: two links to one artist both keep working. Written through the base
+     * query, so no `updated_at` moves — a relink is nobody's edit.
+     *
+     * @param  array<string, string|null>  $formerArtist  track id => its performer before this scan
+     * @param  array<string, string|null>  $formerCollection  track id => its container before this scan
+     * @param  array<string, string|null>  $formerContainers  container id => its owner before this scan
+     */
+    private function relinkEmptiedArtists(array $formerArtist, array $formerCollection, array $formerContainers): void
+    {
+        $emptied = Share::query()
+            ->whereNotNull('artist_id')
+            ->whereNotIn('artist_id', ArtistCredits::artistIds())
+            ->distinct()
+            ->pluck('artist_id');
+
+        foreach ($emptied as $from) {
+            $performed = array_keys(array_filter($formerArtist, fn (?string $was): bool => $was === $from));
+            $owned = array_keys(array_filter(
+                $formerCollection,
+                fn (?string $was): bool => $was !== null && ($formerContainers[$was] ?? null) === $from,
+            ));
+
+            $targets = Track::query()
+                ->whereKey($performed)
+                ->whereNotNull('artist_id')
+                ->distinct()
+                ->pluck('artist_id')
+                ->merge(MediaCollection::query()
+                    ->whereIn('id', Track::query()->whereKey($owned)->select('collection_id'))
+                    ->whereNotNull('album_artist_id')
+                    ->distinct()
+                    ->pluck('album_artist_id'))
+                ->unique();
+
+            if ($targets->count() !== 1) {
+                continue;
+            }
+
+            Share::query()->where('artist_id', $from)->toBase()->update(['artist_id' => $targets->first()]);
         }
     }
 

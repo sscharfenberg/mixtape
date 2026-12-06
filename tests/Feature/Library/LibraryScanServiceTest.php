@@ -248,6 +248,84 @@ class LibraryScanServiceTest extends TestCase
         $this->assertSame(0, $summary->years());
     }
 
+    public function test_a_new_album_whose_files_disagree_gets_no_year(): void
+    {
+        // A new row is created with the year of whichever file the walk reached first, and the
+        // unanimity rule then protects a stored year against disagreement — so without this, the
+        // directory order would date the record for good. Which file comes first does not matter
+        // here: either one would have left a year behind.
+        $this->media('rock/01.mp3', ['hash' => 'y1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 1, 'year' => 1999]);
+        $this->media('rock/02.mp3', ['hash' => 'y2', 'title' => 'Two', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 2, 'year' => 2001]);
+
+        $summary = $this->scanner->scan([TrackType::Music]);
+
+        $this->assertNull($this->datedAlbum()->year);
+        $this->assertSame(0, $summary->years(), 'nobody saw the row with a year, so nothing was corrected');
+        $this->assertSame([1999, 2001], Track::query()->orderBy('track')->pluck('year')->all(), 'the evidence stays on the tracks');
+    }
+
+    public function test_a_new_album_whose_files_agree_takes_their_year(): void
+    {
+        $this->albumTaggedYear(2001);
+
+        $summary = $this->scanner->scan([TrackType::Music]);
+
+        $this->assertSame(2001, $this->datedAlbum()->year);
+        $this->assertSame(0, $summary->years());
+    }
+
+    public function test_an_untagged_file_is_a_vote_so_a_new_album_with_one_gets_no_year(): void
+    {
+        // A NULL year is a value — the same rule that lets an album whose tags all lost their
+        // year lose it too — so a file with none disagrees with a dated one like any other year
+        // would. "Files with no year" in app:audit names it; tagging it dates the album.
+        //
+        // Two albums tagged as mirror images, because a single one passes on the old behaviour
+        // whenever the walk happens to reach the untagged file first: whichever way round the
+        // filesystem lists the two names, one of these albums would have kept 2001.
+        $this->media('rock/01.mp3', ['hash' => 'y1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 1, 'year' => 2001]);
+        $this->media('rock/02.mp3', ['hash' => 'y2', 'title' => 'Two', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 2]);
+        $this->media('pop/01.mp3', ['hash' => 'y3', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Mirrored', 'track' => 1]);
+        $this->media('pop/02.mp3', ['hash' => 'y4', 'title' => 'Two', 'artist' => 'The Band', 'album' => 'Mirrored', 'track' => 2, 'year' => 2001]);
+
+        $this->scan();
+
+        $this->assertNull($this->datedAlbum()->year);
+        $this->assertNull(Collection::query()->where('name', 'Mirrored')->sole()->year);
+    }
+
+    public function test_fixing_the_odd_file_out_dates_a_new_album_on_the_next_scan(): void
+    {
+        // The way out of the NULL is an ordinary correction: the re-tagged file contradicts it,
+        // the scan reads the rest before deciding, and they agree.
+        [$one] = $this->albumTaggedYear(2001);
+        $this->retag($one, ['hash' => 'y1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 1, 'year' => 1999]);
+        $this->scan();
+        $this->assertNull($this->datedAlbum()->year);
+
+        // A later mtime than retag()'s, which the fast path would otherwise take as untouched.
+        $this->media('rock/01.mp3', ['hash' => 'y1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 1, 'year' => 2001], time() + 20);
+        $summary = $this->scanner->scan([TrackType::Music]);
+
+        $this->assertSame(2001, $this->datedAlbum()->year);
+        $this->assertSame(1, $summary->years());
+    }
+
+    public function test_an_existing_album_keeps_its_year_when_one_file_loses_it(): void
+    {
+        // The new-album rule stops at the new album: an existing one keeps its stored year
+        // against any disagreement — an untagged file included, the same vote as above — exactly
+        // as it keeps it against a mis-typed one.
+        [$one] = $this->albumTaggedYear(2001);
+        $this->scan();
+
+        $this->retag($one, ['hash' => 'y1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Dated', 'track' => 1]);
+        $summary = $this->scanner->scan([TrackType::Music]);
+
+        $this->assertSame(2001, $this->datedAlbum()->year);
+        $this->assertSame(0, $summary->years());
+    }
+
     public function test_first_scan_inserts_tracks_collections_and_taxonomy(): void
     {
         $this->media('rock/01.mp3', ['hash' => 'h1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Debut', 'genre' => 'Rock', 'track' => 1, 'year' => 1999]);
@@ -551,6 +629,155 @@ class LibraryScanServiceTest extends TestCase
         $this->assertNull(Collection::find($both->id));
         $this->assertSame(0, Rating::count());
         $this->assertSame(0, Share::count());
+    }
+
+    public function test_renaming_an_artist_keeps_the_links_sent_for_them_working(): void
+    {
+        // An artist is keyed on its name, so a rename beyond a change of case credits the tracks
+        // to a NEW row, and the prune deletes the old one — the share's cascade with it, unless
+        // the links move first. That ordering is what this pins: the old row IS pruned, and the
+        // links outlive it.
+        $one = $this->media('a/01.mp3', ['hash' => 'p1', 'title' => 'One', 'artist' => 'The Bnad', 'album' => 'Debut', 'track' => 1]);
+        $two = $this->media('a/02.mp3', ['hash' => 'p2', 'title' => 'Two', 'artist' => 'The Bnad', 'album' => 'Debut', 'track' => 2]);
+        $this->scan();
+
+        $typo = Artist::where('name', 'The Bnad')->sole();
+        $live = Share::factory()->ofArtist($typo)->create(['updated_at' => now()->subDay()]);
+        $expired = Share::factory()->ofArtist($typo)->expired()->create();
+
+        $this->retag($one, ['hash' => 'p1', 'title' => 'One', 'artist' => 'The Band', 'album' => 'Debut', 'track' => 1]);
+        $this->retag($two, ['hash' => 'p2', 'title' => 'Two', 'artist' => 'The Band', 'album' => 'Debut', 'track' => 2]);
+        $this->scan();
+
+        $right = Artist::where('name', 'The Band')->sole();
+        $this->assertNull(Artist::find($typo->id), 'the emptied artist is still pruned');
+        $this->assertSame(2, Share::count());
+        $this->assertSame($right->id, $live->fresh()->artist_id, 'the link names the artist the tracks moved to');
+        // A dead link moves too, so renewing it brings back the URL that was sent.
+        $this->assertSame($right->id, $expired->fresh()->artist_id);
+        $this->assertTrue($live->fresh()->updated_at->equalTo($live->updated_at), 'a relink is nobody\'s edit');
+    }
+
+    public function test_renaming_a_featured_credit_moves_its_links_to_the_new_credit_rather_than_the_band(): void
+    {
+        // THE ARM DECIDES. The "feat." row performs one track on the band's own record. Renamed,
+        // that track is credited to the new row as performer AND to the band through its album —
+        // two artists, if the question were the union, and the link would die. Asked per arm, the
+        // performer credit went to exactly one place.
+        $this->media('a/01.mp3', ['hash' => 'f1', 'title' => 'Parasite Eve', 'artist' => 'Bring Me The Horizon', 'album' => 'Post Human', 'track' => 1]);
+        $feature = $this->media('a/02.mp3', ['hash' => 'f2', 'title' => 'Kingslayer', 'artist' => 'Bring Me The Horizon feat. BABYMETAL', 'albumArtist' => 'Bring Me The Horizon', 'album' => 'Post Human', 'track' => 2]);
+        $this->scan();
+
+        $old = Artist::where('name', 'Bring Me The Horizon feat. BABYMETAL')->sole();
+        $share = Share::factory()->ofArtist($old)->create();
+
+        $this->retag($feature, ['hash' => 'f2', 'title' => 'Kingslayer', 'artist' => 'Bring Me The Horizon & BABYMETAL', 'albumArtist' => 'Bring Me The Horizon', 'album' => 'Post Human', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Artist::find($old->id));
+        $this->assertSame(Artist::where('name', 'Bring Me The Horizon & BABYMETAL')->sole()->id, $share->fresh()->artist_id);
+    }
+
+    public function test_correcting_a_compilation_owner_moves_its_links_to_the_new_owner(): void
+    {
+        // An artist credited only through its records: it performs nothing. A corrected
+        // album-artist tag files each record under a new container keyed on the new owner, and
+        // that owner is where the link goes — every record of theirs went there, and the
+        // performers on them never come into it.
+        $tags = fn (string $hash, string $artist, string $album, string $owner) => ['hash' => $hash, 'title' => $hash, 'artist' => $artist, 'albumArtist' => $owner, 'album' => $album];
+        $one = $this->media('c/01.mp3', $tags('v1', 'Somebody', 'Hits', 'Various Artsits'));
+        $two = $this->media('c/02.mp3', $tags('v2', 'Somebody Else', 'Hits', 'Various Artsits'));
+        $three = $this->media('d/01.mp3', $tags('v3', 'A Third Act', 'More Hits', 'Various Artsits'));
+        $this->scan();
+
+        $typo = Artist::where('name', 'Various Artsits')->sole();
+        $share = Share::factory()->ofArtist($typo)->create();
+
+        $this->retag($one, $tags('v1', 'Somebody', 'Hits', 'Various Artists'));
+        $this->retag($two, $tags('v2', 'Somebody Else', 'Hits', 'Various Artists'));
+        $this->retag($three, $tags('v3', 'A Third Act', 'More Hits', 'Various Artists'));
+        $this->scan();
+
+        $this->assertNull(Artist::find($typo->id));
+        $this->assertSame(Artist::where('name', 'Various Artists')->sole()->id, $share->fresh()->artist_id);
+    }
+
+    public function test_an_album_artist_corrected_into_an_existing_artist_hands_over_its_links(): void
+    {
+        // The "Motorhead" shape from the real library: a row that owns one record whose files all
+        // tag "Motörhead" as performer, so it reads as an artist with one album and no songs of
+        // its own. Corrected, the record joins the artist who already performs it. A sender who
+        // had shared both ends up with two links to one artist, and both keep working.
+        $one = $this->media('m/01.mp3', ['hash' => 'm1', 'title' => 'Ace of Spades', 'artist' => 'Motörhead', 'albumArtist' => 'Motorhead', 'album' => 'Ace of Spades', 'track' => 1]);
+        $two = $this->media('m/02.mp3', ['hash' => 'm2', 'title' => 'Love Me Like a Reptile', 'artist' => 'Motörhead', 'albumArtist' => 'Motorhead', 'album' => 'Ace of Spades', 'track' => 2]);
+        $this->scan();
+
+        $wrong = Artist::where('name', 'Motorhead')->sole();
+        $right = Artist::where('name', 'Motörhead')->sole();
+        $sender = User::factory()->create();
+        $toWrong = Share::factory()->for($sender)->ofArtist($wrong)->create();
+        $toRight = Share::factory()->for($sender)->ofArtist($right)->create();
+
+        $this->retag($one, ['hash' => 'm1', 'title' => 'Ace of Spades', 'artist' => 'Motörhead', 'albumArtist' => 'Motörhead', 'album' => 'Ace of Spades', 'track' => 1]);
+        $this->retag($two, ['hash' => 'm2', 'title' => 'Love Me Like a Reptile', 'artist' => 'Motörhead', 'albumArtist' => 'Motörhead', 'album' => 'Ace of Spades', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Artist::find($wrong->id));
+        $this->assertSame(2, Share::count());
+        $this->assertSame($right->id, $toWrong->fresh()->artist_id);
+        $this->assertSame($right->id, $toRight->fresh()->artist_id);
+    }
+
+    public function test_an_artist_split_in_two_by_a_retag_lets_its_links_go(): void
+    {
+        // Half to one name, half to another: neither is obviously the artist the link meant.
+        $one = $this->media('a/01.mp3', ['hash' => 'x1', 'title' => 'One', 'artist' => 'Both', 'album' => 'Alb', 'track' => 1]);
+        $two = $this->media('a/02.mp3', ['hash' => 'x2', 'title' => 'Two', 'artist' => 'Both', 'album' => 'Alb', 'track' => 2]);
+        $this->scan();
+        $both = Artist::where('name', 'Both')->sole();
+        Share::factory()->ofArtist($both)->create();
+
+        $this->retag($one, ['hash' => 'x1', 'title' => 'One', 'artist' => 'Left', 'album' => 'Alb', 'track' => 1]);
+        $this->retag($two, ['hash' => 'x2', 'title' => 'Two', 'artist' => 'Right', 'album' => 'Alb', 'track' => 2]);
+        $this->scan();
+
+        $this->assertNull(Artist::find($both->id));
+        $this->assertSame(0, Share::count());
+    }
+
+    public function test_an_artist_whose_files_are_gone_lets_its_links_go(): void
+    {
+        // Nothing moved anywhere, so there is nowhere to send the link: the cascade stands.
+        $gone = $this->media('a/01.mp3', ['hash' => 'g1', 'title' => 'One', 'artist' => 'Gone', 'album' => 'Alb']);
+        $this->media('b/01.mp3', ['hash' => 'g2', 'title' => 'Two', 'artist' => 'Stays', 'album' => 'Other']);
+        $this->scan();
+        Share::factory()->ofArtist(Artist::where('name', 'Gone')->sole())->create();
+
+        unlink($gone);
+        $this->scan();
+
+        $this->assertNull(Artist::where('name', 'Gone')->first());
+        $this->assertSame(0, Share::count());
+    }
+
+    public function test_a_link_to_an_artist_the_scan_did_not_empty_stays_where_it_is(): void
+    {
+        // Every track's PERFORMER moved, but the record is still theirs by its album-artist tag,
+        // so the artist is still credited with all of it and the link still means it. "Emptied"
+        // is the union's question, not the performer's.
+        $tags = fn (string $hash, string $artist) => ['hash' => $hash, 'title' => $hash, 'artist' => $artist, 'albumArtist' => 'Stays', 'album' => 'Alb'];
+        $one = $this->media('a/01.mp3', $tags('s1', 'Stays'));
+        $two = $this->media('a/02.mp3', $tags('s2', 'Stays'));
+        $this->scan();
+        $stays = Artist::where('name', 'Stays')->sole();
+        $share = Share::factory()->ofArtist($stays)->create();
+
+        $this->retag($one, $tags('s1', 'Stays feat. Someone'));
+        $this->retag($two, $tags('s2', 'Stays feat. Someone'));
+        $this->scan();
+
+        $this->assertNotNull(Artist::find($stays->id));
+        $this->assertSame($stays->id, $share->fresh()->artist_id);
     }
 
     public function test_unreadable_file_is_skipped_and_does_not_abort_the_scan(): void

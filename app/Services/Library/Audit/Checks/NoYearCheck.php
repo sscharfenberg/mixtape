@@ -27,8 +27,9 @@ final class NoYearCheck extends TrackCheck
     public function blurb(): string
     {
         return 'The scanner records the year each file claims and reconciles an album from its files — it never '
-            .'guesses, so one untagged file leaves the album with a year it did not choose, and a decade of '
-            .'listening sorted wrongly. Add a YEAR (TDRC) tag.';
+            .'guesses, and a file with no year disagrees with a dated one, so one untagged file leaves a new album '
+            .'with no year at all and an existing one stuck on the year it had, and a decade of listening sorted '
+            .'wrongly. Add a YEAR (TDRC) tag; the next scan dates the album once every file agrees.';
     }
 
     /** @param Builder<Track> $tracks */
