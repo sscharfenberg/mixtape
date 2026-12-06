@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetInertia, setPage } from "Testing/inertia";
-import { mountApp, translate } from "Testing/mount";
+import { iconNames, mountApp, translate } from "Testing/mount";
 import type { ExportPreset } from "Types/exportPresets";
 import ExportPresetsPage from "./ExportPresetsPage.vue";
 
@@ -46,6 +46,7 @@ const preset = (overrides: Partial<ExportPreset> = {}): ExportPreset => ({
     format: "simple",
     encoding: "UTF-8",
     pathPrefix: "/Volumes/media/music",
+    audiobookPathPrefix: "/Volumes/media/audiobooks",
     isDefault: true,
     ...overrides
 });
@@ -71,6 +72,32 @@ describe("ExportPresetsPage", () => {
 
         expect(wrapper.text()).toContain("/storage/emulated/0/Music");
         expect(wrapper.text()).not.toContain(translate("dashboard.presets.relativePaths"));
+    });
+
+    it("prints the audiobook prefix beside the music one, each named for its area", () => {
+        // Two paths side by side say nothing about which folder is which, so each pip carries
+        // its field's own label (read by a screen reader) and its area's glyph.
+        const wrapper = page([
+            preset({ pathPrefix: "/storage/emulated/0/Music", audiobookPathPrefix: "/storage/emulated/0/Audiobooks" })
+        ]);
+        const pips = wrapper.findAll(".presets__value--prefix");
+
+        expect(pips).toHaveLength(2);
+        expect(pips[0].text()).toContain(translate("playlists.export.prefixLabel"));
+        expect(pips[0].text()).toContain("/storage/emulated/0/Music");
+        expect(pips[1].text()).toContain(translate("playlists.export.audiobookPrefixLabel"));
+        expect(pips[1].text()).toContain("/storage/emulated/0/Audiobooks");
+        expect(iconNames(pips[1])).toContain("audiobook");
+    });
+
+    it("prints an empty audiobook prefix in words, on its own pip", () => {
+        // An existing preset holds '' here until its owner fills the field in — relative chapter
+        // paths, a value like the music prefix's empty one, never a blank.
+        const wrapper = page([preset({ audiobookPathPrefix: "" })]);
+        const pips = wrapper.findAll(".presets__value--prefix");
+
+        expect(pips[0].text()).not.toContain(translate("dashboard.presets.relativePaths"));
+        expect(pips[1].text()).toContain(translate("dashboard.presets.relativePaths"));
     });
 
     it("describes format and encoding in the export dialog's own words", () => {

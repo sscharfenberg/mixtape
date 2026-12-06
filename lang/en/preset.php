@@ -30,15 +30,18 @@ return [
         'format.in' => 'Unknown file format.',
         'encoding.required' => 'Please choose a character encoding.',
         'encoding.in' => 'Unknown character encoding.',
-        'path_prefix.max' => 'The path prefix may not be longer than :max characters.',
-        'path_prefix.not_regex' => 'The path prefix may not contain a line break.',
+        'path_prefix.max' => 'The music path prefix may not be longer than :max characters.',
+        'path_prefix.not_regex' => 'The music path prefix may not contain a line break.',
+        'audiobook_path_prefix.max' => 'The audiobook path prefix may not be longer than :max characters.',
+        'audiobook_path_prefix.not_regex' => 'The audiobook path prefix may not contain a line break.',
     ],
 
     'attributes' => [
         'name' => 'Name',
         'format' => 'File format',
         'encoding' => 'Character encoding',
-        'path_prefix' => 'Path prefix',
+        'path_prefix' => 'Music path prefix',
+        'audiobook_path_prefix' => 'Audiobook path prefix',
     ],
 
 ];

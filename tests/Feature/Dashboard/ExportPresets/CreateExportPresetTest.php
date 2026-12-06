@@ -42,6 +42,7 @@ class CreateExportPresetTest extends TestCase
             'format' => 'simple',
             'encoding' => 'UTF-8',
             'path_prefix' => '/Volumes/media/music',
+            'audiobook_path_prefix' => '/Volumes/media/audiobooks',
         ], $overrides);
     }
 
@@ -57,9 +58,12 @@ class CreateExportPresetTest extends TestCase
         $this->assertDatabaseCount('export_presets', 0);
     }
 
-    public function test_the_form_page_renders_with_the_config_prefix_to_start_from(): void
+    public function test_the_form_page_renders_with_the_config_prefixes_to_start_from(): void
     {
-        config(['mixtape.playlists.export.path_prefix' => '/mnt/music']);
+        config([
+            'mixtape.playlists.export.path_prefix' => '/mnt/music',
+            'mixtape.playlists.export.audiobook_path_prefix' => '/mnt/audiobooks',
+        ]);
 
         $this->actingAs(User::factory()->create())
             ->get('/dashboard/export-presets/create')
@@ -67,7 +71,8 @@ class CreateExportPresetTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard/ExportPresets/Preset/ExportPresetPage')
                 ->where('preset', null)
-                ->where('fallbackPrefix', '/mnt/music'));
+                ->where('fallbackPrefix', '/mnt/music')
+                ->where('fallbackAudiobookPrefix', '/mnt/audiobooks'));
     }
 
     public function test_the_create_route_does_not_swallow_the_word_create(): void
@@ -102,6 +107,69 @@ class CreateExportPresetTest extends TestCase
         $this->assertSame('MacBook', $preset->name, 'the name is trimmed before it is stored');
         $this->assertSame('extended', $preset->format);
         $this->assertSame('Windows-1252', $preset->encoding);
+    }
+
+    public function test_it_stores_the_audiobook_prefix_beside_the_music_one(): void
+    {
+        // Two prefixes because a device keeps its two areas in two folders; each lands in its
+        // own column, trimmed like every other field.
+        $this->actingAs(User::factory()->create())
+            ->post('/dashboard/export-presets', $this->fields([
+                'name' => 'Handy',
+                'path_prefix' => '/storage/emulated/0/Music',
+                'audiobook_path_prefix' => '  /storage/emulated/0/Audiobooks  ',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $preset = ExportPreset::query()->sole();
+
+        $this->assertSame('/storage/emulated/0/Music', $preset->path_prefix);
+        $this->assertSame('/storage/emulated/0/Audiobooks', $preset->audiobook_path_prefix);
+    }
+
+    public function test_an_empty_or_missing_audiobook_prefix_is_stored_as_an_empty_string(): void
+    {
+        // The same "empty is a real value" as the music prefix — relative chapter paths — and,
+        // since ConvertEmptyStringsToNull makes empty and absent arrive alike, the same for a
+        // client that posts no such field at all.
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/dashboard/export-presets', $this->fields(['name' => 'Auto', 'audiobook_path_prefix' => '']))
+            ->assertSessionHasNoErrors();
+
+        $absent = $this->fields(['name' => 'Alt']);
+        unset($absent['audiobook_path_prefix']);
+        $this->actingAs($user)->post('/dashboard/export-presets', $absent)->assertSessionHasNoErrors();
+
+        $this->assertSame(['', ''], ExportPreset::query()->orderBy('name')->pluck('audiobook_path_prefix')->all());
+    }
+
+    public function test_the_audiobook_prefix_refuses_what_the_music_prefix_refuses(): void
+    {
+        // The same kind of value about a different folder: a line break (forged .m3u lines),
+        // more than the column holds, and a non-string from a hand-written body — each a field
+        // error, never a 500 and never a stored row.
+        $user = User::factory()->create();
+
+        foreach (["/Volumes\r\n#EXTM3U", str_repeat('a', 256), ['not' => 'a string']] as $value) {
+            $this->actingAs($user)
+                ->post('/dashboard/export-presets', $this->fields(['audiobook_path_prefix' => $value]))
+                ->assertSessionHasErrors('audiobook_path_prefix');
+        }
+
+        $this->assertDatabaseCount('export_presets', 0);
+    }
+
+    public function test_the_audiobook_prefix_errors_name_their_own_field(): void
+    {
+        // Two prefixes on one form, so a message saying only "the path prefix" would leave the
+        // reader guessing which of them it means.
+        $this->actingAs(User::factory()->create())
+            ->post('/dashboard/export-presets', $this->fields(['audiobook_path_prefix' => "/a\n/b"]))
+            ->assertSessionHasErrors([
+                'audiobook_path_prefix' => __('preset.validation')['audiobook_path_prefix.not_regex'],
+            ]);
     }
 
     public function test_an_empty_path_prefix_is_stored_as_an_empty_string(): void

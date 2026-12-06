@@ -62,7 +62,13 @@ class PlaylistsExportController extends Controller
         abort_if($playlists->isEmpty(), Response::HTTP_NOT_FOUND);
 
         $archive = ZipStream::ofContents(
-            PlaylistArchive::entries($playlists, $options['format'], $options['encoding'], $options['prefix']),
+            PlaylistArchive::entries(
+                $playlists,
+                $options['format'],
+                $options['encoding'],
+                $options['prefix'],
+                $options['audiobook_prefix'],
+            ),
             // One instant for every entry, taken here rather than inside the zip writer: the
             // archive is made now, and a per-entry clock would stamp a long export unevenly.
             now()->getTimestamp()

@@ -57,6 +57,7 @@ class ExportPresetsPageTest extends TestCase
             'format' => 'simple',
             'encoding' => 'Windows-1252',
             'path_prefix' => '',
+            'audiobook_path_prefix' => 'Audiobooks',
         ]);
 
         $this->actingAs($user)
@@ -66,7 +67,8 @@ class ExportPresetsPageTest extends TestCase
                 ->where('presets.0.encoding', 'Windows-1252')
                 // camelCase on the wire over a snake_case column, and '' rather than null —
                 // the relative-paths case is a value, not an absence.
-                ->where('presets.0.pathPrefix', ''));
+                ->where('presets.0.pathPrefix', '')
+                ->where('presets.0.audiobookPathPrefix', 'Audiobooks'));
     }
 
     public function test_it_never_lists_another_readers_presets(): void

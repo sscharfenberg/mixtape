@@ -312,7 +312,7 @@ class PathEncodingAuditTest extends TestCase
             ]);
         }
 
-        $m3u = PlaylistExport::render($playlist, 'simple', 'Windows-1252', '');
+        $m3u = PlaylistExport::render($playlist, 'simple', 'Windows-1252', '', '');
 
         // What the audit passes, the exporter writes intact (in its own encoding).
         $this->assertSame([], PathEncodingAudit::offendersIn($survives));

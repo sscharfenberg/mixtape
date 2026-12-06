@@ -54,6 +54,8 @@ const props = defineProps<{
     mixes: MixEntry[];
     /** What the export dialog's prefix field opens with when the reader keeps no presets. */
     exportPrefix: string;
+    /** The same for its audiobook prefix field — where chapters live on the device. */
+    exportAudiobookPrefix: string;
     /** The reader's export presets, for that dialog's picker — default first. */
     exportPresets: ExportPreset[];
     /**
@@ -271,6 +273,7 @@ const mixesAlign = computed<"left" | "right">(() => (props.sharedPlaylists.lengt
         :endpoint="exportEndpoint"
         :count="exporting.length"
         :fallback-prefix="exportPrefix"
+        :fallback-audiobook-prefix="exportAudiobookPrefix"
         :presets="exportPresets"
         :tracks="exportingTracks"
         @close="exporting = null"

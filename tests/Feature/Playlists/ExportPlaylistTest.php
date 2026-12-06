@@ -17,7 +17,7 @@ use Tests\TestCase;
  * otherwise: nothing on screen changes, and a mangled encoding or a doubled slash only shows
  * up on whatever the reader plays it on, hours later and somewhere else.
  *
- * Most of these guard one of the six decisions PlaylistExport's docblock lists, and each test
+ * Most of these guard one of the decisions PlaylistExport's docblock lists, and each test
  * names which. The rest cover the disclosure rule this whole area follows, and the validation.
  */
 class ExportPlaylistTest extends TestCase
@@ -51,6 +51,15 @@ class ExportPlaylistTest extends TestCase
             // firstOrCreate: `artists.name` is unique, and several of these tracks share one.
             'artist_id' => $artist === null ? null : Artist::firstOrCreate(['name' => $artist])->id,
         ]);
+    }
+
+    /**
+     * One audiobook chapter at an audiobooks-relative path — what reaches a playlist through
+     * ticked rows or the play queue, and what the export's second prefix exists for.
+     */
+    private function chapter(string $path, string $name = 'Chapter One'): Track
+    {
+        return Track::factory()->audiobook()->create(['path' => $path, 'name' => $name, 'duration' => 600.0]);
     }
 
     public function test_guests_are_redirected_to_login(): void
@@ -165,6 +174,66 @@ class ExportPlaylistTest extends TestCase
         $body = $this->actingAs($reader)->get("/playlists/{$playlist->id}/export")->getContent();
 
         $this->assertSame("/mnt/music/a.mp3\r\n", $body);
+    }
+
+    public function test_a_song_and_a_chapter_each_take_their_own_areas_prefix(): void
+    {
+        /*
+         * A stored path is relative to its own AREA's root — a song to the music root, a chapter
+         * to the audiobooks root — and a device keeps the two areas in two folders. One prefix
+         * for both points every chapter at a file that is not there (PlaylistExport, the
+         * per-area point). Both prefixes are typed with a trailing slash on one side, so the
+         * one-separator join is proven for the chapter's half too.
+         */
+        $playlist = $this->playlistOf([
+            $this->track('Radiohead/a.mp3'),
+            $this->chapter('Dune/01 Chapter One.mp3'),
+            $this->track('Blur/b.mp3', 'Girls & Boys', 'Blur'),
+        ], $reader);
+
+        $body = $this->actingAs($reader)
+            ->get("/playlists/{$playlist->id}/export?".http_build_query([
+                'prefix' => '/storage/emulated/0/Music',
+                'audiobook_prefix' => '/storage/emulated/0/Audiobooks/',
+            ]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(
+            "/storage/emulated/0/Music/Radiohead/a.mp3\r\n"
+            ."/storage/emulated/0/Audiobooks/Dune/01 Chapter One.mp3\r\n"
+            ."/storage/emulated/0/Music/Blur/b.mp3\r\n",
+            $body
+        );
+    }
+
+    public function test_an_empty_audiobook_prefix_yields_the_bare_relative_chapter_path(): void
+    {
+        // Empty is a real value for the chapters' prefix exactly as for the songs' — and it
+        // must not fall back to the music prefix, which is the file this test exists to refuse.
+        $playlist = $this->playlistOf([
+            $this->track('Radiohead/a.mp3'),
+            $this->chapter('Dune/01 Chapter One.mp3'),
+        ], $reader);
+
+        $body = $this->actingAs($reader)
+            ->get("/playlists/{$playlist->id}/export?prefix=%2Fmnt%2Fmusic&audiobook_prefix=")
+            ->getContent();
+
+        $this->assertSame("/mnt/music/Radiohead/a.mp3\r\nDune/01 Chapter One.mp3\r\n", $body);
+    }
+
+    public function test_the_audiobook_prefix_defaults_to_config_when_none_is_sent(): void
+    {
+        config([
+            'mixtape.playlists.export.path_prefix' => '/mnt/music',
+            'mixtape.playlists.export.audiobook_path_prefix' => '/mnt/audiobooks',
+        ]);
+        $playlist = $this->playlistOf([$this->track('a.mp3'), $this->chapter('Dune/01.mp3')], $reader);
+
+        $body = $this->actingAs($reader)->get("/playlists/{$playlist->id}/export")->getContent();
+
+        $this->assertSame("/mnt/music/a.mp3\r\n/mnt/audiobooks/Dune/01.mp3\r\n", $body);
     }
 
     public function test_windows_1252_really_converts_and_marks_what_it_cannot_carry(): void
@@ -282,6 +351,22 @@ class ExportPlaylistTest extends TestCase
         $this->actingAs($reader)
             ->get("/playlists/{$playlist->id}/export?prefix=".urlencode("/mnt\n#EXTM3U"))
             ->assertSessionHasErrors('prefix');
+    }
+
+    public function test_the_audiobook_prefix_refuses_what_the_music_prefix_refuses(): void
+    {
+        // The same kind of value about a different folder, so the same three refusals: a line
+        // break (forged lines), more than 255 characters, and a non-string from a hand-written
+        // query — a 302-with-errors each, never a 500 or a mangled file.
+        $playlist = $this->playlistOf([$this->chapter('Dune/01.mp3')], $reader);
+
+        foreach ([urlencode("/mnt\n#EXTM3U"), str_repeat('a', 256), null] as $value) {
+            $query = $value === null ? 'audiobook_prefix[]=x' : 'audiobook_prefix='.$value;
+
+            $this->actingAs($reader)
+                ->get("/playlists/{$playlist->id}/export?{$query}")
+                ->assertSessionHasErrors('audiobook_prefix');
+        }
     }
 
     public function test_a_line_break_in_a_tag_collapses_rather_than_forging_a_line(): void

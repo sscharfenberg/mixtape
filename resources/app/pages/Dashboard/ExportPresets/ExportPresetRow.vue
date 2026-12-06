@@ -1,14 +1,19 @@
 <script setup lang="ts">
 /******************************************************************************
  * ExportPresetRow
- * One export preset in the list at /dashboard/export-presets — the device's name, the three
+ * One export preset in the list at /dashboard/export-presets — the device's name, the four
  * values that make a playlist file play on it, and the three things a reader does with one.
  *
  * IT SHOWS THE VALUES RATHER THAN A SUMMARY, and that is what the row is for. A list of names
  * alone ("MacBook", "Auto") cannot answer the question a reader arrives with, which is always
- * about a specific value — did I put the right path on the car one? The three pips make the
- * whole set readable down the column, so a wrong value is spotted rather than hunted for by
- * opening each form in turn.
+ * about a specific value — did I put the right path on the car one? The pips make the whole set
+ * readable down the column, so a wrong value is spotted rather than hunted for by opening each
+ * form in turn.
+ *
+ * THE TWO PREFIXES ARE TOLD APART BY THEIR AREA — the music glyph on the songs' prefix, the
+ * audiobook glyph on the chapters' — with the field's own label behind each for a screen reader
+ * and as a tooltip, since two paths side by side (or two "relative Pfade") say nothing about
+ * which is which.
  *
  * AN EMPTY PREFIX IS PRINTED IN WORDS ("relative Pfade"), never as a blank. Empty is a real
  * choice here — the USB stick where the playlist sits beside the music — and a row that simply
@@ -65,12 +70,17 @@ const encodingLabel = computed<string>(() =>
 );
 
 /**
- * The prefix, or what an empty one means.
+ * The music prefix, or what an empty one means.
  *
  * The empty case is the reason this is a computed rather than an interpolation: '' is a
  * decision the reader made, and printing it as nothing would lose that.
  */
 const prefixLabel = computed<string>(() => props.preset.pathPrefix || t("dashboard.presets.relativePaths"));
+
+/** The audiobook prefix, or what an empty one means — the same reading as the music one. */
+const audiobookPrefixLabel = computed<string>(
+    () => props.preset.audiobookPathPrefix || t("dashboard.presets.relativePaths")
+);
 </script>
 
 <template>
@@ -98,10 +108,10 @@ const prefixLabel = computed<string>(() => props.preset.pathPrefix || t("dashboa
             </button>
         </span>
 
-        <!-- The three values, in the order the export dialog asks for them, so a reader
+        <!-- The four values, in the order the export dialog asks for them, so a reader
              comparing a row against that dialog reads them in the same sequence. Each carries
-             the icon that option wears there — the path glyph is the one the prefix field
-             already has an addon for. -->
+             the icon that option wears there — the two prefix glyphs are the addons of the two
+             prefix fields. -->
         <span class="presets__values">
             <span class="presets__value">
                 <icon :name="preset.format === 'extended' ? 'info' : 'file'" :size="1" />
@@ -111,9 +121,18 @@ const prefixLabel = computed<string>(() => props.preset.pathPrefix || t("dashboa
                 <icon :name="preset.encoding === 'Windows-1252' ? 'abc' : 'language'" :size="1" />
                 {{ encodingLabel }}
             </span>
-            <span class="presets__value presets__value--prefix">
-                <icon name="path" :size="1" />
+            <span class="presets__value presets__value--prefix" v-tooltip="t('playlists.export.prefixLabel')">
+                <icon name="music" :size="1" />
+                <span class="sr-only">{{ t("playlists.export.prefixLabel") }}:</span>
                 {{ prefixLabel }}
+            </span>
+            <span
+                class="presets__value presets__value--prefix"
+                v-tooltip="t('playlists.export.audiobookPrefixLabel')"
+            >
+                <icon name="audiobook" :size="1" />
+                <span class="sr-only">{{ t("playlists.export.audiobookPrefixLabel") }}:</span>
+                {{ audiobookPrefixLabel }}
             </span>
         </span>
 

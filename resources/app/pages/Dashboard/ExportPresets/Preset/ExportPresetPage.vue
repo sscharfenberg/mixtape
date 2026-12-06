@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /******************************************************************************
  * ExportPresetPage
- * One export preset's four fields — the device's name, and the three answers that make an
- * .m3u play on it.
+ * One export preset's five fields — the device's name, and the answers that make an .m3u play
+ * on it: format, encoding, and where the device keeps its music and its audiobooks. Two
+ * prefixes because a stored path is relative to its own area's root, and a device keeps the
+ * two areas in two folders (a phone's `Music/` and `Audiobooks/`).
  *
  * ONE PAGE FOR BOTH DIRECTIONS: `/dashboard/export-presets/create` renders it with no preset
  * and posts, `/dashboard/export-presets/{id}/edit` renders it over an existing one and PUTs.
@@ -42,16 +44,25 @@ import type { ExportEncoding, ExportFormat } from "Types/exportPresets";
 
 const props = defineProps<{
     /**
-     * The preset being edited, or null when creating one. Its `id` builds the action; the four
-     * values seed the fields.
+     * The preset being edited, or null when creating one. Its `id` builds the action; the
+     * other values seed the fields.
      */
-    preset: { id: string; name: string; format: ExportFormat; encoding: ExportEncoding; pathPrefix: string } | null;
+    preset: {
+        id: string;
+        name: string;
+        format: ExportFormat;
+        encoding: ExportEncoding;
+        pathPrefix: string;
+        audiobookPathPrefix: string;
+    } | null;
     /**
      * What the prefix field starts from when creating — the server's configured default, the
      * same value the export dialog falls back to for a reader with no presets. So a first
      * preset begins where the dialog they came from already was, rather than at an empty field.
      */
     fallbackPrefix: string;
+    /** The same for the audiobook prefix field, from the configured audiobook default. */
+    fallbackAudiobookPrefix: string;
 }>();
 
 const { t } = useI18n();
@@ -112,14 +123,20 @@ setBreadcrumbs([
 ]);
 
 /**
- * The four values this form owns, as one object.
+ * The five values this form owns, as one object.
  *
  * A named type because {@link useRemember} is declared `Ref<T> | T` — it hands back the object
  * itself for a Form, and a ref for a plain one like this — so the two radio groups below, which
  * read the fields in SCRIPT rather than in the template, need the ref arm narrowed. The
  * template would not have cared: refs unwrap there either way.
  */
-type PresetFields = { name: string; format: ExportFormat; encoding: ExportEncoding; pathPrefix: string };
+type PresetFields = {
+    name: string;
+    format: ExportFormat;
+    encoding: ExportEncoding;
+    pathPrefix: string;
+    audiobookPathPrefix: string;
+};
 
 /*
  * Seeded from the props, deliberately NOT kept in sync with them afterwards (a re-render must
@@ -136,18 +153,23 @@ type PresetFields = { name: string; format: ExportFormat; encoding: ExportEncodi
  *
  * KEYED PER SUBJECT so the create form and each preset's edit form remember separately;
  * without that, opening one preset would offer you the half-finished name of another.
+ *
+ * A RESTORED ENTRY IS LAID OVER THE SEEDED VALUES, never taken whole. A history entry keeps the
+ * shape this form had when it was written, so one written by a form with fewer fields comes
+ * back without the others — and an input bound to `undefined` renders empty, which `<Form>`
+ * then posts as '' over the stored value.
  */
-const fields = useRemember<PresetFields>(
-    {
-        name: props.preset?.name ?? "",
-        format: props.preset?.format ?? "simple",
-        encoding: props.preset?.encoding ?? "UTF-8",
-        // `??` rather than `||`: an existing preset's empty prefix is a CHOICE (the car case),
-        // and `||` would silently replace it with the config default on every edit.
-        pathPrefix: props.preset?.pathPrefix ?? props.fallbackPrefix
-    },
-    `export-preset-${props.preset?.id ?? "create"}`
-) as Ref<PresetFields>;
+const seeded: PresetFields = {
+    name: props.preset?.name ?? "",
+    format: props.preset?.format ?? "simple",
+    encoding: props.preset?.encoding ?? "UTF-8",
+    // `??` rather than `||`: an existing preset's empty prefix is a CHOICE (the car case),
+    // and `||` would silently replace it with the config default on every edit.
+    pathPrefix: props.preset?.pathPrefix ?? props.fallbackPrefix,
+    audiobookPathPrefix: props.preset?.audiobookPathPrefix ?? props.fallbackAudiobookPrefix
+};
+const fields = useRemember<PresetFields>(seeded, `export-preset-${props.preset?.id ?? "create"}`) as Ref<PresetFields>;
+fields.value = { ...seeded, ...fields.value };
 
 /**
  * The format options, shaped the way RadioButtonGroup wants them.
@@ -276,7 +298,9 @@ const encodings = computed(() => [
 
             <!-- Free text rather than a picker: the path names a place on ANOTHER machine — a
                  Mac's mount point, a car's USB stick — so there is nothing here to browse. Not
-                 `required`: an empty prefix is a real answer, and the one the car case needs. -->
+                 `required`: an empty prefix is a real answer, and the one the car case needs.
+                 The addon names the AREA, as the export dialog's does: music here, audiobooks
+                 below, two answers to the same question about two folders. -->
             <form-row
                 for-id="path_prefix"
                 :label="t('playlists.export.prefixLabel')"
@@ -284,7 +308,7 @@ const encodings = computed(() => [
                 :invalid="invalid('path_prefix')"
                 :validated="valid('path_prefix')"
                 :validating="validating"
-                addon-icon="path"
+                addon-icon="music"
             >
                 <form-input
                     id="path_prefix"
@@ -296,6 +320,31 @@ const encodings = computed(() => [
                     @change="validate('path_prefix')"
                 />
                 <template #text>{{ t("playlists.export.prefixHint") }}</template>
+            </form-row>
+
+            <!-- Where the device keeps its audiobooks, which a chapter's path is relative to —
+                 a different folder from its music on every device that has both (a phone's
+                 `Audiobooks/` beside `Music/`). The same rules as the music prefix, empty
+                 included. -->
+            <form-row
+                for-id="audiobook_path_prefix"
+                :label="t('playlists.export.audiobookPrefixLabel')"
+                :error="errors.audiobook_path_prefix ?? ''"
+                :invalid="invalid('audiobook_path_prefix')"
+                :validated="valid('audiobook_path_prefix')"
+                :validating="validating"
+                addon-icon="audiobook"
+            >
+                <form-input
+                    id="audiobook_path_prefix"
+                    v-model="fields.audiobookPathPrefix"
+                    type="text"
+                    name="audiobook_path_prefix"
+                    autocomplete="off"
+                    maxlength="255"
+                    @change="validate('audiobook_path_prefix')"
+                />
+                <template #text>{{ t("playlists.export.audiobookPrefixHint") }}</template>
             </form-row>
 
             <form-row>

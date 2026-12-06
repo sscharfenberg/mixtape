@@ -41,6 +41,22 @@ class PlaylistsPageTest extends TestCase
             );
     }
 
+    public function test_it_sends_both_configured_export_prefixes_for_the_dialog(): void
+    {
+        // The listing raises the export dialog too (a row's menu, "export all"), so it carries
+        // what that dialog's two prefix fields open with for a reader who keeps no presets.
+        config([
+            'mixtape.playlists.export.path_prefix' => '/mnt/music',
+            'mixtape.playlists.export.audiobook_path_prefix' => '/mnt/audiobooks',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get('/playlists')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('exportPrefix', '/mnt/music')
+                ->where('exportAudiobookPrefix', '/mnt/audiobooks'));
+    }
+
     public function test_it_lists_only_the_readers_own_playlists(): void
     {
         $reader = User::factory()->create();

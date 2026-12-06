@@ -236,6 +236,8 @@ function shuffle(): void {
         </div>
     </container>
 
+    <!-- No `fallback-audiobook-prefix`: a mix holds songs only, so its dialog asks nothing
+         about where audiobooks live. -->
     <playlist-export-modal
         v-if="exporting"
         :endpoint="`/mixes/${mix.id}/export`"

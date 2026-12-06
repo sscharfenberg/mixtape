@@ -21,9 +21,9 @@ use Illuminate\Support\Collection;
  * ({@see PlaylistExport::render}), so the archive is built from strings — the second kind of
  * entry ZipStream carries, and the reason it carries one.
  *
- * THE SAME THREE OPTIONS FOR ALL OF THEM, which is what makes this worth offering: the reader
- * is describing one device, and a dialog that asked per playlist would be the retyping export
- * presets exist to remove.
+ * THE SAME OPTIONS FOR ALL OF THEM — format, encoding and both prefixes — which is what makes
+ * this worth offering: the reader is describing one device, and a dialog that asked per
+ * playlist would be the retyping export presets exist to remove.
  */
 final class PlaylistArchive
 {
@@ -48,9 +48,10 @@ final class PlaylistArchive
      * one that failed to export.
      *
      * @param  Collection<int, Playlist>  $playlists  in the order the listing draws them
+     * @param  string  $prefix  in front of every song's path; `$audiobookPrefix` in front of every chapter's
      * @return array<string, string>
      */
-    public static function entries(Collection $playlists, string $format, string $encoding, string $prefix): array
+    public static function entries(Collection $playlists, string $format, string $encoding, string $prefix, string $audiobookPrefix): array
     {
         $entries = [];
 
@@ -62,7 +63,7 @@ final class PlaylistArchive
             $name = self::unique(PlaylistExport::filename($playlist), $claimed);
 
             $claimed[mb_strtolower($name)] = true;
-            $entries[$name] = PlaylistExport::render($playlist, $format, $encoding, $prefix);
+            $entries[$name] = PlaylistExport::render($playlist, $format, $encoding, $prefix, $audiobookPrefix);
         }
 
         return $entries;

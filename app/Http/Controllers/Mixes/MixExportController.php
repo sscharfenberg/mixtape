@@ -30,6 +30,9 @@ class MixExportController extends Controller
             $options['format'],
             $options['encoding'],
             $options['prefix'],
+            // A mix is music only (MixRule says why), so no entry takes this — passed for the
+            // one signature every export renders through.
+            $options['audiobook_prefix'],
         );
 
         return response($body, Response::HTTP_OK, [

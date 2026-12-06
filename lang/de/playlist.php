@@ -32,8 +32,10 @@ return [
     'export' => [
         'format.in' => 'Unbekanntes Dateiformat.',
         'encoding.in' => 'Unbekannte Zeichenkodierung.',
-        'prefix.max' => 'Das Pfad-Präfix darf höchstens :max Zeichen enthalten.',
-        'prefix.not_regex' => 'Das Pfad-Präfix darf keinen Zeilenumbruch enthalten.',
+        'prefix.max' => 'Das Pfad-Präfix für Musik darf höchstens :max Zeichen enthalten.',
+        'prefix.not_regex' => 'Das Pfad-Präfix für Musik darf keinen Zeilenumbruch enthalten.',
+        'audiobook_prefix.max' => 'Das Pfad-Präfix für Hörbücher darf höchstens :max Zeichen enthalten.',
+        'audiobook_prefix.not_regex' => 'Das Pfad-Präfix für Hörbücher darf keinen Zeilenumbruch enthalten.',
     ],
 
     /*

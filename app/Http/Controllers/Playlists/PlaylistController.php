@@ -75,11 +75,12 @@ class PlaylistController extends Controller
             // figure when a track finishes without dragging the whole hero back with it — the
             // same split the four Music detail pages make.
             'plays' => PlayCounts::forPlaylist($playlist, $request->user()),
-            // The prefix the export modal falls back to for a reader who keeps no presets.
-            // Config rather than a literal in the page, because it describes the machine that
-            // will PLAY the file rather than anything about this playlist (config/mixtape.php
-            // says more).
+            // The prefixes the export modal falls back to for a reader who keeps no presets —
+            // one for songs, one for audiobook chapters. Config rather than literals in the
+            // page, because they describe the machine that will PLAY the file rather than
+            // anything about this playlist (config/mixtape.php says more).
             'exportPrefix' => (string) config('mixtape.playlists.export.path_prefix'),
+            'exportAudiobookPrefix' => (string) config('mixtape.playlists.export.audiobook_path_prefix'),
             // The reader's own export presets, for the modal's picker — in the same reading
             // order the presets page draws (the model's scope owns it, so the preset marked
             // default there is the one this dialog opens on). Sent from here rather than

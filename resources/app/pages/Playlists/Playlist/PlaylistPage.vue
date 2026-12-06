@@ -90,6 +90,8 @@ const props = defineProps<{
      * config via the controller.
      */
     exportPrefix: string;
+    /** The same for the modal's audiobook prefix field — where chapters live on the device. */
+    exportAudiobookPrefix: string;
     /**
      * The reader's own export presets, for the modal's picker — default first, then by name,
      * the same order /dashboard/export-presets lists them in. Empty is normal and is what
@@ -362,6 +364,7 @@ function sort(): void {
         :endpoint="`/playlists/${playlist.id}/export`"
         :count="1"
         :fallback-prefix="exportPrefix"
+        :fallback-audiobook-prefix="exportAudiobookPrefix"
         :presets="exportPresets"
         :tracks="tracks"
         @close="exporting = false"

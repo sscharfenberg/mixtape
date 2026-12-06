@@ -190,7 +190,10 @@ class MixPagesTest extends TestCase
                 ->where('tracks.0.entryId', $newer->id)
                 ->where('tracks.0.streamUrl', "/music/songs/{$newer->id}/stream")
                 ->where('tracks.1.id', $older->id)
-                ->has('exportPresets'));
+                ->has('exportPresets')
+                // A mix is music only, so its export dialog asks nothing about audiobooks — the
+                // absence of this prop is what keeps that field off the page.
+                ->missing('exportAudiobookPrefix'));
     }
 
     public function test_a_mix_is_its_owners_alone_and_every_route_says_not_found(): void

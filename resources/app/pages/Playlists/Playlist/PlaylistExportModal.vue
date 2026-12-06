@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /******************************************************************************
  * PlaylistExportModal
- * The three choices behind "export playlist file": the .m3u flavour, the text encoding, and
- * what to put in front of every path. Opened from a playlist's hero, from a row's menu on the
- * listing, and from that page's "export all".
+ * The choices behind "export playlist file": the .m3u flavour, the text encoding, and what to
+ * put in front of every path — one prefix for songs and one for audiobook chapters, because a
+ * stored path is relative to its own area's root and a device keeps the two areas in two
+ * folders (PlaylistExport's class docblock). Opened from a playlist's hero, from a row's menu
+ * on the listing, from that page's "export all", and from a mix's page — which, holding songs
+ * only, draws no audiobook field (see `fallbackAudiobookPrefix`).
  *
  * ONE DIALOG FOR ONE PLAYLIST AND FOR ALL OF THEM, because the questions are identical — the
  * device decides the flavour, the encoding and the prefix whether it is about to receive one
@@ -33,13 +36,14 @@
  * Checked in the browser, against the paths the page already holds for the sort — so the
  * warning appears the instant Windows-1252 is picked, with no round trip.
  *
- * ALL THREE ANSWERS BELONG TO THE DEVICE, which is what an export PRESET is: the car head unit
+ * EVERY ANSWER BELONGS TO THE DEVICE, which is what an export PRESET is: the car head unit
  * wants a simple list in Windows-1252 with no prefix, a phone wants an extended list in UTF-8
- * under /storage/emulated/0/Music. So the picker at the top of this form seeds all three at
- * once from one of the reader's presets (/dashboard/export-presets), and a reader who keeps
- * none still gets a working dialog: `simple`, `UTF-8`, and the server's configured prefix.
+ * under /storage/emulated/0/Music, its chapters under /storage/emulated/0/Audiobooks. So the
+ * picker at the top of this form seeds every field at once from one of the reader's presets
+ * (/dashboard/export-presets), and a reader who keeps none still gets a working dialog:
+ * `simple`, `UTF-8`, and the server's configured prefixes.
  *
- * A PRESET SEEDS, IT DOES NOT LOCK. The three fields stay visible and editable underneath, so
+ * A PRESET SEEDS, IT DOES NOT LOCK. The fields stay visible and editable underneath, so
  * "the MacBook one but extended, this once" costs a click rather than a second preset — and the
  * picker then falls back to saying "custom", because a dialog claiming to be set to "Auto"
  * while showing UTF-8 is worse than one claiming nothing.
@@ -81,6 +85,16 @@ const props = defineProps<{
      * configured default, from config via the page.
      */
     fallbackPrefix: string;
+    /**
+     * The audiobook prefix field's starting value when the reader keeps no presets, likewise
+     * from config.
+     *
+     * ABSENT FOR AN EXPORT THAT CANNOT HOLD A CHAPTER — a mix, which is music only — and its
+     * absence is what removes the field and the parameter: a question about where audiobooks
+     * live, asked of a file that will never name one, only makes the reader wonder what they
+     * missed.
+     */
+    fallbackAudiobookPrefix?: string;
     /**
      * The reader's own export presets, default first (the model's reading order). Empty is
      * normal: the picker is not drawn at all, and the dialog is what it was before presets
@@ -138,6 +152,17 @@ const encoding = ref<ExportEncoding>(opening?.encoding ?? "UTF-8");
  */
 const prefix = ref(opening?.pathPrefix ?? props.fallbackPrefix);
 
+/** Whether this export can hold an audiobook chapter, and so asks where audiobooks live. */
+const withAudiobooks = computed<boolean>(() => props.fallbackAudiobookPrefix !== undefined);
+
+/**
+ * What goes in front of every audiobook chapter's path — `??` for the same reason as `prefix`.
+ *
+ * Seeded and compared even where the field is not drawn (a mix), so the picker's reading of
+ * "is this still the preset?" has one definition rather than one per kind of export.
+ */
+const audiobookPrefix = ref(opening?.audiobookPathPrefix ?? props.fallbackAudiobookPrefix ?? "");
+
 /** Which preset the reader last picked, before the fields are compared against it below. */
 const pickedPresetId = ref<string>(opening?.id ?? "");
 
@@ -147,7 +172,7 @@ const pickedPresetId = ref<string>(opening?.id ?? "");
  *
  * DERIVED RATHER THAN WATCHED, so there is one answer to "which preset is this" and it cannot
  * fall out of step with the fields — a watcher clearing the selection would have to fire on
- * three refs and be right about every path through them. Editing any field drops the picker to
+ * four refs and be right about every path through them. Editing any field drops the picker to
  * its placeholder, and editing it back picks the preset up again, which is the honest reading
  * in both directions.
  */
@@ -157,7 +182,10 @@ const activePresetId = computed<string>(() => {
     if (picked === undefined) return "";
 
     const matches =
-        picked.format === format.value && picked.encoding === encoding.value && picked.pathPrefix === prefix.value;
+        picked.format === format.value &&
+        picked.encoding === encoding.value &&
+        picked.pathPrefix === prefix.value &&
+        picked.audiobookPathPrefix === audiobookPrefix.value;
 
     return matches ? picked.id : "";
 });
@@ -171,7 +199,7 @@ const activePresetId = computed<string>(() => {
 const presetOptions = computed(() => props.presets.map(preset => ({ value: preset.id, label: preset.name })));
 
 /**
- * Fill the three fields from a preset.
+ * Fill every field from a preset.
  *
  * It writes the values rather than binding to them, which is what keeps a preset a STARTING
  * POINT: everything below stays editable, and the picker above reports honestly (see
@@ -187,6 +215,7 @@ function applyPreset(id: string): void {
     format.value = preset.format;
     encoding.value = preset.encoding;
     prefix.value = preset.pathPrefix;
+    audiobookPrefix.value = preset.audiobookPathPrefix;
 }
 
 /**
@@ -316,7 +345,8 @@ const submitLabel = computed<string>(() =>
  * `URLSearchParams` rather than string concatenation, so a prefix containing a space or a
  * plus reaches the server as itself. `location.assign` rather than `window.open`, because an
  * attachment response opens no window and a popup blocker has no opinion about a navigation
- * the page did to itself.
+ * the page did to itself. The audiobook prefix rides along only where its field is drawn — an
+ * export that holds no chapter has nothing for it to do.
  */
 function download(): void {
     const query = new URLSearchParams({
@@ -324,6 +354,8 @@ function download(): void {
         encoding: encoding.value,
         prefix: prefix.value
     });
+
+    if (withAudiobooks.value) query.set("audiobook_prefix", audiobookPrefix.value);
 
     window.location.assign(`${props.endpoint}?${query.toString()}`);
     emit("close");
@@ -399,13 +431,34 @@ function download(): void {
             </form-legend>
 
             <!-- Free text rather than a picker: the path names a place on ANOTHER machine — a
-                 Mac's mount point, a car's USB stick — so there is nothing here to browse. -->
-            <form-row for-id="export-prefix" :label="t('playlists.export.prefixLabel')" addon-icon="path">
+                 Mac's mount point, a car's USB stick — so there is nothing here to browse. The
+                 addon names the AREA, music here and audiobooks below, since the two fields are
+                 otherwise the same question. -->
+            <form-row for-id="export-prefix" :label="t('playlists.export.prefixLabel')" addon-icon="music">
                 <form-input v-model="prefix" type="text" name="prefix" id="export-prefix" autocomplete="off" />
                 <!-- `#text`, which is FormRow's hint slot — it has no `hint` prop. The hint
                      matters more here than on most fields: the value names a place on ANOTHER
                      machine, so without it the field reads as a setting about this server. -->
                 <template #text>{{ t("playlists.export.prefixHint") }}</template>
+            </form-row>
+
+            <!-- The chapters' own prefix, beside the songs' — a device keeps its audiobooks in a
+                 different folder from its music, and a chapter's path is relative to that one.
+                 Not drawn for an export that cannot hold a chapter (a mix). -->
+            <form-row
+                v-if="withAudiobooks"
+                for-id="export-audiobook-prefix"
+                :label="t('playlists.export.audiobookPrefixLabel')"
+                addon-icon="audiobook"
+            >
+                <form-input
+                    v-model="audiobookPrefix"
+                    type="text"
+                    name="audiobook_prefix"
+                    id="export-audiobook-prefix"
+                    autocomplete="off"
+                />
+                <template #text>{{ t("playlists.export.audiobookPrefixHint") }}</template>
             </form-row>
         </form>
 

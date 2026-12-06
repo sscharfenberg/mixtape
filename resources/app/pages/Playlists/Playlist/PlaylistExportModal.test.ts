@@ -7,7 +7,7 @@ import PlaylistExportModal from "./PlaylistExportModal.vue";
 vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
 
 /*
- * The export form's three choices, and the URL they add up to.
+ * The export form's choices, and the URL they add up to.
  *
  * THE URL IS THE WHOLE CONTRACT of this component. It performs no request — submitting hands
  * a location to the browser, which does the download natively — so what it produces is one
@@ -43,6 +43,7 @@ const PRESETS: ExportPreset[] = [
         format: "simple",
         encoding: "UTF-8",
         pathPrefix: "/Volumes/media/music",
+        audiobookPathPrefix: "/Volumes/media/audiobooks",
         isDefault: true
     },
     {
@@ -51,12 +52,23 @@ const PRESETS: ExportPreset[] = [
         format: "extended",
         encoding: "Windows-1252",
         pathPrefix: "",
+        audiobookPathPrefix: "",
         isDefault: false
     }
 ];
 
-/** Mount the modal and capture whatever it navigates to. */
-const modal = (fallbackPrefix = "/Volumes/media/music", tracks = SAFE, presets: ExportPreset[] = []) => {
+/**
+ * Mount the modal and capture whatever it navigates to.
+ *
+ * `fallbackAudiobookPrefix: null` mounts it the way a mix's page does — with no such prop at
+ * all — since a default parameter cannot tell "omitted" from "absent on purpose".
+ */
+const modal = (
+    fallbackPrefix = "/Volumes/media/music",
+    tracks = SAFE,
+    presets: ExportPreset[] = [],
+    fallbackAudiobookPrefix: string | null = "/Volumes/media/audiobooks"
+) => {
     const assign = vi.fn();
     Object.defineProperty(window, "location", {
         configurable: true,
@@ -64,7 +76,14 @@ const modal = (fallbackPrefix = "/Volumes/media/music", tracks = SAFE, presets: 
     });
 
     const wrapper = mountApp(PlaylistExportModal, {
-        props: { endpoint: "/playlists/playlist-1/export", count: 1, fallbackPrefix, presets, tracks }
+        props: {
+            endpoint: "/playlists/playlist-1/export",
+            count: 1,
+            fallbackPrefix,
+            ...(fallbackAudiobookPrefix === null ? {} : { fallbackAudiobookPrefix }),
+            presets,
+            tracks
+        }
     });
 
     return { wrapper, assign };
@@ -115,9 +134,12 @@ const choose = async (name: string, index: number): Promise<void> => {
     await nextTick();
 };
 
-/** Type into the prefix field — `input`, which is the event v-model listens for. */
-const typePrefix = (value: string): void => {
-    const field = document.querySelector<HTMLInputElement>("#export-prefix")!;
+/**
+ * Type into a prefix field — `input`, which is the event v-model listens for. The music field
+ * unless another id is named.
+ */
+const typePrefix = (value: string, id = "export-prefix"): void => {
+    const field = document.querySelector<HTMLInputElement>(`#${id}`)!;
     field.value = value;
     field.dispatchEvent(new Event("input", { bubbles: true }));
 };
@@ -172,6 +194,75 @@ describe("PlaylistExportModal", () => {
         submit();
 
         expect(submitted(assign).searchParams.get("prefix")).toBe("");
+    });
+
+    describe("the audiobook prefix", () => {
+        /*
+         * A chapter's path is relative to the AUDIOBOOKS root, and a device keeps that area in a
+         * different folder from its music — so the dialog asks for a second prefix, and the URL
+         * has to carry it under its own name. Whether it is asked at all is the other half: a
+         * mix holds songs only, and a question about where audiobooks live on its dialog would
+         * only make the reader wonder what they missed.
+         */
+
+        it("starts from the configured audiobook prefix and sends it under its own name", () => {
+            const { assign } = modal("/Volumes/media/music", SAFE, [], "/Volumes/media/audiobooks");
+
+            submit();
+
+            const url = submitted(assign);
+            expect(url.searchParams.get("prefix")).toBe("/Volumes/media/music");
+            expect(url.searchParams.get("audiobook_prefix")).toBe("/Volumes/media/audiobooks");
+        });
+
+        it("sends an edited audiobook prefix, and an emptied one as empty", () => {
+            const { assign } = modal();
+
+            typePrefix("/storage/emulated/0/Audiobooks", "export-audiobook-prefix");
+            submit();
+            expect(submitted(assign).searchParams.get("audiobook_prefix")).toBe("/storage/emulated/0/Audiobooks");
+
+            assign.mockClear();
+            typePrefix("", "export-audiobook-prefix");
+            submit();
+            expect(submitted(assign).searchParams.get("audiobook_prefix")).toBe("");
+        });
+
+        it("is filled from the preset alongside the music prefix", async () => {
+            // The car preset's EMPTY audiobook prefix is a value, exactly like its music one.
+            const { assign } = modal("/config/prefix", SAFE, PRESETS, "/config/audiobooks");
+
+            await pickPreset("Auto");
+            submit();
+
+            expect(submitted(assign).searchParams.get("audiobook_prefix")).toBe("");
+        });
+
+        it("counts as one of the fields a preset is compared on", async () => {
+            // Edit only the audiobook prefix: the picker must let go of the preset it no longer
+            // describes, exactly as it does for the music prefix.
+            modal("/config/prefix", SAFE, PRESETS);
+            expect(pickerLabel()).toContain("MacBook");
+
+            typePrefix("/somewhere/else", "export-audiobook-prefix");
+            await nextTick();
+
+            expect(pickerLabel()).not.toContain("MacBook");
+        });
+
+        it("is neither drawn nor sent where the export cannot hold a chapter", () => {
+            // The mix's page passes no audiobook fallback — which is what says "songs only".
+            const { assign } = modal("/Volumes/media/music", SAFE, PRESETS, null);
+
+            expect(document.querySelector("#export-audiobook-prefix")).toBeNull();
+            expect(document.querySelector("#export-prefix")).not.toBeNull();
+
+            submit();
+
+            expect(submitted(assign).searchParams.has("audiobook_prefix")).toBe(false);
+            // The preset is still recognised as such, though one of its values has no field.
+            expect(pickerLabel()).toContain("MacBook");
+        });
     });
 
     it("closes itself once the download is handed over", () => {

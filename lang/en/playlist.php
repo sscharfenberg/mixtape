@@ -32,8 +32,10 @@ return [
     'export' => [
         'format.in' => 'Unknown file format.',
         'encoding.in' => 'Unknown file encoding.',
-        'prefix.max' => 'The path prefix may not be longer than :max characters.',
-        'prefix.not_regex' => 'The path prefix may not contain a line break.',
+        'prefix.max' => 'The music path prefix may not be longer than :max characters.',
+        'prefix.not_regex' => 'The music path prefix may not contain a line break.',
+        'audiobook_prefix.max' => 'The audiobook path prefix may not be longer than :max characters.',
+        'audiobook_prefix.not_regex' => 'The audiobook path prefix may not contain a line break.',
     ],
 
     /*

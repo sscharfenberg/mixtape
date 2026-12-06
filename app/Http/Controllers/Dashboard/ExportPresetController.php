@@ -23,7 +23,7 @@ use Inertia\Response;
  * /dashboard/export-presets/{preset}`.
  *
  * FOUR ACTIONS ON ONE CONTROLLER, and one page behind both pairs, for the reason
- * PlaylistMetadataController records: create and edit differ in almost nothing — the same four
+ * PlaylistMetadataController records: create and edit differ in almost nothing — the same five
  * fields, the same rules, the same messages — and split across two controllers they drift, the
  * drift being invisible until a reader hits it.
  *
@@ -43,10 +43,11 @@ class ExportPresetController extends Controller
     {
         return Inertia::render('Dashboard/ExportPresets/Preset/ExportPresetPage', [
             'preset' => null,
-            // The prefix a reader with no presets starts from — the same config value the
+            // The prefixes a reader with no presets starts from — the same config values the
             // export modal falls back to, so their first preset begins where the dialog they
-            // came from already was rather than at an empty field.
+            // came from already was rather than at empty fields.
             'fallbackPrefix' => (string) config('mixtape.playlists.export.path_prefix'),
+            'fallbackAudiobookPrefix' => (string) config('mixtape.playlists.export.audiobook_path_prefix'),
         ]);
     }
 
@@ -96,10 +97,12 @@ class ExportPresetController extends Controller
                 'format' => $preset->format,
                 'encoding' => $preset->encoding,
                 'pathPrefix' => $preset->path_prefix,
+                'audiobookPathPrefix' => $preset->audiobook_path_prefix,
             ],
             // Unused while editing — the form is seeded from the preset — but sent all the same
             // so the page's props have one shape in both directions.
             'fallbackPrefix' => (string) config('mixtape.playlists.export.path_prefix'),
+            'fallbackAudiobookPrefix' => (string) config('mixtape.playlists.export.audiobook_path_prefix'),
         ]);
     }
 

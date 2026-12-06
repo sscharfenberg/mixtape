@@ -42,6 +42,7 @@ final class ExportPresetRows
             'encoding' => $preset->encoding,
             // camelCase on the wire like every other row type, over a snake_case column.
             'pathPrefix' => $preset->path_prefix,
+            'audiobookPathPrefix' => $preset->audiobook_path_prefix,
             'isDefault' => $preset->is_default,
         ];
     }

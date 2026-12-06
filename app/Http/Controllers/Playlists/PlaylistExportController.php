@@ -46,7 +46,13 @@ class PlaylistExportController extends Controller
     public function __invoke(ExportPlaylistRequest $request, Playlist $playlist): Response
     {
         $options = $request->validated();
-        $body = PlaylistExport::render($playlist, $options['format'], $options['encoding'], $options['prefix']);
+        $body = PlaylistExport::render(
+            $playlist,
+            $options['format'],
+            $options['encoding'],
+            $options['prefix'],
+            $options['audiobook_prefix'],
+        );
         $filename = PlaylistExport::filename($playlist);
 
         return response($body, Response::HTTP_OK, [

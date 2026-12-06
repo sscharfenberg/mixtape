@@ -62,10 +62,11 @@ class PlaylistsController extends Controller
 
         return Inertia::render('Playlists/PlaylistsPage', [
             // The export dialog is reachable from here as well as from a playlist's own page
-            // (its menu, and the "export all" button), so this page carries the two things that
-            // dialog opens with: the prefix a reader with no presets falls back to, and their
-            // presets themselves.
+            // (its menu, and the "export all" button), so this page carries what that dialog
+            // opens with: the two prefixes a reader with no presets falls back to (songs,
+            // audiobook chapters), and their presets themselves.
             'exportPrefix' => (string) config('mixtape.playlists.export.path_prefix'),
+            'exportAudiobookPrefix' => (string) config('mixtape.playlists.export.audiobook_path_prefix'),
             'exportPresets' => ExportPresetRows::for(
                 ExportPreset::query()->where('user_id', $user->id)->inReadingOrder()->get()
             ),

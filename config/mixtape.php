@@ -199,22 +199,26 @@ return [
     |--------------------------------------------------------------------------
     |
     | `export.path_prefix` is what the .m3u export offers as the default prefix in front of
-    | every stored path. Stored paths are area-relative and carry no root (a track's row says
+    | every song's stored path, and `export.audiobook_path_prefix` the same in front of every
+    | audiobook chapter's. Stored paths are area-relative and carry no root (a track's row says
     | `Radiohead/OK Computer/01 Airbag.mp3`), because the database must not bake in where the
     | collection happens to be mounted — so an exported playlist is only useful once it is
-    | told where the FILES will be from the point of view of whatever plays them.
+    | told where the FILES will be from the point of view of whatever plays them. Two prefixes
+    | because there are two roots: a chapter's path is relative to the audiobooks area, and a
+    | device keeps that area somewhere other than its music.
     |
     | Which is not this server. It is the reader's Mac, where the Samba share mounts at
-    | /Volumes/media/music, or their car's USB stick, where the same music sits at the root.
-    | So this is a DEFAULT for a text field the reader edits per export, not a setting the
-    | app obeys — and deliberately NOT an env var: it describes the machine doing the
-    | listening, which the server has no way to know and no business tracking.
+    | /Volumes/media/music and /Volumes/media/audiobooks, or their car's USB stick, where the
+    | same music sits at the root. So these are DEFAULTS for text fields the reader edits per
+    | export, not settings the app obeys — and deliberately NOT env vars: they describe the
+    | machine doing the listening, which the server has no way to know and no business tracking.
     |
     */
 
     'playlists' => [
         'export' => [
             'path_prefix' => '/Volumes/media/music',
+            'audiobook_path_prefix' => '/Volumes/media/audiobooks',
         ],
     ],
 

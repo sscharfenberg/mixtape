@@ -29,6 +29,7 @@ class UpdateExportPresetTest extends TestCase
             'format' => 'simple',
             'encoding' => 'UTF-8',
             'path_prefix' => '/Volumes/media/music',
+            'audiobook_path_prefix' => '/Volumes/media/audiobooks',
         ], $overrides);
     }
 
@@ -40,6 +41,7 @@ class UpdateExportPresetTest extends TestCase
             'format' => 'simple',
             'encoding' => 'Windows-1252',
             'path_prefix' => '',
+            'audiobook_path_prefix' => 'Hörbücher',
         ]);
 
         $this->actingAs($user)
@@ -50,7 +52,47 @@ class UpdateExportPresetTest extends TestCase
                 ->where('preset.id', $preset->id)
                 ->where('preset.name', 'Auto')
                 ->where('preset.encoding', 'Windows-1252')
-                ->where('preset.pathPrefix', ''));
+                ->where('preset.pathPrefix', '')
+                ->where('preset.audiobookPathPrefix', 'Hörbücher')
+                ->has('fallbackAudiobookPrefix'));
+    }
+
+    public function test_a_preset_made_before_the_audiobook_prefix_existed_edits_as_empty(): void
+    {
+        // The migration gives every existing row '', so the form opens on relative chapter
+        // paths rather than on the config default — the stored value, not a guess about it.
+        $user = User::factory()->create();
+        $preset = ExportPreset::factory()->for($user)->create(['audiobook_path_prefix' => '']);
+
+        $this->actingAs($user)
+            ->get("/dashboard/export-presets/{$preset->id}/edit")
+            ->assertInertia(fn (Assert $page) => $page->where('preset.audiobookPathPrefix', ''));
+    }
+
+    public function test_it_saves_the_audiobook_prefix_and_refuses_what_the_music_prefix_refuses(): void
+    {
+        $user = User::factory()->create();
+        $preset = ExportPreset::factory()->for($user)->create(['name' => 'Handy']);
+
+        foreach (["/storage\n#EXTM3U", str_repeat('a', 256), ['not' => 'a string']] as $value) {
+            $this->actingAs($user)
+                ->put("/dashboard/export-presets/{$preset->id}", $this->fields([
+                    'name' => 'Handy',
+                    'audiobook_path_prefix' => $value,
+                ]))
+                ->assertSessionHasErrors('audiobook_path_prefix');
+        }
+
+        $this->assertSame('/Volumes/media/audiobooks', $preset->fresh()->audiobook_path_prefix);
+
+        $this->actingAs($user)
+            ->put("/dashboard/export-presets/{$preset->id}", $this->fields([
+                'name' => 'Handy',
+                'audiobook_path_prefix' => '/storage/emulated/0/Audiobooks',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('/storage/emulated/0/Audiobooks', $preset->fresh()->audiobook_path_prefix);
     }
 
     public function test_it_saves_the_preset_and_returns_to_the_list(): void

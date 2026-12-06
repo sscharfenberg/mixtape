@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Playlists;
 
+use App\Enums\TrackType;
 use App\Models\Playlist;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,9 +38,16 @@ use Illuminate\Support\Facades\DB;
  * 6. THE MIME TYPE IS REAL (`audio/x-mpegurl`), never a placeholder like `application/vnd`.
  * 7. A LINE BREAK NEVER REACHES THE FILE FROM A TAG OR A PATH. An m3u is line-oriented, so a
  *    title holding one would split its `#EXTINF` line and the half after it would read as a
- *    path; ExportPlaylistRequest refuses one in the prefix for the same reason. A label's line
- *    breaks collapse to a space ({@see extinf}); an entry whose PATH holds one is left out,
+ *    path; ExportPlaylistRequest refuses one in either prefix for the same reason. A label's
+ *    line breaks collapse to a space ({@see extinf}); an entry whose PATH holds one is left out,
  *    because no rewriting of it names the file ({@see renderEntries}).
+ *
+ * THE PREFIX IS CHOSEN PER ENTRY, BY ITS AREA. A stored path is relative to its own area's
+ * root — a song to the music root, an audiobook chapter to the audiobooks root — and a device
+ * keeps the two areas in two places (a phone's `Music/` and `Audiobooks/`, the share's
+ * `music/` and `audiobooks/`). So an export carries two prefixes, and each entry takes the one
+ * its `type` names ({@see prefixFor}); one prefix for both would point every chapter at a file
+ * that is not there. A chapter reaches a playlist through ticked rows or the play queue.
  *
  * THE LINE ENDING IS `\r\n`. Every player reads CRLF; some Windows-era ones do not read a bare
  * LF, and no player minds the extra byte.
@@ -70,11 +78,12 @@ final class PlaylistExport
      *
      * @param  string  $format  one of {@see FORMATS}
      * @param  string  $encoding  one of {@see ENCODINGS}
-     * @param  string  $prefix  what to put in front of every stored path — see {@see line}
+     * @param  string  $prefix  what to put in front of every SONG's stored path — see {@see line}
+     * @param  string  $audiobookPrefix  the same in front of every audiobook CHAPTER's
      */
-    public static function render(Playlist $playlist, string $format, string $encoding, string $prefix): string
+    public static function render(Playlist $playlist, string $format, string $encoding, string $prefix, string $audiobookPrefix): string
     {
-        return self::renderEntries(self::entries($playlist), $format, $encoding, $prefix);
+        return self::renderEntries(self::entries($playlist), $format, $encoding, $prefix, $audiobookPrefix);
     }
 
     /**
@@ -82,11 +91,12 @@ final class PlaylistExport
      * mix exports through (MixTracks::exportRows), since its songs are resolved rather than
      * stored in `playlist_tracks`.
      *
-     * Each entry carries the four values a line needs: `path`, `name`, `duration` and `artist`.
+     * Each entry carries the five values a line needs: `path`, `name`, `duration`, `artist`, and
+     * `type` — the stored TrackType value, which decides the prefix ({@see prefixFor}).
      *
      * @param  iterable<object>  $entries
      */
-    public static function renderEntries(iterable $entries, string $format, string $encoding, string $prefix): string
+    public static function renderEntries(iterable $entries, string $format, string $encoding, string $prefix, string $audiobookPrefix): string
     {
         $extended = $format === 'extended';
         $body = $extended ? '#EXTM3U'.self::EOL : '';
@@ -100,7 +110,7 @@ final class PlaylistExport
                 $body .= self::extinf($entry).self::EOL;
             }
 
-            $body .= self::line($prefix, $entry->path).self::EOL;
+            $body .= self::line(self::prefixFor($entry, $prefix, $audiobookPrefix), $entry->path).self::EOL;
         }
 
         return self::encode($body, $encoding);
@@ -133,10 +143,10 @@ final class PlaylistExport
     }
 
     /**
-     * The playlist's entries in the reader's own order, with just the four columns a line needs.
+     * The playlist's entries in the reader's own order, with just the five columns a line needs.
      *
      * A query rather than the relation, so an export of a long playlist does not hydrate a Track
-     * model per row to read four strings off it.
+     * model per row to read five strings off it.
      *
      * @return Collection<int, object>
      */
@@ -150,8 +160,25 @@ final class PlaylistExport
             // The same tiebreak the page renders by, so the file and the screen agree even
             // where two entries share a position.
             ->orderBy('playlist_tracks.id')
-            ->select(['tracks.path', 'tracks.name', 'tracks.duration', 'artists.name as artist'])
+            ->select(['tracks.path', 'tracks.name', 'tracks.duration', 'tracks.type', 'artists.name as artist'])
             ->get();
+    }
+
+    /**
+     * The prefix one entry's path is joined to: the audiobook prefix for a chapter, the music
+     * prefix for anything else.
+     *
+     * Read off the row's own `type` because that is what says which area root its path is
+     * relative to (the class docblock's per-area point). `tryFrom` over a string cast, so a raw
+     * query row (a string) and a model-shaped one (the enum already) read the same; anything
+     * that is not a chapter takes the music prefix, which is what every song and every mix
+     * entry is.
+     */
+    private static function prefixFor(object $entry, string $prefix, string $audiobookPrefix): string
+    {
+        $type = $entry->type instanceof TrackType ? $entry->type : TrackType::tryFrom((string) $entry->type);
+
+        return $type === TrackType::Audiobook ? $audiobookPrefix : $prefix;
     }
 
     /**
@@ -171,7 +198,8 @@ final class PlaylistExport
     }
 
     /**
-     * One path line: the reader's prefix joined to the stored, area-relative path.
+     * One path line: the prefix for the entry's area ({@see prefixFor}) joined to its stored,
+     * area-relative path.
      *
      * THE JOIN IS THE FIDDLY PART. Stored paths are relative to the area root and carry no
      * leading slash (LibraryScanService::relativePath), while a prefix is typed by a person into

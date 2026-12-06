@@ -56,8 +56,9 @@ class MixController extends Controller
             'ruleNames' => self::ruleNames($mix),
             'tracks' => $rows,
             'covers' => $songs->covers(),
-            // The export modal's fallback prefix and the reader's presets — the same two props
-            // the playlist page sends for the same dialog.
+            // The export modal's fallback prefix and the reader's presets — the props the
+            // playlist page sends for the same dialog, minus the audiobook prefix: a mix is
+            // music only (MixRule says why), so its dialog draws no field for it.
             'exportPrefix' => (string) config('mixtape.playlists.export.path_prefix'),
             'exportPresets' => ExportPresetRows::for(
                 ExportPreset::query()->where('user_id', $request->user()->id)->inReadingOrder()->get()

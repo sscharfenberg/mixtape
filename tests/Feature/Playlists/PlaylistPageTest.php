@@ -183,16 +183,21 @@ class PlaylistPageTest extends TestCase
             );
     }
 
-    public function test_it_sends_the_configured_export_prefix(): void
+    public function test_it_sends_the_configured_export_prefixes(): void
     {
-        // The modal's field opens with it. Config rather than a literal in the page, because it
-        // describes the machine that will PLAY the file.
-        config(['mixtape.playlists.export.path_prefix' => '/mnt/music']);
+        // The modal's two fields open with them — songs and audiobook chapters. Config rather
+        // than literals in the page, because they describe the machine that will PLAY the file.
+        config([
+            'mixtape.playlists.export.path_prefix' => '/mnt/music',
+            'mixtape.playlists.export.audiobook_path_prefix' => '/mnt/audiobooks',
+        ]);
         $playlist = $this->ownedPlaylist($reader);
 
         $this->actingAs($reader)
             ->get("/playlists/{$playlist->id}")
-            ->assertInertia(fn (Assert $page) => $page->where('exportPrefix', '/mnt/music'));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('exportPrefix', '/mnt/music')
+                ->where('exportAudiobookPrefix', '/mnt/audiobooks'));
     }
 
     public function test_it_sends_the_readers_export_presets_in_reading_order(): void

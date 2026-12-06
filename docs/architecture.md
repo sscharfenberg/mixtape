@@ -336,12 +336,21 @@ be renamed once instead of warned about forever.
 The export asks three questions — the `.m3u` flavour, the encoding, and what to put in front of every
 path — and **all three are answered by the device that will play the file**, not by the playlist and
 not by this server. A car head unit wants a simple list in Windows-1252 with paths relative to the
-stick it is plugged into; a Mac wants an extended list in UTF-8 under its `/Volumes` mount. So the
-three travel together as an **export preset**, owned by a user and managed at
+stick it is plugged into; a Mac wants an extended list in UTF-8 under its `/Volumes` mount.
+
+**The third question has two answers, one per area.** A stored path is relative to its own area's
+root — a song's to the music root, an audiobook chapter's to the audiobooks root — and a device keeps
+the two areas in two folders (a phone's `Music/` and `Audiobooks/`, the share's `music/` and
+`audiobooks/`). So the export takes a music prefix and an audiobook prefix, and `PlaylistExport` gives
+each entry the one its track type names. A mix holds songs only, so its dialog asks for the music
+prefix alone.
+
+So the answers travel together as an **export preset**, owned by a user and managed at
 `/dashboard/export-presets`, and the export dialog opens on the one marked default. A preset **seeds
-the dialog, it does not lock it**: the three fields stay editable, and the picker stops claiming a
-preset as soon as one of them is edited away from it. A reader who keeps no presets gets the
-configured `mixtape.playlists.export.path_prefix` and the dialog as it was before presets existed.
+the dialog, it does not lock it**: every field stays editable, and the picker stops claiming a
+preset as soon as one of them is edited away from it. A reader who keeps no presets gets a dialog
+without a picker, seeded from `mixtape.playlists.export.path_prefix` and
+`mixtape.playlists.export.audiobook_path_prefix`.
 
 The same dialog exports **one playlist or all of them** — from a playlist's own page, from a row's
 menu on the listing, and from that page's "export all". All of them is a **`.zip` holding one

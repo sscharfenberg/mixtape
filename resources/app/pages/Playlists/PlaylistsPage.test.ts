@@ -68,6 +68,7 @@ const page = (
             sharedPlaylists,
             mixes,
             exportPrefix: "/Volumes/media/music",
+            exportAudiobookPrefix: "/Volumes/media/audiobooks",
             exportPresets: [],
             exportPaths
         },

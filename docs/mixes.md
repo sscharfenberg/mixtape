@@ -181,7 +181,9 @@ id fails as a made-up one does (422, not 403). Deleting the mix deletes its link
 
 **The export** is the playlist's dialog and `PlaylistExport`'s renderer, fed the mix's songs in its
 order. The listing offers no export for a mix: a mix exports from its own page, where its songs are
-already in hand for the dialog.
+already in hand for the dialog. The dialog asks for the music prefix alone — a mix holds no
+audiobook chapter, so the audiobook prefix a playlist's export takes has nothing to do here, and
+the page sends no fallback for it.
 
 ## Tests, and which layer answers what
 

@@ -72,7 +72,10 @@ const offer = (page: Page, name: string) => row(page, name).locator("button.pres
  * are shared with the export dialog and read as prose ("einfache .m3u"), while the values are the
  * contract the server validates against.
  */
-const fillForm = async (page: Page, fields: { name: string; format: string; encoding: string; prefix: string }) => {
+const fillForm = async (
+    page: Page,
+    fields: { name: string; format: string; encoding: string; prefix: string; audiobookPrefix: string }
+) => {
     await page.locator("#name").fill(fields.name);
     // THE LABEL, NOT THE INPUT. RadioButton clips its <input> so the styled control can stand in
     // its place, and Playwright refuses to click something with no box — the trap shortcuts.spec
@@ -81,6 +84,7 @@ const fillForm = async (page: Page, fields: { name: string; format: string; enco
     await page.locator(`label[for="format_${fields.format}"]`).click();
     await page.locator(`label[for="encoding_${fields.encoding}"]`).click();
     await page.locator("#path_prefix").fill(fields.prefix);
+    await page.locator("#audiobook_path_prefix").fill(fields.audiobookPrefix);
     await page.getByRole("button", { name: /voreinstellung anlegen|änderungen speichern/iu }).click();
 };
 
@@ -137,7 +141,8 @@ test.describe("export presets", () => {
             name,
             format: "extended",
             encoding: "UTF-8",
-            prefix: "/Volumes/media/music"
+            prefix: "/Volumes/media/music",
+            audiobookPrefix: "/Volumes/media/audiobooks"
         });
 
         await expect(page).toHaveURL(/\/dashboard\/export-presets$/u);
@@ -154,7 +159,7 @@ test.describe("export presets", () => {
         const name = named("Auto");
 
         await page.goto("/dashboard/export-presets/create");
-        await fillForm(page, { name, format: "simple", encoding: "Windows-1252", prefix: "" });
+        await fillForm(page, { name, format: "simple", encoding: "Windows-1252", prefix: "", audiobookPrefix: "" });
 
         await expect(page).toHaveURL(/\/dashboard\/export-presets$/u);
         await expect(row(page, name)).toContainText("relative Pfade");
@@ -184,9 +189,10 @@ test.describe("export presets", () => {
         await expect(page.locator(".form-select__button")).toContainText(named("Auto"));
         await expect(page.locator('input[name="encoding"][value="Windows-1252"]')).toBeChecked();
         await expect(page.locator("#export-prefix")).toHaveValue("");
+        await expect(page.locator("#export-audiobook-prefix")).toHaveValue("");
     });
 
-    test("picking another preset in the dialog rewrites all three fields", async ({ page }) => {
+    test("picking another preset in the dialog rewrites every field", async ({ page }) => {
         await openExportDialog(page);
 
         // A real click into the listbox, which is the half happy-dom cannot answer: the panel is
@@ -197,6 +203,8 @@ test.describe("export presets", () => {
         await expect(page.locator('input[name="format"][value="extended"]')).toBeChecked();
         await expect(page.locator('input[name="encoding"][value="UTF-8"]')).toBeChecked();
         await expect(page.locator("#export-prefix")).toHaveValue("/Volumes/media/music");
+        // The chapters' prefix travels with the preset too — the second folder a device keeps.
+        await expect(page.locator("#export-audiobook-prefix")).toHaveValue("/Volumes/media/audiobooks");
     });
 
     test("editing a field stops the dialog claiming the preset", async ({ page }) => {

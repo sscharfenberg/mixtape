@@ -492,24 +492,31 @@ export_presets
   name          string(60)       # en_GB.utf8 collation — this column is sorted by
   format        string(16)       # PlaylistExport::FORMATS
   encoding      string(16)       # PlaylistExport::ENCODINGS
-  path_prefix   string(255) default ''
+  path_prefix            string(255) default ''   # in front of a song's path
+  audiobook_path_prefix  string(255) default ''   # in front of an audiobook chapter's path
   is_default    bool default false
   timestamps
   UNIQUE (user_id, name)                          # your "MacBook" is not my "MacBook"
   UNIQUE (user_id) WHERE is_default   -- pgsql only
 ```
 
-A named bundle of the three options the `.m3u` export asks for, hanging off the **user** rather than
-off anything being exported — because all three are answered by the machine that will *play* the
+A named bundle of the options the `.m3u` export asks for, hanging off the **user** rather than off
+anything being exported — because every one of them is answered by the machine that will *play* the
 file. A car head unit wants a simple list in Windows-1252 with no prefix; a phone wants an extended
-list in UTF-8 under `/storage/emulated/0/Music`. That is what makes them one row rather than three
-settings, and what makes them per-user rather than instance-wide: they describe a person's devices,
-which the server has no way to know.
+list in UTF-8 under `/storage/emulated/0/Music`, its audiobooks under `/storage/emulated/0/Audiobooks`.
+That is what makes them one row rather than separate settings, and what makes them per-user rather than
+instance-wide: they describe a person's devices, which the server has no way to know.
 
-**`path_prefix` is not nullable and `''` is a real value** — the USB stick where the playlist sits
+**Two prefixes, because a stored path is relative to its own area's root** — a song's to the music
+root, a chapter's to the audiobooks root — and a device keeps the two areas in two folders.
+`PlaylistExport` picks the prefix per entry by `tracks.type`; with one prefix for both, every chapter
+in a playlist would point at a file that is not there.
+
+**Both prefixes are not nullable and `''` is a real value** — the USB stick where the playlist sits
 beside the music and every path is relative. Which is also the trap on the way in:
-`ConvertEmptyStringsToNull` runs before validation, so the request casts it back through `(string)`
-before its own rules see it.
+`ConvertEmptyStringsToNull` runs before validation, so the request puts an empty (or absent) prefix
+back as `''` before its own rules see it. The column defaults to `''`, so a preset whose owner has
+never filled in the audiobook prefix exports its chapters as bare relative paths.
 
 **Exactly one default per user**, enforced by a partial unique index on Postgres and by
 `ExportPresetDefault` everywhere (sqlite has no such index in the test schema, the same split the

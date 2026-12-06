@@ -219,10 +219,11 @@ final class MixTracks
     }
 
     /**
-     * The songs as the export writes them, in the mix's order — the four values one line of an
-     * .m3u needs (PlaylistExport::renderEntries).
+     * The songs as the export writes them, in the mix's order — the five values one line of an
+     * .m3u needs (PlaylistExport::renderEntries). `type` is always music here, and travels all
+     * the same because it is what the renderer picks each entry's prefix by.
      *
-     * @return list<object{path: string, name: string, duration: float|null, artist: string|null}>
+     * @return list<object{path: string, name: string, duration: float|null, artist: string|null, type: string}>
      */
     public function exportRows(): array
     {
@@ -231,6 +232,7 @@ final class MixTracks
             'name' => $row->name,
             'duration' => $row->duration,
             'artist' => $row->artist_name,
+            'type' => $row->type,
         ], $this->rows());
     }
 

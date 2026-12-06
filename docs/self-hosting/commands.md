@@ -679,7 +679,10 @@ phone's version of *mirror music to the volume root*.
 `/storage/emulated/0/Audiobooks`) because every player that reads MediaStore looks in those — which is
 what makes a book under `Audiobooks/` be offered as a book rather than as 674 songs. The directory is
 never created, for the same reason the disk half never creates its destination: a mistyped path does
-not exist, and 86 GB in `/storage/emulated/0/Musik` is a mistake nothing else would report.
+not exist, and 86 GB in `/storage/emulated/0/Musik` is a mistake nothing else would report. Those two
+directories are also the two prefixes an export preset for the phone holds — the music directory as
+its path prefix, the audiobooks directory as its audiobook path prefix — because a chapter's stored
+path is relative to the audiobooks area, and a playlist holding one names it under that folder.
 
 Four traps, all of which fail by *succeeding*:
 

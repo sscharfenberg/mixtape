@@ -30,15 +30,18 @@ return [
         'format.in' => 'Unbekanntes Dateiformat.',
         'encoding.required' => 'Bitte wähle eine Zeichenkodierung.',
         'encoding.in' => 'Unbekannte Zeichenkodierung.',
-        'path_prefix.max' => 'Das Pfad-Präfix darf höchstens :max Zeichen enthalten.',
-        'path_prefix.not_regex' => 'Das Pfad-Präfix darf keinen Zeilenumbruch enthalten.',
+        'path_prefix.max' => 'Das Pfad-Präfix für Musik darf höchstens :max Zeichen enthalten.',
+        'path_prefix.not_regex' => 'Das Pfad-Präfix für Musik darf keinen Zeilenumbruch enthalten.',
+        'audiobook_path_prefix.max' => 'Das Pfad-Präfix für Hörbücher darf höchstens :max Zeichen enthalten.',
+        'audiobook_path_prefix.not_regex' => 'Das Pfad-Präfix für Hörbücher darf keinen Zeilenumbruch enthalten.',
     ],
 
     'attributes' => [
         'name' => 'Name',
         'format' => 'Dateiformat',
         'encoding' => 'Zeichenkodierung',
-        'path_prefix' => 'Pfad-Präfix',
+        'path_prefix' => 'Pfad-Präfix für Musik',
+        'audiobook_path_prefix' => 'Pfad-Präfix für Hörbücher',
     ],
 
 ];

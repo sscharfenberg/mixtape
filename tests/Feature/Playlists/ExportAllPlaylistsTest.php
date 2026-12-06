@@ -197,6 +197,30 @@ class ExportAllPlaylistsTest extends TestCase
         }
     }
 
+    public function test_a_chapter_takes_the_audiobook_prefix_in_every_playlist_too(): void
+    {
+        // The archive renders each playlist through PlaylistExport, so the second prefix has to
+        // reach it as well — stopping at the single export would leave the zip pointing a
+        // chapter at the music folder.
+        $reader = User::factory()->create();
+        $this->playlistFor($reader, 'Songs', 'a.mp3', 0);
+        $books = Playlist::factory()->create(['user_id' => $reader->id, 'name' => 'Books', 'position' => 1]);
+        PlaylistTrack::factory()->create([
+            'playlist_id' => $books->id,
+            'track_id' => Track::factory()->audiobook()->create(['path' => 'Dune/01.mp3'])->id,
+            'position' => 0,
+        ]);
+
+        $entries = $this->unzip(
+            $this->actingAs($reader)
+                ->get('/playlists/export?prefix=%2Fmnt%2Fmusic&audiobook_prefix=%2Fmnt%2Fbooks')
+                ->streamedContent()
+        );
+
+        $this->assertSame("/mnt/music/a.mp3\r\n", $entries['Songs.m3u']);
+        $this->assertSame("/mnt/books/Dune/01.mp3\r\n", $entries['Books.m3u']);
+    }
+
     public function test_it_carries_the_headers_a_download_needs(): void
     {
         $reader = User::factory()->create();

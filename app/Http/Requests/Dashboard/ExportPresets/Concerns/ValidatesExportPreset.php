@@ -20,12 +20,14 @@ trait ValidatesExportPreset
      * Clean the input BEFORE the rules see it, so `unique` and `max` measure what will
      * actually be stored — the ordering ValidatesPlaylistMetadata explains at length.
      *
-     * `path_prefix` IS THE ONE THAT BITES. An empty prefix is a real, ordinary value — it is
-     * what the car preset holds, where the playlist sits beside the music and the paths are
-     * relative — but `ConvertEmptyStringsToNull` runs in the global middleware stack, BEFORE
-     * this, so the empty field arrives as `null` rather than as `''`. Left alone, the `string`
-     * rule below would reject exactly the preset the feature exists for. Putting it back here
-     * rather than in the controller is what makes `max:255` measure the value the database gets.
+     * THE TWO PREFIXES ARE THE ONES THAT BITE — `path_prefix` for songs, `audiobook_path_prefix`
+     * for audiobook chapters, cleaned alike by {@see normalisePrefix}. An empty prefix is a
+     * real, ordinary value — it is what the car preset holds, where the playlist sits beside
+     * the music and the paths are relative — but `ConvertEmptyStringsToNull` runs in the global
+     * middleware stack, BEFORE this, so the empty field arrives as `null` rather than as `''`.
+     * Left alone, the `string` rule below would reject exactly the preset the feature exists
+     * for. Putting it back here rather than in the controller is what makes `max:255` measure
+     * the value the database gets.
      *
      * NOTHING IS COERCED, AND THAT IS THE OTHER HALF. Cleaning runs before any rule, so it sees
      * whatever was posted — including an ARRAY, which neither `$this->string()` (it throws) nor
@@ -37,18 +39,29 @@ trait ValidatesExportPreset
     protected function prepareForValidation(): void
     {
         $name = $this->input('name');
-        $prefix = $this->input('path_prefix');
 
         $this->merge([
             'name' => is_string($name) ? trim($name) : $name,
-            'path_prefix' => match (true) {
-                is_string($prefix) => trim($prefix),
-                // The empty field, as ConvertEmptyStringsToNull left it — and an absent one,
-                // which must behave identically since the two arrive indistinguishable.
-                $prefix === null => '',
-                default => $prefix,
-            },
+            'path_prefix' => $this->normalisePrefix($this->input('path_prefix')),
+            'audiobook_path_prefix' => $this->normalisePrefix($this->input('audiobook_path_prefix')),
         ]);
+    }
+
+    /**
+     * One prefix as it will be stored: trimmed, '' for an empty or absent field, and anything
+     * that is not a string left for the `string` rule to refuse (see {@see prepareForValidation}).
+     *
+     * Empty and absent are one case on purpose: the two arrive indistinguishable once
+     * ConvertEmptyStringsToNull has run, and a client posting only the music prefix must still
+     * save a preset rather than answer with an error about a field it never drew.
+     */
+    private function normalisePrefix(mixed $prefix): mixed
+    {
+        return match (true) {
+            is_string($prefix) => trim($prefix),
+            $prefix === null => '',
+            default => $prefix,
+        };
     }
 
     /**
@@ -60,8 +73,8 @@ trait ValidatesExportPreset
      * out here, so a preset can only ever hold a shape {@see PlaylistExport} has a branch for
      * — the same source ExportPlaylistRequest validates the per-export choice against.
      *
-     * `path_prefix` repeats the export request's rule, and the interesting half is
-     * `not_regex`: a line break in the prefix would split the .m3u into lines the reader never
+     * Both prefixes repeat the export request's rule, and the interesting half is
+     * `not_regex`: a line break in a prefix would split the .m3u into lines the reader never
      * wrote — `#EXTM3U` among them — since the prefix is concatenated into the file's text.
      * `present` rather than `required`, because '' is a value here and `required` rejects it.
      *
@@ -71,6 +84,7 @@ trait ValidatesExportPreset
     {
         $unique = Rule::unique('export_presets', 'name')->where('user_id', $this->user()->id);
         $editing = $this->editedPreset();
+        $prefix = ['present', 'string', 'max:255', 'not_regex:/[\r\n]/'];
 
         return [
             'name' => [
@@ -81,7 +95,8 @@ trait ValidatesExportPreset
             ],
             'format' => ['required', Rule::in(PlaylistExport::FORMATS)],
             'encoding' => ['required', Rule::in(PlaylistExport::ENCODINGS)],
-            'path_prefix' => ['present', 'string', 'max:255', 'not_regex:/[\r\n]/'],
+            'path_prefix' => $prefix,
+            'audiobook_path_prefix' => $prefix,
         ];
     }
 
