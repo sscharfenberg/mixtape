@@ -10,11 +10,12 @@ records, a genre's, and the **Audiobooks** area's three grids of books.
 
 ## Props
 
-| Prop         | Type                 | Default                       | Notes                                                              |
-| ------------ | -------------------- | ----------------------------- | ------------------------------------------------------------------ |
-| `albums`     | `DiscographyAlbum[]` | —                             | Already ordered by the server. Empty ⇒ renders the empty sentence. |
-| `showArtist` | `boolean`            | `false`                       | Show each album's artist as one of its facts — see below.          |
-| `countKey`   | `string`             | `music.discography.songCount` | i18n key pluralising the `songs` chip — see below.                 |
+| Prop            | Type                 | Default                       | Notes                                                              |
+| --------------- | -------------------- | ----------------------------- | ------------------------------------------------------------------ |
+| `albums`        | `DiscographyAlbum[]` | —                             | Already ordered by the server. Empty ⇒ renders the empty sentence. |
+| `showArtist`    | `boolean`            | `false`                       | Show each album's artist as one of its facts — see below.          |
+| `countKey`      | `string`             | `music.discography.songCount` | i18n key pluralising the `songs` chip — see below.                 |
+| `ratingSubject` | `RatingSubject`      | `album`                       | What a tile's `rating` rates — see `rating` below.                 |
 
 `DiscographyAlbum` is exported from the component. Every value is **raw** — seconds, not a clock —
 because formatting is the client's job against the active locale (`Utils/formatting.ts`):
@@ -28,6 +29,7 @@ because formatting is the client's job against the active locale (`Utils/formatt
 | `songs`    | `number`         | How many tracks are filed under it.                                |
 | `duration` | `number \| null` | Raw seconds; `null` when no file carried one.                      |
 | `coverUrl` | `string \| null` | `null` ⇒ `CoverImage` draws its placeholder.                       |
+| `rating`   | `number \| null` | Optional. The reader's own stars, drawn read-only — see below.     |
 | `href`     | `string`         | The album's own page — this row's single destination.              |
 
 ### `showArtist`
@@ -40,6 +42,21 @@ It renders as **plain text**, not a link to the artist, and cannot become one: t
 already an `<a>` to the album, and an anchor inside an anchor is invalid HTML that browsers silently
 un-nest. Reaching the artist is a hop through the album — the trade for a tile-sized click target.
 (`DataTable` affords both because its rows are not anchors; see its README on clickable rows.)
+
+### `rating`
+
+The reader's own stars for the record or book (`App\Services\Ratings\Ratings::withOwnStars` on the
+server), drawn as a chip of five glyphs by `RatingReadout`. **Read-only**, and it cannot be
+otherwise for the same reason the artist is plain text: the tile is one `<a>`, and a star control
+inside it would be invalid HTML. Changing the stars is a hop through the album. Left out or null,
+the chip is dropped like every other empty fact, rather than five grey glyphs on every tile of a
+library nobody has rated yet — the readout IS the chip (it wears `discography__fact`), so it takes
+the chip with it.
+
+On **Back** the tile draws the stars the reader has just given on the album's own page, not the
+ones its restored props carry (`useKeptStars`, the rule a rating control applies). The readout
+keys those stars by subject, which is what `ratingSubject` is for: the Audiobooks area passes
+`rating-subject="audiobook"` on its three grids, because a book's stars are an audiobook's.
 
 ### `countKey`
 

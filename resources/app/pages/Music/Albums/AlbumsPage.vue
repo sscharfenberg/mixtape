@@ -27,6 +27,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import DataTable from "Components/DataTable/DataTable.vue";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
+import RatingCell from "Components/Music/RatingCell.vue";
 import SelectionActions from "Components/Music/SelectionActions.vue";
 import Container from "Components/UI/Container.vue";
 import Headline from "Components/UI/Headline.vue";
@@ -57,6 +58,8 @@ interface AlbumRow {
     coverUrl: string | null;
     /** How many times THE READER has played its tracks — 0 where they never have. */
     plays: number;
+    /** The reader's own stars for the record, 1–5, or null — drawn as their StarRating. */
+    rating: number | null;
     /** The album's detail page — makes the row clickable and backs the name link. */
     href: string;
 }
@@ -96,7 +99,8 @@ const columns = computed<ColumnDef<AlbumRow>[]>(() => [
     { key: "discs", label: t("music.columns.discs"), sortable: true, visibleInCard: true, align: "right" },
     { key: "modifiedAt", label: t("music.columns.modifiedAt"), sortable: true, visibleInCard: true },
     { key: "duration", label: t("music.columns.duration"), sortable: true, visibleInCard: true, align: "right" },
-    { key: "plays", label: t("music.plays.columnLabel"), sortable: true, visibleInCard: true, align: "right" }
+    { key: "plays", label: t("music.plays.columnLabel"), sortable: true, visibleInCard: true, align: "right" },
+    { key: "rating", label: t("music.columns.rating"), sortable: true, visibleInCard: true }
 ]);
 </script>
 
@@ -135,6 +139,11 @@ const columns = computed<ColumnDef<AlbumRow>[]>(() => [
                  needs; drawing it as nothing is the page's decision. -->
             <template #cell-plays="{ row }">
                 {{ row.plays > 0 ? formatTimesPlayed(row.plays) : "—" }}
+            </template>
+            <!-- The reader's own stars, changeable in the row: rating a record is a glance at
+                 the listing rather than a trip to its page. -->
+            <template #cell-rating="{ row }">
+                <rating-cell subject="album" :subject-id="row.id" :name="row.name" :rating="row.rating" />
             </template>
             <template #empty>
                 <p>{{ t("components.datatable.no_results") }}</p>

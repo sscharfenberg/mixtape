@@ -63,6 +63,7 @@ const row = () => ({
     duration: 383,
     size: 10_485_760,
     coverUrl: null,
+    rating: null,
     href: "/music/songs/song-1"
 });
 

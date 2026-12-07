@@ -2,8 +2,9 @@
 
 Every signed-in listener can give a song, an album or an audiobook one to five stars, change them,
 and take them back. Everybody sees the average, and each reader sees, and can change, their own stars.
-The control sits in the hero of each of the three detail pages and on Now Playing for the song
-that is playing.
+The control sits in the hero of each of the three detail pages, on Now Playing for the song
+that is playing, and in a column of every songs and albums table; album and book tiles show the
+reader's own stars read-only.
 
 Read alongside:
 
@@ -75,6 +76,34 @@ because it is the way in.
 On the detail pages `rating` is a **closure** prop, so the partial reloads those pages make for
 `plays` and `queueTracks` do not pay for its two queries.
 
+## On a listing
+
+Every songs table (the Songs listing, an album's tracks, an artist's and a genre's songs tab) and
+the Albums listing carry a **rating** column: the reader's own stars, drawn as their own
+`StarRating` (`RatingCell`) and changeable right in the row. The album and book tiles
+(`Discography` — an artist's and a genre's albums tab, the three Audiobooks tabs) draw the same
+stars **read-only** (`RatingReadout`), because a tile is one link and a control inside an anchor is
+invalid HTML; changing them is a hop to the subject's page — and on Back, the tile draws the stars
+given there (`useKeptStars`, under the same rule as *Back draws the stars just given* below).
+
+- **The reader's own, never the average.** The row's stars are a control, and only one's own can
+  be changed. The average lives on the subject's page with its count beside it; a column of
+  averages would show "4,0" from one listener with nothing to say so.
+- **A song row is the song's.** On an album's page the hero rates the record and the column its
+  tracks — the two are different opinions (see *What can be rated*).
+- **`Ratings::withOwnStars` is the one reader.** It joins the reader's row (at most one per
+  subject, by the unique indexes, so a listing's rows cannot multiply) and selects `own_stars`
+  for the row and `own_stars_sort` for the sort. The join is a narrowed subquery naming only
+  `subject_id` and `stars`, because a listing's filters spell some columns unqualified and the
+  bare table would bring an `id` and a `created_at` to collide with them.
+- **It sorts, unrated below one star.** The sort column folds "none" to 0, so ascending puts the
+  unrated first and descending last, the same on Postgres and SQLite — the raw nullable column
+  would sort unrated rows to opposite ends on the two engines.
+- **A row sends one number**, not the three facts. `RatingCell` starts `useRating` from it with no
+  average; the write's answer brings the real summary, of which the cell draws only `mine`.
+- **On a phone, an unrated row has no rating field.** The DataTable's card layout drops a field
+  with no value, as it does for every column; a song is rated there from its own page.
+
 ## Writing
 
 `PUT` gives stars and `DELETE` takes them back. Both are JSON through `useHttp`, never an Inertia
@@ -85,7 +114,7 @@ appear with the reader's own. Each verb has its own throttle bucket of 60 a minu
 There is **no zero stars**. Clearing is the DELETE, behind its own button, which appears only when
 there is something to clear. "Unrated" must never be confused with "rated badly" in the average.
 
-`useRating` owns the client state, under six rules:
+`useRating` owns the client state, under seven rules:
 
 - **The stars move at once; the write waits** for them to settle (`RATING_WRITE_DELAY_MS`). A
   keyboard sweep from one star to five is one write, not five, and holding an arrow key down
@@ -112,12 +141,23 @@ there is something to clear. "Unrated" must never be confused with "rated badly"
     the next entry BEFORE it swaps the page out, and a remember in that gap would land on the wrong
     entry;
   - an **in-memory answer per reader and subject**, which covers exactly that gap (an answer
-    landing mid-navigation is what a loaded machine produces). It is used only when the page comes
-    back with a summary the tab had already shown before that answer, so a genuinely fresh prop
-    from a later visit wins; and it is keyed by the reader, because the persistent layout — and
-    the module — outlive a logout.
+    landing mid-navigation is what a loaded machine produces) and the page returned to not being
+    the page rated on — a listing row or a tile whose stars were changed on the album's page. It is
+    used only when the page comes back with a summary the tab had already shown before that
+    answer, so a genuinely fresh prop from a later visit wins. "Shown" is recorded for the whole
+    tab, by every control and tile, because those summaries differ in shape: a row or a tile knows
+    only the reader's stars (`ownRating`), the album's page the whole summary. It is keyed by the
+    reader, because the persistent layout — and the module — outlive a logout.
 
   After a full reload both are empty, and the server's prop is the fresher anyway.
+- **Two controls for one subject follow each other.** A DataTable draws every cell twice — the
+  table, and the cards the other screen width shows — so a row's stars are two mounted controls,
+  one of them hidden. Each adopts an answer the other drew (the kept answers are reactive), unless
+  it has a choice of its own waiting, queued or travelling; otherwise resizing across the
+  breakpoint after rating would show the stars from before. Answers are ordered by when their
+  write was **sent**, so a slow answer from one control never replaces a newer one from the other,
+  and a control moving onto a new subject judges that subject's kept answer on arrival rather
+  than adopting it.
 - **Leaving is not taking the stars back.** A write still waiting when the component unmounts,
   or when the props move to a different subject, is sent for the subject it was chosen on — at
   once, or behind the write already travelling. Its answer is not drawn over whatever is showing

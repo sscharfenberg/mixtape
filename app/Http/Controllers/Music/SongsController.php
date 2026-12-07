@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Music;
 
+use App\Enums\RatingSubject;
 use App\Enums\SongFilter;
 use App\Enums\TrackType;
 use App\Http\Controllers\Controller;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\DataTableService;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -65,6 +67,9 @@ class SongsController extends Controller
                 'genres.name as genre_name',
             ]);
 
+        // The reader's own stars — the rating column's control, and what it sorts on.
+        Ratings::withOwnStars($query, RatingSubject::Song, 'tracks.id', $reader);
+
         // Before DataTableService sees it, so the filter is part of what gets counted, searched
         // and paged rather than something applied to one page of rows.
         $filter?->apply($query, $reader);
@@ -72,7 +77,7 @@ class SongsController extends Controller
         $table = DataTableService::buildResponse(
             query: $query,
             request: $request,
-            sortable: ['name', 'artist', 'album', 'genre', 'duration'],
+            sortable: ['name', 'artist', 'album', 'genre', 'duration', 'rating'],
             // Sort keys → real columns: the frontend sorts by `artist`, the DB
             // column is `artists.name` after the join. (ORDER BY is fine on the
             // name columns' nondeterministic ICU collation — only LIKE isn't.)
@@ -82,6 +87,8 @@ class SongsController extends Controller
                 'album' => 'collections.name',
                 'genre' => 'genres.name',
                 'duration' => 'tracks.duration',
+                // Never null — unrated folds to 0 (Ratings::withOwnStars says why).
+                'rating' => 'own_stars_sort',
                 // Tiebreak keys only — not in `sortable`, so no URL can sort by them; mapped so
                 // they are qualified against the joins.
                 'disc' => 'tracks.disc',
@@ -123,6 +130,9 @@ class SongsController extends Controller
                 // one implementation. Sorting is unaffected: it happens in SQL on
                 // `tracks.duration`, which is these same seconds.
                 'duration' => $song->duration,
+                // The READER'S OWN stars, or null — drawn as their StarRating, which is how a
+                // song is rated without leaving the listing.
+                'rating' => Ratings::ownStarsOf($song),
                 // Makes the row clickable in the frontend DataTable, which visits
                 // this on a row click / card tap (and the title cell renders it as
                 // a real link). Relative so it works whatever host serves the app.

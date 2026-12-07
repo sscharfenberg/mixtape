@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Music;
 
 use App\Enums\AlbumFilter;
 use App\Enums\CollectionType;
+use App\Enums\RatingSubject;
 use App\Http\Controllers\Controller;
 use App\Models\Collection;
 use App\Models\Track;
 use App\Models\User;
 use App\Services\DataTableService;
 use App\Services\Player\PlayCounts;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -127,12 +129,15 @@ class AlbumsController extends Controller
                 )->limit(1),
             ]);
 
+        // The reader's own stars — the rating column's control, and what it sorts on.
+        Ratings::withOwnStars($query, RatingSubject::Album, 'collections.id', $reader);
+
         $filter?->apply($query, $reader);
 
         $table = DataTableService::buildResponse(
             query: $query,
             request: $request,
-            sortable: ['name', 'year', 'artist', 'songs', 'discs', 'modifiedAt', 'duration', 'plays'],
+            sortable: ['name', 'year', 'artist', 'songs', 'discs', 'modifiedAt', 'duration', 'plays', 'rating'],
             // Sort keys → real columns. The aggregates sort by their SELECT alias,
             // which both Postgres and SQLite resolve in ORDER BY; the two name
             // columns sort on the raw (ICU-collated) name, which is fine for ORDER BY
@@ -146,6 +151,8 @@ class AlbumsController extends Controller
                 'modifiedAt' => 'tracks_max_modified_at',
                 'duration' => 'tracks_sum_duration',
                 'plays' => 'plays_count',
+                // Never null — unrated folds to 0 (Ratings::withOwnStars says why).
+                'rating' => 'own_stars_sort',
             ],
             // Newest first: what a listener wants from a 1200-album listing is "what
             // has changed lately", not the top of the alphabet — and since an album's
@@ -190,6 +197,9 @@ class AlbumsController extends Controller
                 // The reader's own listens, raw count and all — a zero prints as a dash on
                 // the page, which is a display decision and belongs there.
                 'plays' => (int) $album->plays_count,
+                // The READER'S OWN stars for the record, or null — drawn as their StarRating.
+                // The album's own, never an average of its songs' (docs/ratings.md).
+                'rating' => Ratings::ownStarsOf($album),
                 // Parsed explicitly: an aggregate attribute is NOT the related
                 // model's own attribute, so Track's `modified_at` datetime cast does
                 // not reach it and `withMax` hands back whatever string the driver

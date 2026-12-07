@@ -4,17 +4,20 @@ namespace App\Http\Controllers\Music;
 
 use App\Enums\CollectionType;
 use App\Enums\PlaylistSubject;
+use App\Enums\RatingSubject;
 use App\Enums\TrackType;
 use App\Http\Controllers\Controller;
 use App\Models\Collection;
 use App\Models\Genre;
 use App\Models\Track;
+use App\Models\User;
 use App\Services\DataTableService;
 use App\Services\Music\DominantGenre;
 use App\Services\Music\FannedCovers;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
 use App\Services\Playlists\PlaylistAdditions;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -83,7 +86,7 @@ class GenreController extends Controller
         // each artist card's album count and cover fan. Three readings of "this genre's
         // albums" that must agree, and the cheapest way to guarantee they do is for them to
         // be the same rows rather than three queries carrying the same condition.
-        $albums = $this->mainGenreAlbums($genre);
+        $albums = $this->mainGenreAlbums($genre, $request->user());
         $discography = $this->discographyPayload($albums);
         // Fetched once and counted in PHP rather than counted again in SQL: the hero's
         // number and the tab's list are then the same rows by construction, where two
@@ -157,9 +160,12 @@ class GenreController extends Controller
      * these rows: the albums tab, the hero's album count, and each artist card (its album
      * count and the covers it fans out). Mapping to the payload is discographyPayload's job.
      *
+     * The reader's own stars for each record come along too (Ratings::withOwnStars) — the
+     * album tiles draw them read-only.
+     *
      * @return EloquentCollection<int, Collection>
      */
-    private function mainGenreAlbums(Genre $genre): EloquentCollection
+    private function mainGenreAlbums(Genre $genre, ?User $reader): EloquentCollection
     {
         return Collection::query()
             ->where('collections.type', CollectionType::Album)
@@ -195,6 +201,7 @@ class GenreController extends Controller
                     ->limit(1)
                     ->toBase(),
             ])
+            ->tap(fn (Builder $albums) => Ratings::withOwnStars($albums, RatingSubject::Album, 'collections.id', $reader))
             // Newest first, like the artist page's. The NULL flag stays ASCENDING while the
             // year reverses, which is what keeps undated albums at the END in both directions
             // rather than leading the list the moment the sort flips (Postgres puts NULLs
@@ -228,6 +235,8 @@ class GenreController extends Controller
                 'songs' => (int) $album->tracks_count,
                 'duration' => $album->tracks_sum_duration === null ? null : (float) $album->tracks_sum_duration,
                 'coverUrl' => $this->coverUrl($album),
+                // The reader's own stars for the record, or null — drawn read-only on the tile.
+                'rating' => Ratings::ownStarsOf($album),
                 'href' => route('music.albums.show', $album->id, absolute: false),
             ])
             ->all();
@@ -426,10 +435,13 @@ class GenreController extends Controller
                     ->whereRaw('(sib.disc = tracks.disc or (sib.disc is null and tracks.disc is null))'),
             ]);
 
+        // The reader's own stars — the rating column's control, and what it sorts on.
+        Ratings::withOwnStars($query, RatingSubject::Song, 'tracks.id', $request->user());
+
         return DataTableService::buildResponse(
             query: $query,
             request: $request,
-            sortable: ['name', 'artist', 'album', 'year', 'disc', 'track', 'duration', 'size'],
+            sortable: ['name', 'artist', 'album', 'year', 'disc', 'track', 'duration', 'size', 'rating'],
             sortColumnMap: [
                 'name' => 'tracks.name',
                 'artist' => 'artists.name',
@@ -441,6 +453,8 @@ class GenreController extends Controller
                 'track' => 'tracks.track',
                 'duration' => 'tracks.duration',
                 'size' => 'tracks.size',
+                // Never null — unrated folds to 0 (Ratings::withOwnStars says why).
+                'rating' => 'own_stars_sort',
             ],
             // Newest first, then each record in its own running order (owner's call), so the
             // tab reads as the genre's recent history rather than as a bag of songs.
@@ -483,6 +497,8 @@ class GenreController extends Controller
                 // locale (Utils/formatting.ts).
                 'duration' => $track->duration,
                 'size' => $track->size,
+                // The READER'S OWN stars for the song, or null — drawn as their StarRating.
+                'rating' => Ratings::ownStarsOf($track),
                 'coverUrl' => $track->cover
                     ? route('music.songs.cover', $track->id, absolute: false)
                     : null,

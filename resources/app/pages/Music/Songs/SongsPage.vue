@@ -22,6 +22,7 @@ import { Head, Link } from "@inertiajs/vue3";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import DataTable from "Components/DataTable/DataTable.vue";
+import RatingCell from "Components/Music/RatingCell.vue";
 import SelectionActions from "Components/Music/SelectionActions.vue";
 import Container from "Components/UI/Container.vue";
 import Headline from "Components/UI/Headline.vue";
@@ -41,6 +42,8 @@ interface SongRow {
     genre: string | null;
     /** Playing time in seconds — clocked to m:ss by the `cell-duration` slot. */
     duration: number | null;
+    /** The reader's own stars, 1–5, or null — drawn as their StarRating by the `cell-rating` slot. */
+    rating: number | null;
     /** The song's detail page — makes the row clickable and backs the title link. */
     href: string;
 }
@@ -69,7 +72,8 @@ const columns = computed<ColumnDef<SongRow>[]>(() => [
     { key: "artist", label: t("music.columns.artist"), sortable: true, visibleInCard: true },
     { key: "album", label: t("music.columns.album"), sortable: true, visibleInCard: true },
     { key: "genre", label: t("music.columns.genre"), sortable: true, visibleInCard: true },
-    { key: "duration", label: t("music.columns.duration"), sortable: true, align: "right" }
+    { key: "duration", label: t("music.columns.duration"), sortable: true, align: "right" },
+    { key: "rating", label: t("music.columns.rating"), sortable: true, visibleInCard: true }
 ]);
 </script>
 
@@ -90,6 +94,9 @@ const columns = computed<ColumnDef<SongRow>[]>(() => [
                 <Link :href="row.href" class="songs__title">{{ row.name }}</Link>
             </template>
             <template #cell-duration="{ row }">{{ formatClock(row.duration) }}</template>
+            <template #cell-rating="{ row }">
+                <rating-cell subject="song" :subject-id="row.id" :name="row.name" :rating="row.rating" />
+            </template>
             <template #empty>
                 <p>{{ t("components.datatable.no_results") }}</p>
             </template>

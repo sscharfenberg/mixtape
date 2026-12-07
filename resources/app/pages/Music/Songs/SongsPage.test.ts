@@ -28,6 +28,7 @@ const table = (overrides: Record<string, unknown> = {}) => ({
             album: "OK Computer",
             genre: "Alternative Rock",
             duration: 383,
+            rating: null,
             href: "/music/songs/song-1"
         }
     ],
@@ -72,7 +73,7 @@ describe("SongsPage", () => {
         ]);
     });
 
-    it("declares the five columns in reading order", () => {
+    it("declares the six columns in reading order", () => {
         const headers = page()
             .findAll("th:not(.dt-head__check)")
             .map(node => node.text());
@@ -82,7 +83,8 @@ describe("SongsPage", () => {
             translate("music.columns.artist"),
             translate("music.columns.album"),
             translate("music.columns.genre"),
-            translate("music.columns.duration")
+            translate("music.columns.duration"),
+            translate("music.columns.rating")
         ]);
     });
 

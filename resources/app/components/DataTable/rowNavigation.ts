@@ -22,6 +22,16 @@
 import { isInteractive } from "Utils/interactive";
 
 /**
+ * The attribute a cell slot puts on an area that keeps every click inside it — the gaps between
+ * its controls included. A rating cell's five stars are controls the guard already knows, but
+ * the padding between them is not, and a press that just misses a star must not throw the
+ * listing away. An attribute the guard READS rather than a `@click.stop` in the slot, because
+ * stopping the event would also hide it from everything above the row that listens for clicks
+ * (a popover's light dismiss among them), when only the row is meant to stand down.
+ */
+export const OWN_CLICKS_ATTRIBUTE = "data-own-clicks";
+
+/**
  * True when `event` should navigate to the row's detail page. Callers still check
  * that the row actually carries an `href` — this only judges the click itself.
  *
@@ -34,6 +44,8 @@ export const isRowNavigation = (event: MouseEvent): boolean => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false;
 
     if (isInteractive(event.target)) return false;
+
+    if (event.target instanceof Element && event.target.closest(`[${OWN_CLICKS_ATTRIBUTE}]`) !== null) return false;
 
     // A drag-select inside the row leaves a non-collapsed selection at click
     // time; a plain click doesn't, because mousedown collapses whatever was

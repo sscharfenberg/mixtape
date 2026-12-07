@@ -4,17 +4,20 @@ namespace App\Http\Controllers\Music;
 
 use App\Enums\CollectionType;
 use App\Enums\PlaylistSubject;
+use App\Enums\RatingSubject;
 use App\Enums\TrackType;
 use App\Http\Controllers\Controller;
 use App\Models\Artist;
 use App\Models\Collection;
 use App\Models\Track;
+use App\Models\User;
 use App\Services\DataTableService;
 use App\Services\Music\DominantGenre;
 use App\Services\Music\FannedCovers;
 use App\Services\Music\QueuePayload;
 use App\Services\Player\PlayCounts;
 use App\Services\Playlists\PlaylistAdditions;
+use App\Services\Ratings\Ratings;
 use App\Services\Search\FoldedSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -78,7 +81,7 @@ class ArtistController extends Controller
         // Built once and read twice — the albums tab, and the hero's fan of a few of their
         // sleeves. Two readings of "this artist's records" that must agree, and the cheapest
         // way to guarantee they do is for them to be the same rows.
-        $discography = $this->discography($artist);
+        $discography = $this->discography($artist, $request->user());
 
         return Inertia::render('Music/Artists/Artist/ArtistPage', [
             // The whole subject as queue entries, for the hero menu's Play / Enqueue.
@@ -173,9 +176,12 @@ class ArtistController extends Controller
      * uses, so the tab can never disagree with the number above it about how many albums
      * this artist has.
      *
+     * Each tile carries the READER'S OWN stars for the record (`rating`), read-only on the tile —
+     * the tile is one link, and a control inside an anchor is invalid HTML.
+     *
      * @return array<int, array<string, mixed>>
      */
-    private function discography(Artist $artist): array
+    private function discography(Artist $artist, ?User $reader): array
     {
         return $artist->albums()
             ->where('collections.type', CollectionType::Album)
@@ -194,6 +200,7 @@ class ArtistController extends Controller
                     ->limit(1)
                     ->toBase(),
             ])
+            ->tap(fn (Builder $albums) => Ratings::withOwnStars($albums, RatingSubject::Album, 'collections.id', $reader))
             // Newest first (owner's call), so a discography opens on the most recent record
             // rather than on whatever came out first.
             //
@@ -216,6 +223,7 @@ class ArtistController extends Controller
                 'coverUrl' => $album->cover_path !== null || $album->embedded_cover_id !== null
                     ? route('music.albums.cover', $album->id, absolute: false)
                     : null,
+                'rating' => Ratings::ownStarsOf($album),
                 'href' => route('music.albums.show', $album->id, absolute: false),
             ])
             ->all();
@@ -305,10 +313,13 @@ class ArtistController extends Controller
                     ->whereRaw('(sib.disc = tracks.disc or (sib.disc is null and tracks.disc is null))'),
             ]);
 
+        // The reader's own stars — the rating column's control, and what it sorts on.
+        Ratings::withOwnStars($query, RatingSubject::Song, 'tracks.id', $request->user());
+
         return DataTableService::buildResponse(
             query: $query,
             request: $request,
-            sortable: ['name', 'artist', 'album', 'year', 'disc', 'track', 'duration', 'size'],
+            sortable: ['name', 'artist', 'album', 'year', 'disc', 'track', 'duration', 'size', 'rating'],
             sortColumnMap: [
                 'name' => 'tracks.name',
                 'artist' => 'artists.name',
@@ -320,6 +331,8 @@ class ArtistController extends Controller
                 'track' => 'tracks.track',
                 'duration' => 'tracks.duration',
                 'size' => 'tracks.size',
+                // Never null — unrated folds to 0 (Ratings::withOwnStars says why).
+                'rating' => 'own_stars_sort',
             ],
             // Newest first, then each album in its own running order — year desc, then album,
             // disc, track (owner's call). It makes the tab read as the catalogue rather than
@@ -379,6 +392,8 @@ class ArtistController extends Controller
                 // locale (Utils/formatting.ts).
                 'duration' => $track->duration,
                 'size' => $track->size,
+                // The READER'S OWN stars for the song, or null — drawn as their StarRating.
+                'rating' => Ratings::ownStarsOf($track),
                 // Offered only when the FILE claims a picture of its own (`tracks.cover`,
                 // the scan-time flag), so a long table costs no per-row filesystem access.
                 'coverUrl' => $track->cover

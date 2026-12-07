@@ -471,7 +471,8 @@
             "albums": "Albums",
             "artists": "Artists",
             "size": "Size",
-            "modifiedAt": "Modified"
+            "modifiedAt": "Modified",
+            "rating": "Rated by you"
         },
         "pips": {
             "albumCount": "Number of albums",
@@ -990,6 +991,8 @@
         },
         "rating": {
             "mine": "Your rating",
+            "mineNamed": "Your rating of “{name}”",
+            "mineStars": "Your rating: {n} star | Your rating: {n} stars",
             "average": "Average rating",
             "averageHint": "The average of every rating, yours included, and how many listeners it is over.",
             "count": "{n} rating | {n} ratings",

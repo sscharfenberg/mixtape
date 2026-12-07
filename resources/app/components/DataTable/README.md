@@ -271,9 +271,14 @@ Two implementation notes, both load-bearing:
 | the click landed on `a, button, input, select, textarea, label, …` | that control owns its click; navigating too would fight it or double-fire   |
 | a text selection is open (drag-select ending in a click)           | copying a song title must not throw the listing away                        |
 | ⌘/ctrl/shift/alt was held                                          | "open elsewhere" — which `router.visit()` can't do; leave it to a real link |
+| the click landed inside an element carrying `data-own-clicks`      | a cell slot's area that keeps every click, the gaps between its controls too |
 
 The checkbox and actions cells additionally carry `@click.stop`, so the guard is
-belt-and-braces there — it exists for whatever a cell slot renders.
+belt-and-braces there — it exists for whatever a cell slot renders. A slot whose
+controls leave gaps a near miss can land in (a rating cell's five stars) marks its
+wrapper with `data-own-clicks` (`OWN_CLICKS_ATTRIBUTE`) instead of stopping the
+event: the row stands down, and listeners further up — a popover's light dismiss —
+still hear the click.
 
 **Give the primary column a real `<Link>` too** (see `SongsPage`'s `#cell-name`).
 A click handler on a `<tr>` is invisible to the keyboard and to a screen reader, and

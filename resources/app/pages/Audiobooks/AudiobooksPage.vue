@@ -173,10 +173,16 @@ const booksOf = (credits: AudiobookCredit[], id: string): DiscographyAlbum[] =>
             :tabs="tabs"
             :label="t('audiobooks.tabs.label')"
         >
-            <!-- `count-key` on every grid: a book's tracks are CHAPTERS, and the shared
-                 component's default word is the one an album wants. -->
+            <!-- `count-key` and `rating-subject` on every grid: a book's tracks are CHAPTERS
+                 and its stars are an AUDIOBOOK's, where the shared component's defaults are
+                 what an album wants. -->
             <template #books>
-                <discography :albums="books" :page-size="25" count-key="audiobooks.chapterCount" />
+                <discography
+                    :albums="books"
+                    :page-size="25"
+                    count-key="audiobooks.chapterCount"
+                    rating-subject="audiobook"
+                />
             </template>
             <template #authors>
                 <accordion v-model:open="openCredits" name="authors" :sections="authorSections">
@@ -185,6 +191,7 @@ const booksOf = (credits: AudiobookCredit[], id: string): DiscographyAlbum[] =>
                             :albums="booksOf(authors, author.id)"
                             :page-size="25"
                             count-key="audiobooks.chapterCount"
+                            rating-subject="audiobook"
                         />
                     </template>
                 </accordion>
@@ -197,6 +204,7 @@ const booksOf = (credits: AudiobookCredit[], id: string): DiscographyAlbum[] =>
                             :albums="booksOf(narrators, narrator.id)"
                             :page-size="25"
                             count-key="audiobooks.chapterCount"
+                            rating-subject="audiobook"
                         />
                     </template>
                 </accordion>

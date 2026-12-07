@@ -232,4 +232,20 @@ describe("Discography", () => {
         expect(wrapper.findAll(".discography__art--row")).toHaveLength(1);
         expect(wrapper.findAll(".discography__art--card")).toHaveLength(1);
     });
+
+    it("draws the reader's own stars as a read-only chip, and no chip when there are none", () => {
+        // Read-only because the tile is one link: a control inside an anchor is invalid HTML.
+        const wrapper = discography({ albums: [album(1, { rating: 4 }), album(2, { rating: null }), album(3)] });
+        const tiles = wrapper.findAll(".discography__item");
+
+        expect(tiles[0].find(".discography__fact[role='img']").attributes("aria-label")).toBe(
+            "Deine Bewertung: 4 Sterne"
+        );
+        expect(tiles[0].find("[role='radio']").exists()).toBe(false);
+        // Unrated, and a caller that never asked: dropped like every other empty fact.
+        expect(tiles[1].find(".discography__fact[role='img']").exists()).toBe(false);
+        expect(tiles[2].find(".discography__fact[role='img']").exists()).toBe(false);
+        // No empty chip left behind either: the chip IS the readout.
+        expect(tiles[1].findAll(".discography__fact")).toHaveLength(3);
+    });
 });

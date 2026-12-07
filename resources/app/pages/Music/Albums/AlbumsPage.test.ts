@@ -41,6 +41,7 @@ const table = (overrides: Record<string, unknown> = {}) => ({
             modifiedAt: "2024-03-09T18:04:00Z",
             coverUrl: "/covers/album-1.jpg",
             plays: 7,
+            rating: null,
             href: "/music/albums/album-1"
         }
     ],
@@ -102,7 +103,8 @@ describe("AlbumsPage", () => {
             translate("music.columns.discs"),
             translate("music.columns.modifiedAt"),
             translate("music.columns.duration"),
-            translate("music.plays.columnLabel")
+            translate("music.plays.columnLabel"),
+            translate("music.columns.rating")
         ]);
     });
 

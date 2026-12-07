@@ -47,6 +47,7 @@ const row = (overrides: Partial<SongRow> = {}): SongRow => ({
     duration: 383,
     size: 10_485_760,
     coverUrl: null,
+    rating: null,
     href: "/music/songs/song-1",
     ...overrides
 });
@@ -97,7 +98,8 @@ describe("ArtistSongs", () => {
             translate("music.song.labels.disc"),
             translate("music.song.labels.track"),
             translate("music.columns.duration"),
-            translate("music.song.labels.size")
+            translate("music.song.labels.size"),
+            translate("music.columns.rating")
         ]);
     });
 
@@ -117,7 +119,8 @@ describe("ArtistSongs", () => {
             translate("music.song.labels.disc"),
             translate("music.song.labels.track"),
             translate("music.columns.duration"),
-            translate("music.song.labels.size")
+            translate("music.song.labels.size"),
+            translate("music.columns.rating")
         ]);
     });
 

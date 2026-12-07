@@ -471,7 +471,8 @@
             "albums": "Alben",
             "artists": "Künstler",
             "size": "Größe",
-            "modifiedAt": "Geändert"
+            "modifiedAt": "Geändert",
+            "rating": "Von dir bewertet"
         },
         "pips": {
             "albumCount": "Anzahl Alben",
@@ -990,6 +991,8 @@
         },
         "rating": {
             "mine": "Deine Bewertung",
+            "mineNamed": "Deine Bewertung von „{name}“",
+            "mineStars": "Deine Bewertung: {n} Stern | Deine Bewertung: {n} Sterne",
             "average": "Durchschnitt",
             "averageHint": "Der Durchschnitt aller Bewertungen, deine eingeschlossen, und von wie vielen Hörern er stammt.",
             "count": "{n} Bewertung | {n} Bewertungen",

@@ -1,6 +1,6 @@
 import { router, useHttp, usePage } from "@inertiajs/vue3";
-import type { Ref } from "vue";
-import { onScopeDispose, ref, watch } from "vue";
+import type { ComputedRef, Ref } from "vue";
+import { computed, onScopeDispose, ref, shallowReactive, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useToast } from "Composables/useToast";
 import type { RatingSubject, RatingSummary } from "Types/ratings";
@@ -18,18 +18,115 @@ export type UseRatingReturn = {
     clear: () => void;
 };
 
-/**
- * The newest answer this tab has had for each reader's rating of each subject, with every
- * summary of that subject the page had shown BEFORE it — the summaries the answer supersedes.
- * Keyed `<user id>|<subject>:<id>`. See {@link useRating} → "Back draws the stars just given".
- */
-const answers = new Map<string, { superseded: Set<string>; summary: RatingSummary }>();
+/** One kept answer: the summary the server sent, what it supersedes, and when it was asked for. */
+type KeptAnswer = {
+    /** Every summary of the subject this tab had shown before the write went out, serialised. */
+    superseded: Set<string>;
+    /** The server's answer. */
+    summary: RatingSummary;
+    /** The write's place in {@link stamps}' order, taken when it was SENT. */
+    stamp: number;
+};
 
 /**
- * Forget every kept answer. For tests only: the map is module state, so it outlives a test case
- * exactly as it outlives a page (docs/testing.md → module-singleton leakage).
+ * The newest answer this tab has had for each reader's rating of each subject, with every
+ * summary of that subject shown BEFORE it — the summaries the answer supersedes. Keyed
+ * `<user id>|<subject>:<id>`. See {@link useRating} → "Back draws the stars just given".
+ *
+ * SHALLOW-REACTIVE, so a control mounted beside another for the same subject can follow its
+ * answers — see {@link useRating} → "Two controls for one subject" — and a read-only tile can
+ * follow either ({@link useKeptStars}). Shallow because an entry is only ever replaced whole,
+ * and deep proxies over every kept summary would buy nothing.
  */
-export const resetRatingAnswersForTests = (): void => answers.clear();
+const answers = shallowReactive(new Map<string, KeptAnswer>());
+
+/**
+ * Every summary of each subject this tab has shown, serialised and keyed as {@link answers} is —
+ * by every control and tile, not only the one that later writes. MODULE STATE rather than one
+ * set per control, because the page a reader returns to is often not the page they rated on:
+ * a listing row's stars, given again on the album's own page, must still count the listing's
+ * summary as superseded when Back restores the listing.
+ */
+const shown = new Map<string, Set<string>>();
+
+/**
+ * Hands out the stamps that order writes across controls. Taken when a write is SENT, so an
+ * answer that arrives late — a slow write from one control overtaken by another's — never
+ * replaces the newer one: the server commits in no particular order, but this tab's own
+ * choices have one.
+ */
+let stamps = 0;
+
+/**
+ * Forget every kept answer and every shown summary. For tests only: both are module state, so
+ * they outlive a test case exactly as they outlive a page (docs/testing.md → module-singleton
+ * leakage).
+ */
+export const resetRatingAnswersForTests = (): void => {
+    answers.clear();
+    shown.clear();
+    stamps = 0;
+};
+
+/**
+ * The summary a place that knows only the reader's own stars stands for — a listing row's
+ * control, a tile's readout. One shape for both, because it is serialised into {@link shown}
+ * and compared there: a row and a tile for one album must record the same string.
+ */
+export const ownRating = (mine: number | null): RatingSummary => ({ mine, average: null, count: 0 });
+
+/** The key a reader's rating of a subject is kept under in {@link answers} and {@link shown}. */
+const keyOf = (page: ReturnType<typeof usePage>, subject: RatingSubject, id: string): string => {
+    const user = (page.props as { auth?: { user?: { id?: string } | null } }).auth?.user;
+
+    return `${user?.id ?? ""}|${subject}:${id}`;
+};
+
+/** Record that a summary of the subject under `key` has been on screen — see {@link shown}. */
+const noteShown = (key: string, summary: RatingSummary): void => {
+    const set = shown.get(key) ?? new Set<string>();
+    set.add(JSON.stringify(summary));
+    shown.set(key, set);
+};
+
+/**
+ * The reader's own stars for a subject drawn READ-ONLY — a Discography tile, which is one link
+ * and cannot hold the control — as this tab last knew them.
+ *
+ * A tile's stars are a prop, and Back restores a page's props from its history entry: rate an
+ * album on its own page, press Back to the artist's albums, and the tile would show the stars
+ * from before. So the tile records its summary as shown, exactly as a control does, and draws
+ * the kept answer whenever that answer superseded it — the same rule {@link useRating} applies
+ * on arrival, so a fresh visit's prop still wins. It needs no write and no history entry of its
+ * own; it only reads what the controls left.
+ *
+ * @param subject which kind of thing this is
+ * @param id      the subject's id, read through a getter so a reused tile follows its album
+ * @param initial the stars the page arrived with, null for none
+ * @returns the stars to draw, null for none
+ */
+export const useKeptStars = (
+    subject: () => RatingSubject,
+    id: () => string,
+    initial: () => number | null
+): ComputedRef<number | null> => {
+    const page = usePage();
+
+    /** Where this tile's subject is kept. */
+    const key = (): string => keyOf(page, subject(), id());
+
+    watch(
+        () => [key(), initial()] as const,
+        ([at, mine]) => noteShown(at, ownRating(mine)),
+        { immediate: true }
+    );
+
+    return computed(() => {
+        const kept = answers.get(key());
+
+        return kept?.superseded.has(JSON.stringify(ownRating(initial()))) ? kept.summary.mine : initial();
+    });
+};
 
 /**
  * One subject's star rating, as the reader changes it — the state behind StarRating wherever it
@@ -64,14 +161,22 @@ export const resetRatingAnswersForTests = (): void => answers.clear();
  *     BEFORE it swaps the page component out, and a remember in that gap would write onto the
  *     wrong entry.
  *   - AN IN-MEMORY ANSWER per reader and subject ({@link answers}), which covers that gap — an
- *     answer landing mid-navigation is exactly what a loaded machine produces. It is used only
- *     when the page comes back with a summary this tab has already SEEN BEFORE that answer, so a
- *     genuinely fresh prop from a later visit — another listener rated in between — always wins.
- *     Keyed by the reader, because the persistent layout outlives a logout and a module-level map
- *     with it.
+ *     answer landing mid-navigation is exactly what a loaded machine produces — and the page
+ *     rated on not being the page returned to: a listing row given new stars on the album's own
+ *     page. It is used only when the page comes back with a summary this tab had SHOWN BEFORE
+ *     that answer ({@link shown}, wherever it was shown), so a genuinely fresh prop from a later
+ *     visit — another listener rated in between — always wins. Keyed by the reader, because the
+ *     persistent layout outlives a logout and a module-level map with it.
  *
  * Inertia clears remembered state on a full reload, and the module starts empty, so after one the
  * server's prop is all there is — and the fresher of the three anyway.
+ *
+ * TWO CONTROLS FOR ONE SUBJECT FOLLOW EACH OTHER. A DataTable draws every cell twice — once in the
+ * table, once in the card layout the other screen width shows — so a row's stars are two mounted
+ * controls, only one of them visible. Each adopts an answer the other drew, as long as it has no
+ * choice of its own in the air: otherwise widening a phone's window after rating, or narrowing a
+ * desktop's, would show the stars from before. Answers are ordered by when their write was SENT
+ * ({@link stamps}), so a slow answer from one control never replaces a newer one from the other.
  *
  * ONLY A NEW SUBJECT RESETS IT. The same subject's summary arrives again without the reader
  * having moved on: a detail page's DataTable visit re-sends every prop, and Now Playing rebuilds
@@ -103,11 +208,7 @@ export const useRating = (
     const rememberKey = (): string => `rating:${subject()}:${id()}`;
 
     /** Where this reader's newest answer for the subject is kept in {@link answers}. */
-    const answerKey = (): string => {
-        const user = (page.props as { auth?: { user?: { id?: string } | null } }).auth?.user;
-
-        return `${user?.id ?? ""}|${subject()}:${id()}`;
-    };
+    const answerKey = (): string => keyOf(page, subject(), id());
 
     /**
      * What to start from, freshest first: this tab's newest answer if the page came back with a
@@ -132,6 +233,7 @@ export const useRating = (
         return url.pathname + url.search === window.location.pathname + window.location.search;
     };
 
+    noteShown(answerKey(), initial());
     const summary = ref<RatingSummary>(arrived());
 
     /** The newest summary the server confirmed — what a failed write falls back to. */
@@ -151,8 +253,12 @@ export const useRating = (
      * entry — though the newest answer is still kept in {@link answers}, for Back.
      */
     let disposed = false;
-    /** Every summary of the current subject the page has shown — what a new answer supersedes. */
-    let seen = new Set<string>([JSON.stringify(initial())]);
+    /**
+     * The stamp of the newest kept answer this control has drawn or decided on — one it wrote,
+     * one it adopted, or the one already kept when it arrived (which `arrived()` judged). Only a
+     * newer one is adopted from another control.
+     */
+    let lastStamp = answers.get(answerKey())?.stamp ?? 0;
 
     /** Put back the last confirmed summary and say the choice was not saved. */
     const fail = (status: number | undefined): void => {
@@ -171,6 +277,7 @@ export const useRating = (
         sending = true;
         // Read now, while the reader and the subject are still the ones this write is for.
         const key = answerKey();
+        const stamp = ++stamps;
 
         try {
             let answer: RatingSummary | undefined;
@@ -195,10 +302,19 @@ export const useRating = (
             if (!latest) return;
             // Kept even once the component is gone: leaving the page is what sends a waiting
             // choice, so its answer often lands after the unmount — and Back must still draw it.
-            answers.set(key, { superseded: new Set(seen), summary: { ...answer } });
+            // Not over a newer write's answer from another control (see "Two controls"), which
+            // is then what this control draws as well.
+            const kept = answers.get(key);
+            let newest: RatingSummary = answer;
+            if (kept === undefined || kept.stamp < stamp) {
+                answers.set(key, { superseded: new Set(shown.get(key)), summary: { ...answer }, stamp });
+            } else {
+                newest = kept.summary;
+            }
+            lastStamp = Math.max(lastStamp, stamp, kept?.stamp ?? 0);
             if (!current) return;
-            summary.value = { ...answer };
-            if (historySettled()) router.remember(answer, rememberKey());
+            summary.value = { ...newest };
+            if (historySettled()) router.remember(newest, rememberKey());
         } catch (error) {
             if (ticket !== sequence || pending !== null || disposed) return;
             fail((error as { response?: { status?: number } }).response?.status);
@@ -241,7 +357,7 @@ export const useRating = (
     watch(urlOf, () => {
         flush();
         sequence++;
-        seen = new Set([JSON.stringify(initial())]);
+        noteShown(answerKey(), initial());
         confirmed = arrived();
         confirmedTicket = sequence;
         summary.value = arrived();
@@ -250,17 +366,37 @@ export const useRating = (
     // The same subject, re-sent. Compared by value: Inertia keeps an unchanged TOP-LEVEL prop's
     // identity (preserveEqualProps), but a summary nested in a larger prop — Now Playing's
     // `facts[id].rating` — is a new object whenever anything else in that map changes. Every
-    // summary shown joins `seen`, so a later answer knows it supersedes it. Not adopted while a
+    // summary shown joins `shown`, so a later answer knows it supersedes it. Not adopted while a
     // choice is waiting, queued or travelling: its answer is the fresher word, other listeners
     // included.
     watch(
         () => JSON.stringify(initial()),
         (next, previous) => {
             if (next === previous) return;
-            seen.add(next);
+            noteShown(answerKey(), initial());
             if (pending !== null || sending || queued !== null) return;
             confirmed = { ...initial() };
             summary.value = { ...initial() };
+        }
+    );
+
+    // Another control for the same subject drew an answer — the other half of a DataTable row (see
+    // "Two controls for one subject"). Adopted when it is newer than anything this control has
+    // drawn, and unless this control has a choice waiting, queued or travelling, whose own answer
+    // is the fresher word. A change of KEY is a new subject (or reader), which `arrived()` has
+    // already judged — its kept answer is not news, so it only moves the mark.
+    watch(
+        () => ({ key: answerKey(), kept: answers.get(answerKey()) }),
+        ({ key, kept }, previous) => {
+            if (key !== previous.key) {
+                lastStamp = kept?.stamp ?? 0;
+                return;
+            }
+            if (kept === undefined || disposed || kept.stamp <= lastStamp) return;
+            lastStamp = kept.stamp;
+            if (pending !== null || sending || queued !== null) return;
+            confirmed = { ...kept.summary };
+            summary.value = { ...kept.summary };
         }
     );
 

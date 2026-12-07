@@ -46,6 +46,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
     duration: 267,
     size: 10_485_760,
     coverUrl: null,
+    rating: null,
     href: "/music/songs/track-1",
     ...overrides
 });

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Enums\CollectionType;
+use App\Enums\RatingSubject;
 use App\Models\Author;
 use App\Models\Collection;
 use App\Models\Narrator;
 use App\Models\Track;
+use App\Models\User;
 use App\Services\Library\LibraryStats;
+use App\Services\Ratings\Ratings;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,16 +39,21 @@ use Inertia\Response;
  */
 class AudiobooksController extends Controller
 {
-    /** Render the Audiobooks browse page. */
-    public function __invoke(): Response
+    /**
+     * Render the Audiobooks browse page. The reader rides along because every tile carries
+     * THEIR stars for the book.
+     */
+    public function __invoke(Request $request): Response
     {
+        $reader = $request->user();
+
         return Inertia::render('Audiobooks/AudiobooksPage', [
             // Closures, so the widget's refresh button can re-run one of these without the
             // page around it — the arrangement MusicController's stats and widgets use.
             'stats' => fn (): array => LibraryStats::audiobooks(),
-            'books' => fn (): array => $this->books(),
-            'authors' => fn (): array => $this->credits(Author::class, 'author_id'),
-            'narrators' => fn (): array => $this->credits(Narrator::class, 'narrator_id'),
+            'books' => fn (): array => $this->books($reader),
+            'authors' => fn (): array => $this->credits(Author::class, 'author_id', $reader),
+            'narrators' => fn (): array => $this->credits(Narrator::class, 'narrator_id', $reader),
         ]);
     }
 
@@ -57,9 +66,12 @@ class AudiobooksController extends Controller
      * order is total. The artist page's discography carries the same three lines and the
      * fuller reasoning.
      *
+     * Each tile carries the READER'S OWN stars for the book (`rating`), drawn read-only — the
+     * tile is one link. All three tabs build their tiles here, so they cannot disagree.
+     *
      * @return array<int, array<string, mixed>>
      */
-    private function books(?Builder $scope = null): array
+    private function books(?User $reader, ?Builder $scope = null): array
     {
         return ($scope ?? Collection::query())
             ->where('collections.type', CollectionType::Audiobook)
@@ -76,6 +88,7 @@ class AudiobooksController extends Controller
                     ->limit(1)
                     ->toBase(),
             ])
+            ->tap(fn (Builder $books) => Ratings::withOwnStars($books, RatingSubject::Audiobook, 'collections.id', $reader))
             ->orderByRaw('case when collections.year is null then 1 else 0 end')
             ->orderByDesc('collections.year')
             ->orderBy('collections.name')
@@ -92,6 +105,7 @@ class AudiobooksController extends Controller
                 'coverUrl' => $book->cover_path !== null || $book->embedded_cover_id !== null
                     ? route('audiobooks.cover', $book->id, absolute: false)
                     : null,
+                'rating' => Ratings::ownStarsOf($book),
                 'href' => route('audiobooks.show', $book->id, absolute: false),
             ])
             ->all();
@@ -117,15 +131,16 @@ class AudiobooksController extends Controller
      * @param  string  $foreignKey  the column on `tracks` that names this credit
      * @return array<int, array<string, mixed>>
      */
-    private function credits(string $model, string $foreignKey): array
+    private function credits(string $model, string $foreignKey, ?User $reader): array
     {
         return $model::query()
             ->has('tracks')
             ->withSum(['tracks' => fn (Builder $query) => $query], 'duration')
             ->orderBy('name')
             ->get()
-            ->map(function (Author|Narrator $credit) use ($foreignKey): array {
+            ->map(function (Author|Narrator $credit) use ($foreignKey, $reader): array {
                 $books = $this->books(
+                    $reader,
                     Collection::query()->whereIn(
                         'collections.id',
                         DB::table('tracks')

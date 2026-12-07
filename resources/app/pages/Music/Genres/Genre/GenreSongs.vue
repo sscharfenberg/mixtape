@@ -27,6 +27,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import DataTable from "Components/DataTable/DataTable.vue";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
+import RatingCell from "Components/Music/RatingCell.vue";
 import SelectionActions from "Components/Music/SelectionActions.vue";
 import type { ColumnDef, TableResponse } from "Types/dataTable";
 import { formatClock, formatFileSize, formatPosition } from "Utils/formatting";
@@ -57,6 +58,8 @@ export interface GenreSongRow {
     duration: number | null;
     /** File size in bytes. */
     size: number | null;
+    /** The reader's own stars for the song, 1–5, or null — drawn as their StarRating by `cell-rating`. */
+    rating: number | null;
     /** The track's OWN embedded art, or null when the file carries none. */
     coverUrl: string | null;
     /** The song's detail page — makes the row clickable and backs the title link. */
@@ -98,7 +101,8 @@ const columns = computed<ColumnDef<GenreSongRow>[]>(() => [
     { key: "disc", label: t("music.song.labels.disc"), sortable: true, align: "right" },
     { key: "track", label: t("music.song.labels.track"), sortable: true, visibleInCard: true, align: "right" },
     { key: "duration", label: t("music.columns.duration"), sortable: true, visibleInCard: true, align: "right" },
-    { key: "size", label: t("music.song.labels.size"), sortable: true, visibleInCard: true, align: "right" }
+    { key: "size", label: t("music.song.labels.size"), sortable: true, visibleInCard: true, align: "right" },
+    { key: "rating", label: t("music.columns.rating"), sortable: true, visibleInCard: true }
 ]);
 </script>
 
@@ -135,6 +139,9 @@ const columns = computed<ColumnDef<GenreSongRow>[]>(() => [
         <template #cell-track="{ row }">{{ formatPosition(row.track, row.trackTotal) }}</template>
         <template #cell-duration="{ row }">{{ formatClock(row.duration) }}</template>
         <template #cell-size="{ row }">{{ row.size === null ? "" : formatFileSize(row.size, locale) }}</template>
+        <template #cell-rating="{ row }">
+            <rating-cell subject="song" :subject-id="row.id" :name="row.name" :rating="row.rating" />
+        </template>
         <template #empty>
             <p>{{ t("components.datatable.no_results") }}</p>
         </template>

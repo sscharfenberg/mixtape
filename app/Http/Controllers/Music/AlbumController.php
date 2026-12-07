@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Music;
 
 use App\Enums\PlaylistSubject;
+use App\Enums\RatingSubject;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Music\ShowAlbumRequest;
 use App\Models\Collection;
@@ -202,10 +203,14 @@ class AlbumController extends Controller
                     ->whereRaw('(sib.disc = tracks.disc or (sib.disc is null and tracks.disc is null))'),
             ]);
 
+        // The reader's own stars for each SONG — the rating column's control, and what it sorts
+        // on. Not the album's: the hero rates the record, this column its tracks.
+        Ratings::withOwnStars($query, RatingSubject::Song, 'tracks.id', $request->user());
+
         return DataTableService::buildResponse(
             query: $query,
             request: $request,
-            sortable: ['disc', 'track', 'name', 'artist', 'duration', 'size'],
+            sortable: ['disc', 'track', 'name', 'artist', 'duration', 'size', 'rating'],
             sortColumnMap: [
                 'disc' => 'tracks.disc',
                 'track' => 'tracks.track',
@@ -213,6 +218,8 @@ class AlbumController extends Controller
                 'artist' => 'artists.name',
                 'duration' => 'tracks.duration',
                 'size' => 'tracks.size',
+                // Never null — unrated folds to 0 (Ratings::withOwnStars says why).
+                'rating' => 'own_stars_sort',
             ],
             defaultSort: 'disc',
             // The two text columns on show, matched through their `name_fold` companions
@@ -254,6 +261,8 @@ class AlbumController extends Controller
                 // the viewer's locale (Utils/formatting.ts).
                 'duration' => $track->duration,
                 'size' => $track->size,
+                // The READER'S OWN stars for the song, or null — drawn as their StarRating.
+                'rating' => Ratings::ownStarsOf($track),
                 // Offered only when the FILE claims a picture of its own (`tracks.cover`,
                 // the scan-time flag) — so this costs no filesystem access at all, which a
                 // 154-row soundtrack would otherwise pay per row. A file with no embedded

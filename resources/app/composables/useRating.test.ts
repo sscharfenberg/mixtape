@@ -2,7 +2,7 @@ import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, nextTick, ref } from "vue";
 import type { UseRatingReturn } from "Composables/useRating";
-import { RATING_WRITE_DELAY_MS, resetRatingAnswersForTests, useRating } from "Composables/useRating";
+import { ownRating, RATING_WRITE_DELAY_MS, resetRatingAnswersForTests, useRating } from "Composables/useRating";
 import { resetToastsForTests, useToast } from "Composables/useToast";
 import { enterNewHistoryEntry, httpCalls, resetInertia, router, setPage } from "Testing/inertia";
 import { mountApp, translate } from "Testing/mount";
@@ -377,6 +377,50 @@ describe("useRating", () => {
         expect(back.api.summary.value).toEqual({ mine: 4, average: 4, count: 1 });
     });
 
+    it("draws the stars on Back to a LISTING when they were given on the subject's own page", async () => {
+        // The listing row shows the reader's stars alone; the album page they were changed on
+        // showed a whole summary. Different shapes, different pages — and still the same stars.
+        initial.value = ownRating(2);
+        rating().unmount();
+
+        enterNewHistoryEntry();
+        initial.value = summaryOf({ mine: 2, average: 2.5, count: 2 });
+        const detail = rating();
+        detail.api.rate(4);
+        await settle();
+        httpCalls[0].resolve(summaryOf({ mine: 4, average: 3.5, count: 2 }));
+        await flushPromises();
+        detail.unmount();
+
+        // Back to the listing's entry, which remembered nothing for this subject: the row comes
+        // back with the stars it was first drawn with.
+        enterNewHistoryEntry();
+        initial.value = ownRating(2);
+        expect(rating().api.summary.value.mine).toBe(4);
+    });
+
+    it("lets a later switch to a subject draw its fresh summary rather than an answer kept for it", async () => {
+        // An answer for song-2, from a control since gone.
+        id.value = "song-2";
+        const earlier = rating();
+        earlier.api.rate(3);
+        await settle();
+        httpCalls[0].resolve(summaryOf({ mine: 3, average: 3, count: 1 }));
+        await flushPromises();
+        earlier.unmount();
+
+        // A reused component moves from song-1 onto song-2, whose prop is newer than that answer.
+        enterNewHistoryEntry();
+        id.value = "song-1";
+        initial.value = summaryOf();
+        const { api } = rating();
+        id.value = "song-2";
+        initial.value = summaryOf({ mine: 3, average: 4, count: 2 });
+        await nextTick();
+
+        expect(api.summary.value).toEqual({ mine: 3, average: 4, count: 2 });
+    });
+
     it("neither draws nor remembers an answer that arrives after the component is gone", async () => {
         const { api, unmount } = rating();
 
@@ -387,5 +431,93 @@ describe("useRating", () => {
 
         expect(api.summary.value.mine).toBe(3);
         expect(router.restore("rating:song:song-1")).toBeUndefined();
+    });
+
+    describe("two controls for one subject", () => {
+        /*
+         * A DataTable draws every cell twice — the table, and the cards the other screen width
+         * shows — so one row's stars are two mounted controls with only one of them visible.
+         * Without following each other, the hidden one keeps the stars from before the reader
+         * chose, and resizing across the breakpoint shows them.
+         */
+
+        it("follows the answer the other one drew", async () => {
+            const shown = rating();
+            const hidden = rating();
+
+            shown.api.rate(4);
+            await settle();
+            httpCalls[0].resolve(summaryOf({ mine: 4, average: 4, count: 1 }));
+            await flushPromises();
+
+            expect(hidden.api.summary.value.mine).toBe(4);
+            // One write: following an answer is not a choice of its own.
+            expect(httpCalls).toHaveLength(1);
+        });
+
+        it("keeps its own waiting choice over the other one's answer", async () => {
+            const first = rating();
+            const second = rating();
+
+            first.api.rate(2);
+            await settle();
+            // The second control is chosen on while the first's write is still travelling.
+            second.api.rate(5);
+            httpCalls[0].resolve(summaryOf({ mine: 2, average: 2, count: 1 }));
+            await flushPromises();
+
+            expect(second.api.summary.value.mine).toBe(5);
+        });
+
+        it("never lets a late answer replace a newer one from the other control", async () => {
+            const first = rating();
+            const second = rating();
+
+            first.api.rate(2);
+            await settle();
+            second.api.rate(5);
+            await settle();
+            // The newer write answers first; the older one straggles in after it.
+            httpCalls[1].resolve(summaryOf({ mine: 5, average: 5, count: 1 }));
+            await flushPromises();
+            httpCalls[0].resolve(summaryOf({ mine: 2, average: 2, count: 1 }));
+            await flushPromises();
+
+            expect(first.api.summary.value.mine).toBe(5);
+            expect(second.api.summary.value.mine).toBe(5);
+            // …and Back draws the newer one too.
+            first.unmount();
+            second.unmount();
+            initial.value = summaryOf();
+            expect(rating().api.summary.value.mine).toBe(5);
+        });
+
+        it("leaves a different subject's control alone", async () => {
+            const song = rating();
+            // Its own fixed id: the helper's `id` ref is shared, so a second `rating()` would
+            // follow it back to song-1.
+            let other!: UseRatingReturn;
+            mountApp(
+                defineComponent({
+                    setup() {
+                        other = useRating(
+                            () => "song",
+                            () => "song-2",
+                            () => summaryOf()
+                        );
+
+                        return () => null;
+                    }
+                })
+            );
+
+            song.api.rate(3);
+            await settle();
+            httpCalls[0].resolve(summaryOf({ mine: 3, average: 3, count: 1 }));
+            await flushPromises();
+
+            expect(song.api.summary.value.mine).toBe(3);
+            expect(other.summary.value.mine).toBeNull();
+        });
     });
 });

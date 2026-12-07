@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isRowNavigation } from "./rowNavigation";
+import { isRowNavigation, OWN_CLICKS_ATTRIBUTE } from "./rowNavigation";
 
 /*
  * isRowNavigation decides whether a click on a table row means "open this row". Every
@@ -86,6 +86,15 @@ describe("isRowNavigation", () => {
         const row = rowWith("<td><button><span id='icon'>x</span></button></td>");
 
         expect(isRowNavigation(clickOn(row.querySelector("#icon")!))).toBe(false);
+    });
+
+    it("does not navigate when the click lands in an area that keeps its own clicks", () => {
+        // The gap between two stars of a rating cell: no control under the pointer, and still
+        // not a press meant for the row.
+        stubSelection(true);
+        const row = rowWith(`<td><span ${OWN_CLICKS_ATTRIBUTE}><span id='gap'></span></span></td>`);
+
+        expect(isRowNavigation(clickOn(row.querySelector("#gap")!))).toBe(false);
     });
 
     it("does not navigate when the user has just drag-selected text", () => {

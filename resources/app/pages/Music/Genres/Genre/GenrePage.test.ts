@@ -95,6 +95,7 @@ const props = (overrides: Record<string, unknown> = {}) => ({
                 duration: 383,
                 size: 15_728_640,
                 coverUrl: null,
+                rating: null,
                 href: "/music/songs/song-1"
             }
         ],

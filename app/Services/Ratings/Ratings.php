@@ -9,6 +9,8 @@ use App\Models\Collection;
 use App\Models\Rating;
 use App\Models\Track;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -83,6 +85,69 @@ final class Ratings
                 'count' => isset($totals[$id]) ? (int) $totals[$id]->total : 0,
             ]])
             ->all();
+    }
+
+    /**
+     * Put the reader's own stars on every row of a LISTING — a songs or albums table, a grid of
+     * album or book tiles — as two selected columns:
+     *
+     *   - `own_stars`, the stars (1–5) or NULL when the reader gave none — what the row carries;
+     *   - `own_stars_sort`, the same with "none" folded to 0 — what a sortable column orders by.
+     *
+     * THE READER'S OWN, NOT THE AVERAGE, because a row's stars are a CONTROL: the table draws
+     * them as the reader's own StarRating, and only one's own stars can be changed. The detail
+     * page is where everybody's average lives, with its count beside it.
+     *
+     * A JOIN, NOT A SUBQUERY PER ROW. The ratings table's (user_id, track_id) and (user_id,
+     * collection_id) unique indexes give at most one row per subject, so the join cannot
+     * multiply a listing's rows, and a sortable column has to be computed for every row before
+     * the sort can run — the trade PlayCounts measures for the plays column beside it.
+     *
+     * JOINED AS A NARROWED SUBQUERY, naming only `subject_id` and `stars`, rather than the bare
+     * table. A listing's filters spell some columns unqualified (SongFilter says as much), and the
+     * bare table would bring an `id`, a `user_id` and a `created_at` along to collide with them.
+     *
+     * NEVER-NULL SORT, for the reason the artist page's `year_sort` gives: Postgres and SQLite put
+     * NULLs at opposite ends, so ordering the raw column would sort unrated rows first on one
+     * engine and last on the other. Folded to 0, they sit below one star on both.
+     *
+     * A guest — nobody to have given stars — joins nothing, through an impossible predicate, so
+     * every caller gets one query shape whether or not somebody is signed in.
+     *
+     * @param  string  $outerKey  the outer query's qualified key the stars belong to
+     *                            (`tracks.id` for a song, `collections.id` for an album or book)
+     */
+    public static function withOwnStars(Builder $query, RatingSubject $subject, string $outerKey, ?User $user): Builder
+    {
+        $column = $subject->foreignKey();
+
+        $own = DB::table('ratings')
+            ->selectRaw("{$column} as subject_id")
+            ->addSelect('stars')
+            ->whereNotNull($column);
+
+        $user === null ? $own->whereRaw('1 = 0') : $own->where('user_id', $user->id);
+
+        // An outer query with no select of its own would otherwise come back as ONLY these two
+        // columns: a plain addSelect on an empty select list replaces the implicit `*`.
+        if ($query->getQuery()->columns === null) {
+            $query->select($query->getModel()->getTable().'.*');
+        }
+
+        return $query
+            ->leftJoinSub($own, 'own_rating', 'own_rating.subject_id', '=', $outerKey)
+            ->addSelect('own_rating.stars as own_stars')
+            ->selectRaw('coalesce(own_rating.stars, 0) as own_stars_sort');
+    }
+
+    /**
+     * The `own_stars` column {@see withOwnStars} selected, as the row sends it: an integer, or
+     * null for "not rated by you". Cast here because the driver hands an aggregate-free joined
+     * column back as whatever it likes (a string on some PDO configurations).
+     */
+    public static function ownStarsOf(object $row): ?int
+    {
+        return $row->own_stars === null ? null : (int) $row->own_stars;
     }
 
     /**

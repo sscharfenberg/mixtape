@@ -1,0 +1,19 @@
+/******************************************************************************
+ * contextual color tokens — component:RatingReadout
+ * @type {Sass}
+ * The reader's own stars drawn read-only — on an album or book tile, which is one link and
+ * cannot hold the StarRating control.
+ *
+ * The SAME two picks as StarRating's on purpose: the retro magenta (`c6`) for a given star and
+ * the muted label grey for an empty one, so a verdict reads as the same thing whether it is a
+ * control on a page or a glyph row on a tile. Re-picked from the globals rather than read off
+ * the other partial — a contextual partial consumes globals, never another partial's tokens.
+ * Consumed as c.$c-rating-readout via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-color-tokens" as c;
+
+$rating-readout: (
+    "filled": light-dark(map.get(c.$retro, "c6", "light"), map.get(c.$retro, "c6", "dark")),
+    "empty": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron"))
+);

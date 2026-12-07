@@ -16,6 +16,9 @@ import { expect, test } from "../support/test";
  *     fake clock cannot say how the two interleave in Chromium.
  *   - BACK SHOWS THE STARS JUST GIVEN. A page comes back out of its history entry with the props
  *     it first arrived with; only a real history stack can say the remembered answer wins.
+ *   - A STAR IN A TABLE ROW RATES THE SONG AND OPENS NOTHING. The row's own click opens the
+ *     song's page; only real event dispatch through DataTable's row guard can say a press on a
+ *     star stays in the cell. And the column's sort is real SQL over the reader's own stars.
  *   - THE ALBUM ROUTE ROUND-TRIPS TOO, and the stars hold through the album table's own visits,
  *     which re-render the page with every prop — a sort pressed while the stars are still
  *     settling included. (Whether a CHANGED summary arriving mid-wait is kept behind the
@@ -36,8 +39,18 @@ const SONG = "/music/songs/019e0004-0000-7000-8000-000000000026";
 /** "Parklife", the third seeded album. */
 const ALBUM = "/music/albums/019e0003-0000-7000-8000-000000000003";
 
-/** The star buttons, in order. One control per page. */
-const stars = (page: Page) => page.locator('.star-rating [role="radio"]');
+/**
+ * The HERO's star buttons, in order — the one control in the facts. Scoped, because the album
+ * page's track table carries a control in every row too.
+ */
+const stars = (page: Page) => page.locator('.fact-pair .star-rating [role="radio"]');
+
+/**
+ * One track-table row's star control, found by the song's title. The TABLE's, by class: DataTable
+ * draws every cell in its hidden card layout as well, and a hidden control cannot be pressed.
+ */
+const rowStars = (page: Page, title: string) =>
+    page.locator(".dt__table tr").filter({ hasText: title }).locator(".rating-cell .star-rating");
 
 /** The average tile, found by its label. */
 const average = (page: Page) => page.locator(".fact-pair").filter({ hasText: "Durchschnitt" });
@@ -46,9 +59,9 @@ const average = (page: Page) => page.locator(".fact-pair").filter({ hasText: "Du
 const written = (page: Page, method: "PUT" | "DELETE") =>
     page.waitForResponse(response => response.url().includes("/ratings/") && response.request().method() === method);
 
-/** Take the reader's stars back, if any, so a test starts and ends unrated. */
+/** Take the reader's stars back from the hero, if any, so a test starts and ends unrated. */
 const clearIfRated = async (page: Page): Promise<void> => {
-    const clear = page.locator(".star-rating__clear");
+    const clear = page.locator(".fact-pair .star-rating__clear");
     if ((await clear.count()) === 0) return;
     const done = written(page, "DELETE");
     await clear.click();
@@ -140,4 +153,41 @@ test("a reader rates an album, and sorting its tracks straight after keeps the s
     await expect(average(page)).toContainText("5,0 · 1 Bewertung");
 
     await clearIfRated(page);
+});
+
+test("a star in a track row rates that song without leaving the album, and the column sorts by it", async ({
+    page
+}) => {
+    await page.goto(ALBUM);
+    const row = rowStars(page, "Tracy Jacks");
+    // Start unrated, whatever an earlier failed run left behind.
+    if ((await row.locator(".star-rating__clear").count()) > 0) {
+        const cleared = written(page, "DELETE");
+        await row.locator(".star-rating__clear").click();
+        await cleared;
+    }
+
+    const write = written(page, "PUT");
+    await row.locator('[role="radio"]').nth(3).click();
+    const response = await write;
+
+    // The song's stars, through the song route — and the row's own click never fired.
+    expect(response.url()).toContain(`/ratings/song/${SONG.split("/").pop()}`);
+    await expect(page).toHaveURL(new RegExp(`${ALBUM}$`));
+    await expect(row.locator('[role="radio"]').nth(3)).toHaveAttribute("aria-checked", "true");
+    // The record's own stars are a different opinion, and untouched.
+    await expect(page.locator('.fact-pair .star-rating [aria-checked="true"]')).toHaveCount(0);
+
+    // Stored, and the column orders by it: the one rated track leads a descending sort.
+    await page.goto(`${ALBUM}?sort=rating&dir=desc`);
+    await expect(page.locator(".dt__table tbody tr").first()).toContainText("Tracy Jacks");
+    await expect(rowStars(page, "Tracy Jacks").locator('[role="radio"]').nth(3)).toHaveAttribute(
+        "aria-checked",
+        "true"
+    );
+
+    const cleared = written(page, "DELETE");
+    await rowStars(page, "Tracy Jacks").locator(".star-rating__clear").click();
+    await cleared;
+    await expect(rowStars(page, "Tracy Jacks").locator(".star-rating__clear")).toHaveCount(0);
 });

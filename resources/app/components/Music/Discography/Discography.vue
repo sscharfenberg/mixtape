@@ -43,6 +43,8 @@ import { Link } from "@inertiajs/vue3";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import CoverImage from "Components/Music/CoverImage/CoverImage.vue";
+import RatingReadout from "Components/Music/RatingReadout.vue";
+import type { RatingSubject } from "Types/ratings";
 import { formatClock } from "Utils/formatting";
 import { scrollIntoViewTop } from "Utils/scroll";
 import DiscographyPagination from "./DiscographyPagination.vue";
@@ -65,6 +67,12 @@ export interface DiscographyAlbum {
     duration: number | null;
     /** Cover art URL, or null when the album has art from neither source. */
     coverUrl: string | null;
+    /**
+     * The READER'S OWN stars for it, 1–5, or null when they gave none — drawn read-only, since
+     * the tile is one link and cannot hold the control. Optional so a caller with no reader to
+     * ask can leave it out; either way, no stars means no chip.
+     */
+    rating?: number | null;
     /** The album's own page — this row's single destination. */
     href: string;
 }
@@ -97,8 +105,14 @@ const props = withDefaults(
          * same registry-not-a-union reflex the search kinds are built on).
          */
         countKey?: string;
+        /**
+         * What a tile's `rating` is a rating OF — an album, or a book where the grid shows
+         * audiobooks. The readout keys the stars just given under it, so a tile returned to
+         * by Back draws them rather than the stars its props were restored with.
+         */
+        ratingSubject?: RatingSubject;
     }>(),
-    { pageSize: 25, showArtist: false, countKey: "music.discography.songCount" }
+    { pageSize: 25, showArtist: false, countKey: "music.discography.songCount", ratingSubject: "album" }
 );
 
 const { t } = useI18n();
@@ -213,6 +227,17 @@ const songCount = (album: DiscographyAlbum): string => t(props.countKey, album.s
                     <span v-if="album.duration !== null" class="discography__fact">{{
                         formatClock(album.duration)
                     }}</span>
+                    <!-- The reader's own stars, read-only: changing them is a hop to the
+                         album's page, because the tile is one link and a control inside it
+                         would be invalid HTML. The chip class goes on the readout itself,
+                         which draws nothing when unrated — dropped like every other chip
+                         here — and the stars just given when Back brings the tile back. -->
+                    <rating-readout
+                        class="discography__fact"
+                        :subject="ratingSubject"
+                        :subject-id="album.id"
+                        :stars="album.rating ?? null"
+                    />
                 </span>
             </Link>
         </li>
@@ -383,4 +408,5 @@ const songCount = (album: DiscographyAlbum): string => t(props.countKey, album.s
 
     font-variant-numeric: tabular-nums;
 }
+
 </style>
