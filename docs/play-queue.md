@@ -74,6 +74,29 @@ treat the two rows as one — marking the second copy played without playing it.
 that they are only valid while the rows keep their numbers, which is what the reset rules below are
 about.
 
+### Where a fresh queue starts
+
+The start is a draw too. When a caller leaves the starting row to the queue — `playNow` without an
+index ("play this album", a ticked selection, a share link) or an `enqueue` into a queue with nothing
+loaded — `startingRow()` takes the first row in order, and **any row under shuffle**: one
+`Math.random()` over the whole list, the same distribution as every draw after it. The other choice,
+row 0 in both modes, would make the start the one predictable moment in a random order — "play this
+album" with shuffle on would open on track 1 every time. The drawn row becomes step one of the walk,
+so the bag still hands every other row its turn first. An `enqueue` draws among the rows it
+**brought**, never the idle rows already sitting above them.
+
+**A book starts at its beginning** in either mode: a list holding a chapter (`isChapter`) starts
+at row 0, because "play this audiobook" means chapter 1 and a random chapter is no answer to it.
+The rule sits in `startingRow()` rather than with any one caller, so the book's page, a shared
+book and a ticked run of chapters all agree.
+
+A row the caller **names** is honoured in either mode: a playlist row or a chapter pressed by hand
+is a deliberate pick. The share page names one on purpose: its play restates the row the page
+opened the link on, because the rows below have been naming that track as the one the press
+starts — but only while shuffle is in the mode that row was chosen under. Toggled since, the old
+row answers a question nobody is asking (a random row replayed in order skips everything above
+it), so the press draws afresh.
+
 ### What one press of next does
 
 `shuffledNext()` tries three things, in this order:

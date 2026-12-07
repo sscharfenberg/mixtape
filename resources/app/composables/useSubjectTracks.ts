@@ -11,7 +11,10 @@ import { useToast } from "Composables/useToast";
 export type UseSubjectTracksReturn = {
     /** True while a partial reload is in flight, so a control can refuse a second press. */
     busy: Ref<boolean>;
-    /** Replace the queue with this subject and start it. Resolves false when it holds nothing. */
+    /**
+     * Replace the queue with this subject and start it — on its first track, or under shuffle a
+     * random one (a book's first chapter either way). Resolves false when it holds nothing.
+     */
     playSubject: () => Promise<boolean>;
     /**
      * The same, but starting on one particular track of it — a chapter's own play button.
@@ -128,7 +131,8 @@ export const useSubjectTracks = (provided?: () => QueueTrack[] | undefined): Use
     };
 
     /**
-     * Replace the queue with this subject and start playing.
+     * Replace the queue with this subject and start playing — where the queue starts a fresh
+     * list: the first track, or under shuffle a random one (usePlayerQueue's `startingRow`).
      *
      * `play()` is called explicitly, and it matters: loading a track does not start it, and a
      * browser only allows playback from a user gesture — the click is that gesture, so the

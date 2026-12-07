@@ -283,9 +283,12 @@ export type UsePlayerQueueReturn = {
     isEmpty: ComputedRef<boolean>;
     /** Total playing time of the queue in seconds, ignoring tracks with no duration. */
     totalDuration: ComputedRef<number>;
-    /** Replace the queue with these tracks and load the one at `startIndex` (the first by default). */
+    /**
+     * Replace the queue with these tracks and load the one at `startIndex` — by default the first,
+     * or under shuffle a random one; a book's first chapter either way.
+     */
     playNow: (tracks: QueueTrack[], startIndex?: number) => void;
-    /** Append to the end of the queue. Loads the first one if nothing was loaded. */
+    /** Append to the end of the queue. Loads one of the arrivals (see `playNow` for which) if nothing was loaded. */
     enqueue: (tracks: QueueTrack | QueueTrack[]) => void;
     /** Insert directly after the loaded track, so it plays next without disturbing the rest. */
     playNext: (tracks: QueueTrack | QueueTrack[]) => void;
@@ -1191,6 +1194,32 @@ function clampIndex(): void {
 }
 
 /**
+ * Where among `rows` playback starts when nobody named a row: the first in order, ANY of them
+ * under shuffle — or NOTHING when there are none. An index into `rows`, which the caller offsets
+ * when they sit further down the queue.
+ *
+ * WHY SHUFFLE DRAWS THE FIRST ROW TOO. Every later step of a shuffled queue is a draw, so a
+ * start pinned to the first row would be the one predictable moment in a random order — "play
+ * this album" with shuffle on would open on track 1 every time, which a listener reads as
+ * shuffle not working. It is one `Math.random()` over the rows, the same distribution as the
+ * draws after it, and the row it lands on becomes step one of the walk, so the bag still hands
+ * every other row its turn before any repeats.
+ *
+ * A BOOK STARTS AT ITS BEGINNING, shuffle or not: rows holding a chapter start on the first.
+ * "Play" on an audiobook — from its page, a share link, a selection, an enqueue — means
+ * chapter 1, and landing a reader in chapter 37 of a story is no answer to it.
+ *
+ * Only where the caller left the choice to the queue. A playlist row or a chapter pressed by
+ * hand names its row, and that deliberate pick is honoured whatever the mode.
+ */
+function startingRow(rows: QueueTrack[]): number {
+    if (rows.length === 0) return NOTHING;
+    if (!shuffle.value || rows.some(row => row.isChapter === true)) return 0;
+
+    return Math.floor(Math.random() * rows.length);
+}
+
+/**
  * Copy what a caller hands the queue, one fresh object per entry — what every insert stores.
  *
  * A ROW IS ITS OBJECT, and the caller's objects are not the queue's to keep. A page hands over
@@ -1378,8 +1407,10 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
      * operation.
      *
      * `startIndex` is what makes a PLAYLIST row work: pressing play on the fourth entry means
-     * "queue the whole list and start there", not "queue this one song". Defaulted to 0, so
-     * every caller that means "from the top" (the hero menus) reads exactly as before.
+     * "queue the whole list and start there", not "queue this one song". Left out, the queue
+     * picks — the first row, or under shuffle a random one, a book's first chapter either way
+     * ({@link startingRow}) — which is what every caller meaning "play this thing" (the hero
+     * menus, a selection, a share) wants.
      *
      * Clamped rather than trusted, because the alternative is silent: an index past the end
      * would leave the pointer at a row that does not exist, and the player would sit there
@@ -1387,9 +1418,12 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
      *
      * Every entry is copied on the way in, as on every insert — see {@link ownEntries}.
      */
-    function playNow(next: QueueTrack[], startIndex = 0): void {
+    function playNow(next: QueueTrack[], startIndex?: number): void {
         tracks.value = ownEntries(next);
-        currentIndex.value = next.length > 0 ? Math.min(Math.max(startIndex, 0), next.length - 1) : NOTHING;
+        currentIndex.value =
+            startIndex === undefined || next.length === 0
+                ? startingRow(next)
+                : Math.min(Math.max(startIndex, 0), next.length - 1);
         resetShuffleWalk();
         noteShuffleStep(currentIndex.value);
         commit("tracks", "position");
@@ -1398,19 +1432,26 @@ export function usePlayerQueue(): UsePlayerQueueReturn {
     /**
      * Append to the end of the queue.
      *
-     * Loading the first arrival when nothing was loaded is what makes a single
-     * enqueue useful: without it the PlayerBar would have a queue and no track to
-     * show, and the reader would have to click the row they just queued.
+     * Loading a row when nothing was loaded is what makes a single enqueue useful:
+     * without it the PlayerBar would have a queue and no track to show, and the reader
+     * would have to click the row they just queued. So the row loaded is one of THE
+     * ARRIVALS, even where older rows sit above them with nothing selected (an idle
+     * session the server sent back), and which one is {@link startingRow}'s answer —
+     * the first, or under shuffle any of them — so the next press of play is not the one
+     * predictable start in a random order.
      *
      * The shuffle walk is left alone on purpose — an append renumbers nothing, so the
      * pass keeps what it has already played and the arrivals just join the pool.
      */
     function enqueue(input: QueueTrack | QueueTrack[]): void {
         const wasEmpty = currentIndex.value === NOTHING;
-        tracks.value = [...tracks.value, ...ownEntries(input)];
+        const arrivals = ownEntries(input);
+        const firstArrival = tracks.value.length;
+        tracks.value = [...tracks.value, ...arrivals];
         if (wasEmpty) {
-            currentIndex.value = 0;
-            noteShuffleStep(0);
+            const start = startingRow(arrivals);
+            currentIndex.value = start === NOTHING ? NOTHING : firstArrival + start;
+            noteShuffleStep(currentIndex.value);
         } else {
             // The walk survives an append, but the POOL just grew — and a pass that had run out
             // now has somewhere to go, so what is promised has to be reconsidered.

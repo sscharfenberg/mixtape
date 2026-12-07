@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPlayerAudioForTests, usePlayerAudio } from "Composables/usePlayerAudio";
 import { resetPlayerQueueForTests, usePlayerQueue } from "Composables/usePlayerQueue";
 import type { QueueTrack } from "Composables/usePlayerQueue";
@@ -275,6 +275,79 @@ describe("SharePage", () => {
             await wrapper.vm.$nextTick();
 
             expect(wrapper.find(".now-playing-section__neighbours").exists()).toBe(true);
+        });
+    });
+
+    describe("where the link starts under shuffle", () => {
+        /** A three-track album share, so a random start has somewhere other than row one to go. */
+        const album = () =>
+            page({
+                share: { kind: "album" as ShareKind, validUntil: "2026-08-18T09:30:00+00:00", expired: false },
+                tracks: ["track-1", "track-2", "track-3"].map(id => ({ ...props().tracks[0], id }))
+            });
+
+        /** The id of the row the queue has loaded. */
+        const loaded = () => usePlayerQueue().current.value?.id;
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("opens on a random row, as any fresh queue does", () => {
+            usePlayerQueue().toggleShuffle();
+            vi.spyOn(Math, "random").mockReturnValue(0.99);
+
+            album();
+
+            expect(loaded()).toBe("track-3");
+        });
+
+        it("plays the row it opened on rather than drawing again", async () => {
+            // The rows below have been naming track-3 as the one play starts; a second draw
+            // would make the press play something the page never showed.
+            usePlayerQueue().toggleShuffle();
+            const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+            const wrapper = album();
+            random.mockReturnValue(0);
+
+            await wrapper.find(".share__play").trigger("click");
+
+            expect(loaded()).toBe("track-3");
+        });
+
+        it("starts at the top once shuffle has gone off since the page opened", async () => {
+            // The random row answered a question nobody is asking any more: replayed, it would
+            // skip every track above it on a list the reader now wants in order.
+            usePlayerQueue().toggleShuffle();
+            vi.spyOn(Math, "random").mockReturnValue(0.99);
+            const wrapper = album();
+            usePlayerQueue().toggleShuffle();
+
+            await wrapper.find(".share__play").trigger("click");
+
+            expect(loaded()).toBe("track-1");
+        });
+
+        it("draws once shuffle has come on since the page opened", async () => {
+            const wrapper = album();
+            usePlayerQueue().toggleShuffle();
+            vi.spyOn(Math, "random").mockReturnValue(0.99);
+
+            await wrapper.find(".share__play").trigger("click");
+
+            expect(loaded()).toBe("track-3");
+        });
+
+        it("draws when the page stood down for a running player and opened on nothing", async () => {
+            usePlayerQueue().playNow([elsewhere]);
+            usePlayerAudio().isPlaying.value = true;
+            usePlayerQueue().toggleShuffle();
+            vi.spyOn(Math, "random").mockReturnValue(0.99);
+            const wrapper = album();
+
+            await wrapper.find(".share__play").trigger("click");
+
+            expect(loaded()).toBe("track-3");
         });
     });
 

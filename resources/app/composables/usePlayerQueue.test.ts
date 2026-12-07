@@ -350,6 +350,133 @@ describe("usePlayerQueue", () => {
             expect(usePlayerQueue().shuffle.value).toBe(false);
         });
 
+        describe("where a fresh queue starts", () => {
+            /*
+             * Every later step of a shuffled queue is a draw, so a start pinned to row 0 would
+             * be the one predictable moment in a random order. These pin the start as a draw
+             * too — and pin the three places it must NOT be one: shuffle off, a row the caller
+             * named, and a book, which starts at chapter 1.
+             *
+             * `Math.random` returns 0.99 here, so a draw takes the LAST candidate — which a
+             * start pinned to row 0 cannot be mistaken for.
+             */
+
+            /** Make every draw take the last candidate. */
+            const alwaysLast = () => vi.spyOn(Math, "random").mockReturnValue(0.99);
+
+            it("draws the first track of a new queue under shuffle", () => {
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+
+                queue.playNow([track("a"), track("b"), track("c")]);
+
+                expect(queue.current.value?.id).toBe("c");
+                // The list itself is untouched — shuffle moves the pointer, never the rows.
+                expect(ids()).toStrictEqual(["a", "b", "c"]);
+            });
+
+            it("still starts on the first track with shuffle off", () => {
+                alwaysLast();
+                const queue = usePlayerQueue();
+
+                queue.playNow([track("a"), track("b"), track("c")]);
+
+                expect(queue.current.value?.id).toBe("a");
+            });
+
+            it("starts on the row the caller named, shuffle or not", () => {
+                // A playlist row or a chapter pressed by hand is a deliberate pick.
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+
+                queue.playNow([track("a"), track("b"), track("c")], 0);
+
+                expect(queue.current.value?.id).toBe("a");
+            });
+
+            it("makes the drawn start step one of the pass, so it is not heard twice", () => {
+                // The start is part of the bag: every other row gets its turn before it repeats.
+                vi.spyOn(Math, "random").mockReturnValue(0.5);
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+
+                queue.playNow([track("a"), track("b"), track("c"), track("d")]);
+
+                const heard = [queue.current.value?.id];
+                while (queue.next()) heard.push(queue.current.value?.id);
+
+                expect(heard[0]).toBe("c");
+                expect([...heard].sort()).toStrictEqual(["a", "b", "c", "d"]);
+            });
+
+            it("draws the row an enqueue loads into an empty queue under shuffle", () => {
+                // The next press of play starts whatever was loaded, so the load is the start.
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+
+                queue.enqueue([track("a"), track("b"), track("c")]);
+
+                expect(queue.current.value?.id).toBe("c");
+                expect(queue.previous()).toBe(false);
+            });
+
+            it("leaves the loaded track alone when enqueuing onto a running queue", () => {
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.playNow([track("a")]);
+                queue.toggleShuffle();
+
+                queue.enqueue([track("b"), track("c")]);
+
+                expect(queue.current.value?.id).toBe("a");
+            });
+
+            it("starts a book at its first chapter, shuffle or not", () => {
+                // From the book's page, a share link, a selection or an enqueue alike.
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+                const chapters = ["c1", "c2", "c3"].map(id => ({ ...track(id), isChapter: true as const }));
+
+                queue.playNow(chapters);
+                expect(queue.current.value?.id).toBe("c1");
+
+                queue.clear();
+                queue.enqueue(chapters);
+                expect(queue.current.value?.id).toBe("c1");
+            });
+
+            it("loads one of the ARRIVALS when rows sit above them with nothing selected", () => {
+                // An idle session the server sent back: rows, and nothing loaded. Enqueuing an
+                // album must load from that album, not resume a song from the old rows.
+                alwaysLast();
+                const queue = usePlayerQueue();
+                queue.playNow([track("old-1"), track("old-2")]);
+                queue.currentIndex.value = -1;
+
+                queue.enqueue([track("a"), track("b")]);
+                expect(queue.current.value?.id).toBe("a");
+
+                queue.currentIndex.value = -1;
+                queue.toggleShuffle();
+                queue.enqueue([track("x"), track("y"), track("z")]);
+                expect(queue.current.value?.id).toBe("z");
+            });
+
+            it("loads nothing when an empty list is enqueued into an empty queue", () => {
+                const queue = usePlayerQueue();
+                queue.toggleShuffle();
+
+                queue.enqueue([]);
+
+                expect(queue.current.value).toBeNull();
+                expect(queue.currentIndex.value).toBe(-1);
+            });
+        });
+
         it("plays every track once before any of them twice", () => {
             // The whole reason there is a walk rather than a die roll per track.
             alwaysFirst();

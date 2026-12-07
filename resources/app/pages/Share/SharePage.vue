@@ -118,8 +118,22 @@ const props = defineProps<{
 defineOptions({ layout: ShareLayout });
 
 const { t, locale } = useI18n();
-const { playNow } = usePlayerQueue();
+const { playNow, currentIndex, shuffle } = usePlayerQueue();
 const { isPlaying, play } = usePlayerAudio();
+
+/**
+ * The row the page opened the link on, once `onMounted` has loaded it — the first, or under
+ * shuffle the queue's random pick — and the shuffle mode it was chosen under. Null when the
+ * mount stood down for a running player.
+ *
+ * Kept so the hero's play starts THERE rather than drawing again: the rows below have been
+ * showing that track as the one pressing play would start, and under shuffle a second draw
+ * would make the press play something the page never named. The MODE travels with it because
+ * the row only answers the question it was drawn for: a random row replayed after shuffle went
+ * off would skip every track above it, and the first row replayed after shuffle came on would
+ * be the predictable start shuffle exists to avoid.
+ */
+let opening: { row: number; shuffled: boolean } | null = null;
 
 /**
  * Put the link's tracks in the queue as the page opens — the change that lets everything below
@@ -144,10 +158,13 @@ onMounted(() => {
     if (props.tracks.length === 0 || isPlaying.value) return;
 
     playNow(props.tracks);
+    opening = { row: currentIndex.value, shuffled: shuffle.value };
 });
 
 /**
- * Play the link from its first track.
+ * Play the link from the top — the row the page opened on ({@link opening}) while shuffle is
+ * still in the mode it was chosen under, and otherwise wherever the queue starts a fresh list:
+ * the first track, or under shuffle a random one.
  *
  * It restates the queue rather than resuming, because that is what a hero's play button means
  * everywhere else in this app — "play this thing", from the top — and the transport in the bar
@@ -158,7 +175,7 @@ onMounted(() => {
  * this click is the gesture the browser will allow playback from.
  */
 function playShare(): void {
-    playNow(props.tracks);
+    playNow(props.tracks, opening?.shuffled === shuffle.value ? opening.row : undefined);
     play();
 }
 
