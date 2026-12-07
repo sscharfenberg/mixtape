@@ -298,7 +298,7 @@ no vhost is touched.
 An enforcing WAF refuses a request before the app sees it, so a false positive — a song title that
 reads like SQL, a playlist name with a `<` — is invisible: the visitor gets a 403 and nobody else
 learns of it. [`files/waf-report`](files/waf-report) reads the audit log once a day and sends a report
-**only when a refusal looks like a real visitor's**. That needs all three of:
+**only when a refusal looks like a real visitor's**. That needs all four of:
 
 - the app's **session cookie** on the request — a real page sets it, most scanners never keep it. Only
   its *name* can be checked, never its value, and any client can send one, so a report is a lead to
@@ -308,20 +308,32 @@ learns of it. [`files/waf-report`](files/waf-report) reads the audit log once a 
   restricted extensions) — a scanner that did keep the cookie still trips only those on its probes
   for `/.env` and `/index.php.bak`;
 - a **client that made no file-name probe** in the same window — the same scanner's payloads (a shell
-  expression POSTed to `/`) trip ordinary rules, so its address gives it away instead.
+  expression POSTed to `/`) trip ordinary rules, so its address gives it away instead;
+- a client that asked the **site's access log** for no dotfile path in that window either — most of a
+  scanner's probes never reach the audit log, because the vhost's dotfile rule
+  (`location ~ /\.(?!well-known)`) refuses `/.env` or `/storage/.cache.php` in nginx, before PHP and
+  the WAF. Any path with a dot segment other than `/.well-known/` counts. `access_logs` in `apps.json`
+  names the log; without it, this condition is skipped. The log is read only when a refusal would
+  otherwise be reported, and none of its paths leave the server. A `curl` of `/.env` from the server,
+  checking the deny rule, makes the server a scanner for that window too: test the report from
+  another address.
 
-Measured on a public instance: of 437 refusals in two weeks, 20 carried the session cookie and **none**
-passed all three, so a quiet day sends nothing. A report names the path (ids folded), the rules and the
-request field each one matched in — **never the value, the query or the client address**, since the
-channel is a third party. The path and the field name are whatever the requester sent, so both are
-percent-encoded down to characters Markdown gives no meaning to: a backtick in a path would otherwise
-close its code span and render the rest — a link, a mention — in the channel. Everything else, with
-times and clients, goes to the journal.
+Measured on a public instance with two apps, over two weeks: of 3,281 refusals, 45 passed the first
+three, from four clients. Three of them had asked the access log for dotfiles: two scanners that kept
+the cookie from their first response, and the server checking its own deny rule. The fourth was a
+signed-in user whose search tripped an XSS rule, which is what the report is for. A quiet day sends
+nothing.
+
+A report names the path (ids folded), the rules and the request field each one matched in — **never
+the value, the query or the client address**, since the channel is a third party. The path and the
+field name are whatever the requester sent, so both are percent-encoded down to characters Markdown
+gives no meaning to: a backtick in a path would otherwise close its code span and render the rest — a
+link, a mention — in the channel. Everything else, with times and clients, goes to the journal.
 
 ```bash
 sudo install -m 750 $SRC/waf-report /usr/local/sbin/waf-report
 sudo install -d -m 750 /etc/waf-report
-sudo install -m 640 $SRC/waf-report.apps.json /etc/waf-report/apps.json   # edit the hosts
+sudo install -m 640 $SRC/waf-report.apps.json /etc/waf-report/apps.json   # edit the hosts and access_logs
 sudo install -m 644 $SRC/waf-report.service $SRC/waf-report.timer /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now waf-report.timer
 sudo waf-report --dry-run --since "$(date -d '-14 days' +%FT%T)"   # what it WOULD have sent

@@ -24,9 +24,11 @@ WAF_REPORT="${WAF_REPORT:-$(cd "$BATS_TEST_DIRNAME/../../docs/self-hosting/files
 export WAF_REPORT_NOTIFY="${WAF_REPORT_NOTIFY:-$(cd "$BATS_TEST_DIRNAME/../../docs/self-hosting/files" && pwd)/notify}"
 
 # Fresh config, audit log and state directory per test. Two apps, so routing is
-# always under test: `mix` on mix.example, `crd` on crd.example.
+# always under test: `mix` on mix.example, `crd` on crd.example. Only `mix` names
+# an access log, so `crd` is an app without one.
 setup() {
     AUDIT="$BATS_TEST_TMPDIR/audit.log"
+    ACCESS="$BATS_TEST_TMPDIR/mix.access.log"
     CONFIG="$BATS_TEST_TMPDIR/apps.json"
     MIX_OUT="$BATS_TEST_TMPDIR/mix.reports"
     CRD_OUT="$BATS_TEST_TMPDIR/crd.reports"
@@ -44,7 +46,8 @@ write_config() {
   "audit_logs": "$AUDIT",
   "apps": [
     {"name": "mix", "label": "Mix", "hosts": ["mix.example", "www.mix.example"],
-     "session_cookie": "mix-session", "exclusions": "/etc/nginx/modsec/mix.conf"},
+     "session_cookie": "mix-session", "exclusions": "/etc/nginx/modsec/mix.conf",
+     "access_logs": "$ACCESS*"},
     {"name": "crd", "label": "Crd", "hosts": ["crd.example"],
      "session_cookie": "crd-session", "exclusions": "/etc/nginx/modsec/crd.conf"}
   ]
@@ -89,6 +92,28 @@ print(json.dumps({"transaction": {
         {"message": "Inbound Anomaly Score Exceeded", "details": {"ruleId": "949110", "data": ""}},
     ],
 }}))
+PY
+}
+
+# One line of the mix app's access log, nginx's combined format: access CLIENT
+# PATH [MINUTES_AGO] [FILE] [OFFSET]. Written in the time zone OFFSET names
+# (default +0000), so a test runs the script in another zone to see the offset
+# honoured; FILE defaults to the live log, and a .gz name is compressed.
+access() {
+    python3 - "$ACCESS" "$@" <<'PY'
+import datetime, gzip, sys
+log, client, path = sys.argv[1:4]
+minutes = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else 10
+target = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else log
+offset = sys.argv[6] if len(sys.argv) > 6 else "+0000"
+sign = -1 if offset[0] == "-" else 1
+zone = datetime.timezone(sign * datetime.timedelta(hours=int(offset[1:3]), minutes=int(offset[3:5])))
+when = datetime.datetime.now(zone) - datetime.timedelta(minutes=minutes)
+months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+stamp = f"{when:%d}/{months[when.month - 1]}/{when:%Y:%H:%M:%S} {offset}"
+line = f'{client} - - [{stamp}] "GET {path} HTTP/1.1" 403 162 "-" "Mozilla/5.0"\n'
+with (gzip.open(target, "at") if target.endswith(".gz") else open(target, "a")) as f:
+    f.write(line)
 PY
 }
 
@@ -183,6 +208,109 @@ waf_report() {
     output_has "1 visitor request(s) refused, 1 other(s) refused"
     run cat "$MIX_OUT"
     output_has "GET /playlists"
+}
+
+@test "a client whose dotfile probes nginx refused before the WAF is a scanner, by the access log" {
+    # Measured: a scanner kept the session cookie from GET /, asked for /.env ~120 times —
+    # refused by nginx's dotfile rule before PHP, so never in the audit log — and its PHP
+    # uploads to /upload tripped 921110, which alone passed for a visitor's refusal.
+    access 198.51.100.9 /.env 12
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.9 "" "REQUEST_BODY"
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "0 visitor request(s) refused, 1 other(s) refused"
+    output_has "mix: access log: 1 of 1 client(s)"
+    [ ! -e "$MIX_OUT" ]
+}
+
+@test "another client's dotfile probe does not hide a visitor, and /.well-known/ is no probe" {
+    access 198.51.100.9 /.env
+    access 203.0.113.7 /.well-known/security.txt
+    refusal mix.example "mix-session=real" 403 "/playlists?q=<script>" 941100 "" 203.0.113.7
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "1 visitor request(s) refused"
+    output_has "mix: access log: 0 of 1 client(s)"
+    run cat "$MIX_OUT"
+    output_has "GET /playlists"
+}
+
+@test "a dot segment anywhere in the path is a probe, percent-encoded too" {
+    access 198.51.100.1 /storage/.cache.php.jpg
+    access 198.51.100.2 /%2Egit/config
+    access 198.51.100.3 "/cache/original/..%2F..%2F.env"
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.1
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.2
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.3
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "0 visitor request(s) refused, 3 other(s) refused"
+    output_has "mix: access log: 3 of 3 client(s)"
+}
+
+@test "a dotfile probe outside the window, before or after it, does not count" {
+    access 198.51.100.9 /.env 2880
+    access 198.51.100.9 /.env -10
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.9
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "1 visitor request(s) refused"
+    output_has "mix: access log: 0 of 1 client(s)"
+}
+
+@test "a rotated, compressed access log is read too" {
+    access 198.51.100.9 /.env 30 "$ACCESS.1.gz"
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.9
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "0 visitor request(s) refused, 1 other(s) refused"
+}
+
+@test "the access log's time is compared in server time, whatever its offset" {
+    # Five hours behind UTC in the log, nine ahead on the server: read without its offset,
+    # the probe would land fourteen hours before a window that started half an hour ago.
+    export TZ=Asia/Tokyo
+    access 198.51.100.9 /.env 10 "" -0500
+    refusal mix.example "mix-session=kept" 403 "/upload" 921110 "" 198.51.100.9
+    since="$(python3 -c 'import datetime; print((datetime.datetime.now() - datetime.timedelta(minutes=30)).replace(microsecond=0).isoformat())')"
+
+    waf_report --since "$since"
+    [ "$status" -eq 0 ]
+    output_has "0 visitor request(s) refused, 1 other(s) refused"
+}
+
+@test "an app's access log speaks for that app only" {
+    access 198.51.100.9 /.env
+    refusal crd.example "crd-session=kept" 403 "/upload" 921110 "" 198.51.100.9
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "crd: window"
+    output_has "1 visitor request(s) refused"
+    output_lacks "crd: access log"
+}
+
+@test "the access log is not read when no refusal would be reported" {
+    access 198.51.100.9 /.env
+    refusal mix.example "crd-session=abc" 403 "/upload" 921110 "" 198.51.100.9
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_lacks "access log:"
+}
+
+@test "an access_logs glob that matches no file is said, and the refusal still reported" {
+    refusal mix.example "mix-session=abc" 403 "/?q=<script>" 941100
+
+    waf_report
+    [ "$status" -eq 0 ]
+    output_has "matches no file"
+    output_has "1 visitor request(s) refused"
 }
 
 @test "a refusal without the app's session cookie is only counted" {

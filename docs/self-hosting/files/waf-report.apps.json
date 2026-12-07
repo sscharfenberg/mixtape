@@ -1,5 +1,5 @@
 {
-    "_comment": "/etc/waf-report/apps.json (640 root:root) — the apps waf-report reports on. One entry per app: its hosts, its session cookie (Str::slug(APP_NAME).'-session' unless SESSION_COOKIE overrides it) and the exclusions file the report points at. Where a report goes is notify's business: name is the app's key in /etc/notify/apps.json, whose channels it is sent to. name is also the prefix the app's vhost puts on ModSecurity's transaction id (modsecurity_transaction_id \"<name>-$request_id\"), which is how an HTTP/3 request, arriving without a Host, is told apart.",
+    "_comment": "/etc/waf-report/apps.json (640 root:root) — the apps waf-report reports on. One entry per app: its hosts, its session cookie (Str::slug(APP_NAME).'-session' unless SESSION_COOKIE overrides it), the exclusions file the report points at, and its vhost's access log (nginx's combined format; rotated files included by the glob), where the dotfile probes nginx refuses before the WAF show a cookie-carrying client to be a scanner — leave access_logs out and only the audit log's probes count. Where a report goes is notify's business: name is the app's key in /etc/notify/apps.json, whose channels it is sent to. name is also the prefix the app's vhost puts on ModSecurity's transaction id (modsecurity_transaction_id \"<name>-$request_id\"), which is how an HTTP/3 request, arriving without a Host, is told apart.",
     "audit_logs": "/var/log/modsecurity/audit.log*",
     "apps": [
         {
@@ -7,7 +7,8 @@
             "label": "MixTape",
             "hosts": ["<your-domain>", "www.<your-domain>"],
             "session_cookie": "mixtape-session",
-            "exclusions": "/etc/nginx/modsec/mixtape.conf"
+            "exclusions": "/etc/nginx/modsec/mixtape.conf",
+            "access_logs": "/var/log/nginx/mixtape.prod.access.log*"
         }
     ]
 }

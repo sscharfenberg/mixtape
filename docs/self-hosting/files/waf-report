@@ -9,14 +9,16 @@
 # would turn a false positive into a ban of a real user.
 #
 # The apps are in /etc/waf-report/apps.json (files/waf-report.apps.json is the
-# template): each names its hosts, its session cookie and its exclusions file.
+# template): each names its hosts, its session cookie, its exclusions file and
+# its vhost's access log.
 # One script and one timer for all of them, so the parsing below exists once.
 # Reports go out through /usr/local/sbin/notify, to the channels its own config
 # lists for the app of the same name, so no channel is implemented here.
 #
 # A refusal counts as a VISITOR'S when the request carried the app's session
 # cookie AND at least one rule besides the scanner rules matched AND its client
-# made no scanner-only refusal in the same window.
+# made no scanner-only refusal in the same window AND, by the app's access log,
+# asked for no dotfile path in it either.
 #
 # THE COOKIE TEST IS PRESENCE ONLY: a cookie of that NAME, which any client can
 # send with any value — the value is the app's encrypted session, and nothing
@@ -33,6 +35,19 @@
 # same scanner's PAYLOADS (a shell expression POSTed to /, say) trip ordinary
 # rules, so its client gives it away instead: no visitor's browser asks for
 # /phpinfo.php.bak, and a client that did is a scanner for the whole window.
+#
+# Most of those probes never reach the WAF, though. ModSecurity runs in the PHP
+# location only, and a vhost that refuses dotfiles itself (location ~
+# /\.(?!well-known) { deny all; }, as the guide's does) answers /.env, /.git/config
+# or /storage/.cache.php with nginx's own 403: the audit log then holds only the
+# scanner's payloads, and they pass for a visitor's. Measured on one app: the
+# only two reports in two weeks were such scanners, one with ~120 dotfile probes
+# the WAF never saw. So an app's `access_logs` (its vhost's access log, nginx's
+# combined format) is read as well: a client that asked for a path with a dot
+# segment other than /.well-known/ in the window is a scanner for all of it. The
+# access log is read only for an app with a refusal that would otherwise be
+# reported, and only for its clients: none of its paths reach the report or
+# the journal.
 #
 # Only when an app has at least one visitor refusal in the window does its
 # report go out, through that app's channels (notify sends each on its own, so
@@ -93,6 +108,13 @@ VERDICT_RULES = {"949110", "980130", "959100"}
 # (920500). No app serves such a path, so a refusal carrying nothing else is a
 # scanner's, whatever cookie it holds.
 SCANNER_RULES = {"920440", "930130", "920500"}
+# A line of nginx's combined log format, up to the request target:
+# '203.0.113.7 - - [06/Dec/2026:16:27:22 +0000] "GET /.env HTTP/1.1" 403 …'
+ACCESS_LINE = re.compile(r'(\S+) \S+ \S+ \[(\d+)/(\w+)/(\d+):(\d+):(\d+):(\d+) ([+-]\d{4})\] "\S+ (\S+)')
+# A dot segment anywhere in a path — /.env, /.git/config, /storage/.cache.php,
+# /../ — what the vhosts refuse before PHP. /.well-known/ is the one dot
+# directory a site serves.
+DOT_SEGMENT = re.compile(r"/\.(?!well-known(?:/|$))")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 # "Matched Data: … found within ARGS:json.text: <value>" -> ARGS:json.text
@@ -131,13 +153,35 @@ def audit_timestamp(value):
     return datetime.datetime(int(year), MONTHS.index(month) + 1, int(day), hour, minute, second)
 
 
-def audit_lines(pattern, since):
-    """Every line of every audit log written to after `since`, oldest file first."""
+def log_lines(pattern, since):
+    """Every line of every log the glob names that was written to after `since`, oldest file first;
+    rotated and gzipped files included."""
     paths = [p for p in glob.glob(pattern) if os.path.getmtime(p) > since.timestamp()]
     for path in sorted(paths, key=os.path.getmtime):
         opener = gzip.open if path.endswith(".gz") else open
         with opener(path, "rt", encoding="utf-8", errors="replace") as f:
             yield from f
+
+
+def dot_segment_clients(pattern, since, until):
+    """The clients that asked for a path with a dot segment (see DOT_SEGMENT) between `since` and
+    `until`, by an access log in nginx's combined format. Its time carries an offset; it is compared
+    in server time, as the audit log's is. The path is decoded once, so /%2Eenv counts too."""
+    clients = set()
+    for line in log_lines(pattern, since):
+        match = ACCESS_LINE.match(line)
+        if not match:
+            continue
+        client, day, month, year, hour, minute, second, offset, target = match.groups()
+        if not DOT_SEGMENT.search(urllib.parse.unquote(target.split("?")[0])) or month not in MONTHS:
+            continue
+        sign = -1 if offset[0] == "-" else 1
+        zone = datetime.timezone(sign * datetime.timedelta(hours=int(offset[1:3]), minutes=int(offset[3:5])))
+        when = datetime.datetime(int(year), MONTHS.index(month) + 1, int(day), int(hour), int(minute),
+                                 int(second), tzinfo=zone).astimezone().replace(tzinfo=None)
+        if since < when <= until:
+            clients.add(client)
+    return clients
 
 
 def app_for(transaction, hosts, all_apps, apps):
@@ -157,8 +201,8 @@ def app_for(transaction, hosts, all_apps, apps):
 
 def is_visitor(app, headers, findings):
     """A cookie named like the app's session AND a rule that is not a scanner's: see the header
-    comment. Only the cookie's presence can be checked, never its value. The third condition, the
-    client's other refusals, needs the whole window (see collect)."""
+    comment. Only the cookie's presence can be checked, never its value. The other two conditions,
+    the client's other requests, need the whole window (see collect)."""
     cookies = headers.get("cookie", "")
     has_session = re.search(rf"(?:^|;\s*){re.escape(app['session_cookie'])}=", cookies) is not None
     return has_session and any(rule not in SCANNER_RULES for rule, _, _ in findings)
@@ -176,7 +220,7 @@ def collect(config, apps, since):
     results = {app["name"]: {"refusals": [], "passed": 0} for app in apps}
     unreadable = 0
     earliest = min(since[app["name"]] for app in apps)
-    for line in audit_lines(config.get("audit_logs", DEFAULT_AUDIT_LOGS), earliest):
+    for line in log_lines(config.get("audit_logs", DEFAULT_AUDIT_LOGS), earliest):
         try:
             transaction = json.loads(line)["transaction"]
             app, headers = app_for(transaction, hosts, config["apps"], apps)
@@ -213,9 +257,20 @@ def collect(config, apps, since):
             "findings": findings,
             "visitor": is_visitor(app, headers, findings),
         })
-    # A client that probed for file names in this window is a scanner for all of it.
-    for result in results.values():
+    # A client that probed for file names in this window is a scanner for all of it: by its
+    # refusals, and by the app's access log for the probes nginx refused before the WAF. That log is
+    # read only when some client's refusal would otherwise be reported, and only for those clients.
+    for app in apps:
+        result = results[app["name"]]
         scanners = {r["client"] for r in result["refusals"] if is_scanner_probe(r["findings"])}
+        suspects = {r["client"] for r in result["refusals"] if r["visitor"]} - scanners
+        result["access_log"] = None
+        if suspects and app.get("access_logs"):
+            if not glob.glob(app["access_logs"]):
+                print(f"{app['name']}: access_logs {app['access_logs']!r} matches no file", file=sys.stderr)
+            probers = dot_segment_clients(app["access_logs"], since[app["name"]], since["until"]) & suspects
+            result["access_log"] = (len(probers), len(suspects))
+            scanners |= probers
         for refusal in result["refusals"]:
             refusal["visitor"] = refusal["visitor"] and refusal["client"] not in scanners
     return results, unreadable
@@ -301,6 +356,10 @@ def run(args):
         start = since[app["name"]]
         print(f"{app['name']}: window {start} – {until} {zone}: {len(visitors)} visitor request(s) refused, "
               f"{len(others)} other(s) refused, {results[app['name']]['passed']} matched but passed")
+        if results[app["name"]]["access_log"] is not None:
+            probers, suspects = results[app["name"]]["access_log"]
+            print(f"{app['name']}: access log: {probers} of {suspects} client(s) with the session cookie "
+                  "asked for a dotfile path, so are scanners")
         for refusal in refusals:
             rules = ", ".join(f"{rule} {field}".strip() for rule, _, field in refusal["findings"]) or "-"
             kind = "visitor" if refusal["visitor"] else "other"
