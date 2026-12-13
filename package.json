@@ -36,23 +36,23 @@
         "normalize.css": "^8.0.1",
         "sortablejs": "^1.15.7",
         "vue": "^3.5.47",
-        "vue-i18n": "^11.4.27",
+        "vue-i18n": "^11.5.0",
         "vue-input-otp": "^0.4.0"
     },
     "devDependencies": {
-        "@playwright/test": "^1.65.2",
+        "@playwright/test": "^1.66.0",
         "@types/minimist": "^1.2.5",
-        "@types/node": "^26.6.11",
+        "@types/node": "^26.6.12",
         "@types/sortablejs": "^1.15.9",
         "@vitejs/plugin-vue": "^6.1.1",
         "@vue/eslint-config-prettier": "^10.2.0",
         "@vue/eslint-config-typescript": "^14.9.0",
         "@vue/test-utils": "^2.6.0",
         "@vue/tsconfig": "^0.9.1",
-        "eslint": "^10.16.0",
+        "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "eslint-import-resolver-typescript": "^4.4.6",
-        "eslint-plugin-import-x": "^4.19.0",
+        "eslint-plugin-import-x": "^4.20.1",
         "eslint-plugin-vue": "^10.13.0",
         "happy-dom": "^21.0.4",
         "jiti": "^2.7.0",
@@ -60,7 +60,7 @@
         "lightningcss": "^1.33.0",
         "minimist": "^1.2.8",
         "npm-run-all2": "^9.1.0",
-        "playwright": "^1.65.2",
+        "playwright": "^1.66.0",
         "prettier": "3.10.2",
         "sass-embedded": "^1.109.0",
         "sharp": "^0.35.6",
@@ -70,7 +70,6 @@
         "stylelint-order": "^9.0.0",
         "stylelint-scss": "^7.5.0",
         "svgo": "^4.1.0",
-        "svgstore": "^3.0.1",
         "typescript": "~6.0.3",
         "vite": "^8.4.2",
         "vite-plugin-image-optimizer": "^2.0.3",
@@ -79,6 +78,7 @@
         "vue-tsc": "^3.4.1"
     },
     "overrides": {
+        "css-what": "^8.1.0",
         "js-beautify": {
             "editorconfig": "^4.0.1",
             "glob": "^14.0.6"
