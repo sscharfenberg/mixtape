@@ -191,6 +191,23 @@ collations (`en-GB-x-icu`, `und-x-icu`) sort word-by-word, putting `A Beast Am I
 and are bundled with PostgreSQL so they need no OS locale at all. Changing the constant in
 `database/migrations/*_pin_the_sort_collation.php` is the whole change.
 
+### Turn JIT off
+
+```bash
+echo 'jit = off' | sudo tee /etc/postgresql/17/main/conf.d/jit.conf   # 17: your PostgreSQL version
+sudo systemctl reload postgresql
+sudo -u postgres psql -Atc 'SHOW jit'                                 # off
+```
+
+PostgreSQL compiles a query to machine code (JIT) once the planner's *estimated* cost passes
+`jit_above_cost`, 100 000 by default. The compile takes tens to hundreds of milliseconds, every time
+the query runs, since nothing is cached, and wins that back only on a query that goes through millions
+of rows. MixTape has none: measured on the reference box (13 000 tracks), every page's queries stay
+under the threshold, the genres listing closest at about 69 000, and the slowest takes about 11 ms. The
+estimates grow with the library, though, and past the threshold each page view would pay for a compile
+that saves a few milliseconds at best. The setting covers every database in the cluster and needs a
+reload, not a restart.
+
 ## 2.7 PHP and nginx
 
 ```bash
