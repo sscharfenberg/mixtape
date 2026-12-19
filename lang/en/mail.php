@@ -37,4 +37,12 @@ return [
         'line_2' => 'If you did not make this request, no further action is required.',
     ],
 
+    'passkey_added' => [
+        'subject' => 'A passkey was added to your account',
+        'line_1' => 'A passkey called “:name” was just added to your MixTape account. It can sign in to your account without your password.',
+        'line_2' => 'If you added it, there is nothing more to do.',
+        'line_3' => 'If you did not, somebody knows your password: remove the passkey from your dashboard and change your password there.',
+        'action' => 'Show my passkeys',
+    ],
+
 ];

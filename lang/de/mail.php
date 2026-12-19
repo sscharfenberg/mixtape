@@ -37,4 +37,12 @@ return [
         'line_2' => 'Wenn du diese Anfrage nicht gestellt hast, ist keine weitere Aktion erforderlich.',
     ],
 
+    'passkey_added' => [
+        'subject' => 'Ein Passkey wurde zu deinem Konto hinzugefügt',
+        'line_1' => 'Zu deinem MixTape-Konto wurde gerade ein Passkey mit dem Namen „:name“ hinzugefügt. Mit ihm kann man sich ohne dein Passwort bei deinem Konto anmelden.',
+        'line_2' => 'Wenn du ihn hinzugefügt hast, ist nichts weiter zu tun.',
+        'line_3' => 'Wenn nicht, kennt jemand dein Passwort: Entferne den Passkey in deinem Dashboard und ändere dort dein Passwort.',
+        'action' => 'Meine Passkeys anzeigen',
+    ],
+
 ];

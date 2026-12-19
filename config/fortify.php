@@ -139,6 +139,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Passkeys
+    |--------------------------------------------------------------------------
+    |
+    | Fortify hands these to laravel/passkeys, defaulting the relying party to
+    | the host of APP_URL and the allowed origins to APP_URL itself — which is
+    | right for every real deployment, so neither key is set unless the
+    | environment says so. Only the end-to-end suite does: it serves on
+    | 127.0.0.1, and WebAuthn refuses an IP address as a relying party, so the
+    | passkey spec runs on `localhost` (tests/e2e/support/environment.ts).
+    |
+    | A key that is absent falls through to Fortify's default; a key present
+    | with a null value would not, hence the filter — which also drops an empty
+    | string, because `PASSKEYS_RELYING_PARTY_ID=` in a .env reads as '' rather
+    | than null, and an empty relying party refuses every ceremony.
+    |
+    | A passkey is bound to the relying party for good: changing the
+    | canonical host strands every passkey on the old one
+    | (docs/self-hosting/04-going-public.md).
+    |
+    */
+
+    'passkeys' => array_filter([
+        'relying_party_id' => env('PASSKEYS_RELYING_PARTY_ID'),
+        'allowed_origins' => array_values(array_filter(explode(',', (string) env('PASSKEYS_ALLOWED_ORIGINS', '')))) ?: null,
+    ], fn ($value) => $value !== null && $value !== ''),
+
+    /*
+    |--------------------------------------------------------------------------
     | Features
     |--------------------------------------------------------------------------
     |
@@ -175,6 +203,13 @@ return [
         // App\Http\Controllers\Auth\ConfirmPasswordController). Routes are declared
         // explicitly in routes/web.auth.php (Fortify::ignoreRoutes() is on).
         Features::twoFactorAuthentication(['confirm' => true, 'confirmPassword' => true]),
+        //
+        // Passkeys — an ADDITIONAL way to sign in, never a replacement for the password
+        // (docs/passkeys.md). 'confirmPassword' puts adding and removing one behind a
+        // fresh password confirmation, the same gate the 2FA management routes have:
+        // without it a borrowed session could plant a passkey of its own and keep the
+        // account for good. Routes in routes/web.auth.php.
+        Features::passkeys(['confirmPassword' => true]),
         //
         // The dashboard's profile/password forms (App\Http\Controllers\Dashboard\
         // DashboardController + App\Actions\Fortify\UpdateUserProfileInformation /

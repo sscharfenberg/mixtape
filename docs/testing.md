@@ -29,7 +29,10 @@ build never waits on a browser. Run them yourself before calling a change done.
 ### Server — `tests/Unit/`, `tests/Feature/`
 
 Standard Laravel layout, mirroring the namespace of the thing under test
-(`tests/Feature/Music/SongPageTest.php`). `tests/Fixtures/` holds shared fixture files. The two suites are
+(`tests/Feature/Music/SongPageTest.php`). `tests/Fixtures/` holds shared fixture files, and
+`tests/Support/` shared helpers — among them `SoftwareAuthenticator`, a WebAuthn authenticator in PHP
+that registers and signs with a real key, so the passkey tests run the server's own checks rather than
+a fake of them ([`passkeys.md`](passkeys.md#testing)). The two suites are
 declared explicitly in `phpunit.xml`, so a new directory under `tests/` is **not** picked up automatically —
 which is what keeps `tests/e2e/` out of PHPUnit's way.
 
@@ -440,6 +443,21 @@ the record of *why* that code exists.
   open and `prepare` takes a lock of its own, so a timeout set after the prepares is not in force for the
   statement most likely to collide — it surfaces as a bare "database is locked" from a helper that looks
   like it handled exactly that.
+- **Passkeys cannot run on `127.0.0.1`.** WebAuthn refuses an IP address as a relying party, so
+  `guest/passkeys.spec.ts` opens the app at `PASSKEY_ORIGIN` (`http://localhost:8100`, the same server)
+  and `serverEnv` sets `PASSKEYS_RELYING_PARTY_ID` / `PASSKEYS_ALLOWED_ORIGINS` to match. Session cookies
+  are per host, so the spec signs in for itself and lives in the guest project. Every other spec is
+  untouched: on `127.0.0.1` the login page's autofill request is refused by the browser, which the page
+  treats as "no passkeys here".
+- **Chromium's virtual authenticator answers passkey AUTOFILL on its own.** With a passkey held and
+  `automaticPresenceSimulation` on, the conditional request the login page arms on load completes at
+  once — no click, where a reader would pick from the field's list. So opening `/login` *is* the autofill
+  sign-in, and a click on "sign in with a passkey" lands on a page that is already done: it clears the
+  message autofill just produced and opens a dialog with nothing left to offer, which ends silently. To
+  exercise the button, take autofill away first (`withoutPasskeyAutofill` in that spec, an init script
+  answering `isConditionalMediationAvailable` with false), as on a browser without it. The same
+  authenticator honours the **Signal API**, which is what lets the spec read through
+  `WebAuthn.getCredentials` that the browser really forgot a removed or unknown passkey.
 
 **User-scoped state a spec writes**
 

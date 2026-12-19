@@ -14,6 +14,13 @@ return [
 
     'login' => [
         'welcome' => 'Welcome back, :name!',
+        // After a PASSWORD sign-in by an account with no passkey (FlashesWelcome).
+        'welcome_passkey' => 'Welcome back, :name! If you like, you can also sign in with a passkey — your fingerprint, face or device PIN. Your password keeps working either way.',
+        'passkey_action' => 'Set up a passkey',
+    ],
+
+    'passkeys' => [
+        'renamed' => 'The passkey has been renamed.',
     ],
 
     'logout' => 'You have been logged out.',

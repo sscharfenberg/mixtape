@@ -86,23 +86,28 @@ declare module "@inertiajs/core" {
             // switcher (see i18n.ts, main.ts, LanguageSwitch.vue).
             locale: string;
             supportedLocales: string[];
-            // Backend feature flags gating guest-only links. Placeholder
-            // values until Fortify supplies real ones (see HandleInertiaRequests).
+            // Fortify's feature flags (config/fortify.php, shared by HandleInertiaRequests):
+            // they gate the guest-only links, the login page's passkey button and the
+            // dashboard's sections.
             features: {
                 registration: boolean;
                 resetPasswords: boolean;
                 emailVerification: boolean;
                 twoFactorAuthentication: boolean;
+                passkeys: boolean;
             };
             // Session flash, bridged into the toast (see ToastContainer.vue).
             // Always shared (a closure in HandleInertiaRequests); fields are
             // null when nothing was flashed. `type` is a raw string, cast to a
             // ToastType in the component; `nonce` is fresh whenever a message
-            // exists so the toast watcher fires for every flash.
+            // exists so the toast watcher fires for every flash. `action` is an
+            // optional link drawn inside the toast (the passkey offer after a
+            // password sign-in — App\Http\Responses\Concerns\FlashesWelcome).
             flash: {
                 message: string | null;
                 type: string | null;
                 duration: number | null;
+                action: { label: string; href: string } | null;
                 nonce: string | null;
             };
         };

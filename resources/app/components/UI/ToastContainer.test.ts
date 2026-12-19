@@ -85,6 +85,50 @@ describe("ToastContainer", () => {
         expect(expiring.querySelector(".toast-container__progress")).not.toBeNull();
     });
 
+    describe("holding a toast while the reader is on it", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("keeps it under the pointer and lets it go once the pointer leaves", async () => {
+            mountApp(ToastContainer);
+            useToast().addToast("Mit Link", "success", 3000);
+            await nextTick();
+            const toast = document.querySelector(".toast-container__item")!;
+
+            toast.dispatchEvent(new MouseEvent("mouseenter"));
+            vi.advanceTimersByTime(10_000);
+            await nextTick();
+            expect(toastsInDocument()).toHaveLength(1);
+
+            toast.dispatchEvent(new MouseEvent("mouseleave"));
+            vi.advanceTimersByTime(3000);
+            await nextTick();
+            expect(toastsInDocument()).toHaveLength(0);
+        });
+
+        it("keeps it while focus is inside, even after the pointer has left", async () => {
+            mountApp(ToastContainer);
+            useToast().addToast("Mit Link", "success", 3000);
+            await nextTick();
+            const toast = document.querySelector(".toast-container__item")!;
+            const close = toast.querySelector(".toast-container__close") as HTMLButtonElement;
+
+            close.focus();
+            close.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+            toast.dispatchEvent(new MouseEvent("mouseenter"));
+            toast.dispatchEvent(new MouseEvent("mouseleave"));
+            vi.advanceTimersByTime(10_000);
+            await nextTick();
+
+            expect(toastsInDocument()).toHaveLength(1);
+        });
+    });
+
     it("announces the region politely for assistive tech", () => {
         mountApp(ToastContainer);
 
@@ -159,6 +203,39 @@ describe("ToastContainer", () => {
             await nextTick();
 
             expect(toastsInDocument()).toHaveLength(1);
+        });
+
+        it("draws the flash's link, and closes the toast when it is followed", async () => {
+            // The passkey offer after a password sign-in (FlashesWelcome) arrives this way.
+            setPage({
+                props: {
+                    flash: {
+                        message: "Willkommen zurück!",
+                        type: "success",
+                        duration: 12000,
+                        action: { label: "Passkey einrichten", href: "/dashboard#passkeysSection" },
+                        nonce: 1
+                    }
+                }
+            });
+            mountApp(ToastContainer);
+            await nextTick();
+
+            const link = document.querySelector(".toast-container__action") as HTMLAnchorElement;
+            expect(link.textContent?.trim()).toBe("Passkey einrichten");
+            expect(link.getAttribute("href")).toBe("/dashboard#passkeysSection");
+
+            link.click();
+            await nextTick();
+            expect(toastsInDocument()).toHaveLength(0);
+        });
+
+        it("draws no link for a flash without one", async () => {
+            setPage({ props: { flash: { message: "Gespeichert!", type: "success", action: null, nonce: 1 } } });
+            mountApp(ToastContainer);
+            await nextTick();
+
+            expect(document.querySelector(".toast-container__action")).toBeNull();
         });
 
         it("ignores a nonce that arrives without a message", async () => {

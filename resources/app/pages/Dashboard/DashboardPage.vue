@@ -4,8 +4,10 @@
  * The authenticated user's landing page — Fortify redirects here after login
  * (config/fortify.php → 'home' => '/dashboard'; route named 'dashboard', behind
  * the `auth` middleware): a StickyNav jump-nav plus one section per settings
- * area (password, profile, two-factor auth, account deletion), preceded by the two signposts that are
- * not settings — the reader's share links, and for an admin their invites.
+ * area (export presets, password, passkeys, profile, two-factor auth, account deletion), preceded
+ * by the two signposts that are not settings — the reader's share links, and for an admin their
+ * invites. Passkeys sit right after the password because both are ways to sign in; the section
+ * is drawn only while the feature is on (`features.passkeys`).
  *****************************************************************************/
 import { Head, usePage } from "@inertiajs/vue3";
 import { computed } from "vue";
@@ -20,6 +22,7 @@ import DashboardPassword from "./DashboardPassword.vue";
 import DashboardProfile from "./DashboardProfile.vue";
 import DashboardShares from "./DashboardShares.vue";
 import DeleteAccount from "./Delete/DeleteAccount.vue";
+import DashboardPasskeys from "./Passkeys/DashboardPasskeys.vue";
 import TwoFactor from "./TwoFactor/TwoFactor.vue";
 
 const { t } = useI18n();
@@ -34,6 +37,17 @@ setBreadcrumbs([{ labelKey: "dashboard.page.title", icon: "user-settings" }]);
  * same answer from every page in the app (HandleInertiaRequests explains the shape).
  */
 const hasShares = computed<boolean>(() => usePage().props.hasShares === true);
+
+/** Whether the passkey feature is on — its section and jump-link come and go together. */
+const showPasskeys = computed<boolean>(() => usePage().props.features.passkeys === true);
+
+/**
+ * How far the sections after the passkey section move down the run: one when it is drawn,
+ * none when it is not. The feature is the INSTANCE's setting, never something a reader flips,
+ * so whichever set is drawn simply alternates on its own — what this prevents is the password
+ * and profile sections landing on the same side on an instance with passkeys off.
+ */
+const afterPasskeys = computed<number>(() => (showPasskeys.value ? 1 : 0));
 
 // Only the prop THIS file reads is declared; the 2FA ones are read by TwoFactor itself, through
 // `useTwoFactorAuth()` over `usePage()`, so the page does not relay props it never uses.
@@ -82,6 +96,7 @@ const navItems = computed(() => [
     ...(showInvites.value ? [{ id: "invitesSection", label: t("dashboard.page.nav.invites") }] : []),
     { id: "presetsSection", label: t("dashboard.page.nav.presets") },
     { id: "passwordSection", label: t("dashboard.page.nav.password") },
+    ...(showPasskeys.value ? [{ id: "passkeysSection", label: t("dashboard.page.nav.passkeys") }] : []),
     { id: "profileSection", label: t("dashboard.page.nav.profile") },
     { id: "twoFactorSection", label: t("dashboard.page.nav.twoFactor") },
     { id: "deleteSection", label: t("dashboard.page.nav.delete") }
@@ -118,7 +133,9 @@ const navItems = computed(() => [
          come back to rarely, and deleting is last for the obvious reason. -->
     <dashboard-export-presets :align="sideAt(0)" />
     <dashboard-password :align="sideAt(1)" />
-    <dashboard-profile :align="sideAt(2)" />
-    <two-factor :align="sideAt(3)" />
-    <delete-account :align="sideAt(4)" />
+    <!-- Beside the password because both are ways in. -->
+    <dashboard-passkeys v-if="showPasskeys" :align="sideAt(2)" />
+    <dashboard-profile :align="sideAt(2 + afterPasskeys)" />
+    <two-factor :align="sideAt(3 + afterPasskeys)" />
+    <delete-account :align="sideAt(4 + afterPasskeys)" />
 </template>

@@ -12,11 +12,25 @@
  * here); the forgot-password and resend-verification links are each gated on
  * their own feature flag.
  *
+ * PASSKEYS ARE THE SECOND WAY IN, and they never replace the first
+ * (docs/passkeys.md). The name field carries `webauthn` in its autocomplete, so a
+ * reader with a passkey finds it in the field's own autofill list beside their
+ * saved passwords, and a reader without one sees nothing new; the button below
+ * the form covers what autofill cannot — a browser without it, a hardware key, a
+ * phone signing in on someone else's computer. Both run through usePasskeyLogin.
+ * A passkey sign-in asks for no two-factor code (the passkey is already two
+ * factors), so the button is not offered at the code step, and "stay signed in"
+ * applies to both ways in. The button is drawn only where the browser can do
+ * WebAuthn at all. Under it, a framed note says what the browser will ask for
+ * and where a passkey comes from — made on the dashboard after a password
+ * sign-in — because a reader who presses the button without one meets an empty
+ * browser dialog and nothing here explains why.
+ *
  * Intentionally style-free: it composes the shared components, so there are no
  * page-specific styles or tokens here.
  *****************************************************************************/
 import { Head, usePage } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "Components/Form/Button.vue";
 import Checkbox from "Components/Form/Checkbox.vue";
@@ -31,6 +45,7 @@ import LabelledLink from "Components/UI/LabelledLink.vue";
 import LinkGroup from "Components/UI/LinkGroup.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { useLogin } from "Composables/useLogin";
+import { usePasskeyLogin } from "./usePasskeyLogin";
 
 defineProps<{
     /** Optional session status message (e.g. after a password reset). */
@@ -51,12 +66,44 @@ const showPassword = ref(false);
 const { errors, name, password, remember, requiresTwoFactor, recoveryCode, showRecoveryCode, processing, submit } =
     useLogin();
 
+const passkey = usePasskeyLogin(remember);
+/** Passkey refs, unwrapped for the template (it auto-unwraps only top-level refs). */
+const passkeySupported = passkey.supported;
+const passkeyProcessing = passkey.processing;
+const passkeyError = passkey.error;
+
+/** Whether to offer passkeys at all: the feature is on and this browser can do WebAuthn. */
+const offerPasskeys = computed<boolean>(() => features.value.passkeys === true && passkeySupported.value);
+
+/** Either way in is in flight — both buttons wait for it, so the two cannot race each other. */
+const busy = computed<boolean>(() => processing.value || passkeyProcessing.value);
+
+/** The name field's autocomplete: `webauthn` added while passkeys are on, which is what lets
+ *  the browser list them in this field's autofill. */
+const nameAutocomplete = computed<string>(() => (features.value.passkeys ? "username webauthn" : "username"));
+
+// The code step has no name field for autofill to hang off, and a passkey sign-in would skip the
+// code the reader is now being asked for — so passkeys stop for the rest of this attempt.
+watch(requiresTwoFactor, challenged => {
+    if (challenged) passkey.stop();
+});
+
 /** Legend notes — the required-fields hint always; the 2FA prompt once challenged. */
 const legendItems = computed(() => {
     const items = [{ slot: "required", icon: "info" }];
     if (requiresTwoFactor.value) items.push({ slot: "twoFactor", icon: "security" });
     return items;
 });
+
+/**
+ * The note under the passkey button: what the browser will ask for, then where a passkey comes
+ * from. Framed (FormLegend) rather than bare text, so it reads as one note and stays legible
+ * over the button's glow.
+ */
+const passkeyNotes = [
+    { slot: "how", icon: "info" },
+    { slot: "setup", icon: "user-settings" }
+];
 
 /** The code-type toggle shown during the challenge (TOTP vs. recovery code). */
 const codeTypes = computed(() => [
@@ -108,7 +155,14 @@ const submitLabel = computed(() => {
                 addon-icon="register"
                 :required="true"
             >
-                <form-input id="name" v-model="name" type="text" name="name" autocomplete="username" autofocus />
+                <form-input
+                    id="name"
+                    v-model="name"
+                    type="text"
+                    name="name"
+                    :autocomplete="nameAutocomplete"
+                    autofocus
+                />
             </form-row>
 
             <form-row
@@ -182,10 +236,27 @@ const submitLabel = computed(() => {
         </template>
 
         <form-row>
-            <Button variant="default" type="submit" :disabled="processing">
+            <Button variant="default" type="submit" :disabled="busy">
                 <icon name="login" :size="1" />
                 <span>{{ submitLabel }}</span>
             </Button>
+        </form-row>
+
+        <!-- The second way in. `type="button"`, so Enter in the password field still submits the
+             password; the note underneath says what the browser is about to ask for, since
+             "passkey" alone is a word many readers have not met, and that one is made on the
+             dashboard first. -->
+        <form-row v-if="offerPasskeys && !requiresTwoFactor" :error="passkeyError ?? ''" :invalid="!!passkeyError">
+            <Button variant="default" type="button" :disabled="busy" @click="passkey.signIn">
+                <icon name="passkey" :size="1" />
+                <span>{{ passkeyProcessing ? t("auth.login.submitting") : t("auth.login.passkey.button") }}</span>
+            </Button>
+            <template #text>
+                <form-legend :items="passkeyNotes">
+                    <template #how>{{ t("auth.login.passkey.hint") }}</template>
+                    <template #setup>{{ t("auth.login.passkey.setup") }}</template>
+                </form-legend>
+            </template>
         </form-row>
 
         <form-row v-if="features.resetPasswords || features.emailVerification" style="margin-top: 2rem">

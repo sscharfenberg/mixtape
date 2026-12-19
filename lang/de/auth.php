@@ -18,6 +18,7 @@ return [
     'password_incorrect' => 'Das Passwort ist nicht korrekt.',
     'throttle' => 'Zu viele Anmeldeversuche. Bitte versuche es in :seconds Sekunden erneut.',
     'email_not_verified' => 'Bitte bestätige deine E-Mail-Adresse, bevor du dich anmeldest.',
+    'passkey_unknown' => 'Dieser Passkey ist hier nicht mehr hinterlegt. Bitte melde dich mit deinem Passwort an.',
     'verification_link_invalid' => 'Ungültiger Bestätigungslink.',
     'two_factor_code_invalid' => 'Der angegebene Zwei-Faktor-Authentifizierungscode ist ungültig.',
     'two_factor_recovery_code_invalid' => 'Der angegebene Zwei-Faktor-Wiederherstellungscode ist ungültig.',

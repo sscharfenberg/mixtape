@@ -1,0 +1,15 @@
+/******************************************************************************
+ * contextual z-index token — component:form-row
+ * @type {Sass}
+ * The rung for a form row's hint area (`.form-row__text`). A neon button pools
+ * its blurred "reflection" (the button's ::before) just below itself, and the
+ * button is positioned, so that pool paints over any later sibling that is not —
+ * which is exactly where a hint under a button sits. "raised" lifts the hint
+ * above the pool, so a framed note (the login page's passkey note) covers the
+ * reflection instead of being crossed by it.
+ * Consumed as z.$c-form-row via `@use "Abstracts/z-indexes" as z;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-z-index-tokens" as z;
+
+$form-row: map.get(z.$scale, "raised") !default;

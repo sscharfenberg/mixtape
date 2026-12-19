@@ -4,6 +4,7 @@
  * barrel + wrapper layout.
  *****************************************************************************/
 @use "Abstracts/mixins" as m;
+@use "Abstracts/z-indexes" as z;
 @forward "addon";
 @forward "button";
 @forward "error";
@@ -59,7 +60,12 @@
         }
     }
 
+    // Positioned and raised above a neon button's reflection pool, which would otherwise paint
+    // over a hint sitting under the button (see z.$c-form-row).
     &__text {
+        position: relative;
+        z-index: z.$c-form-row;
+
         margin-top: 2ex;
     }
 }

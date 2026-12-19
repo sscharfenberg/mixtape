@@ -159,7 +159,7 @@ no `TrustProxies` or `X-Forwarded-*` handling is needed. If you *do* put a proxy
 changes.
 
 > **Changing the canonical host later** is a vhost swap plus `APP_URL`, and the previous name stays
-> a 301 (the optional block in the vhost) so share links already sent keep working. Three things
+> a 301 (the optional block in the vhost) so share links already sent keep working. Four things
 > come with it:
 >
 > - **Point the deploy script's `HEALTH_URL` at the new host first.** It does not follow redirects —
@@ -169,6 +169,11 @@ changes.
 >   belong to the host that set them, and the new host never receives the old ones.
 > - **Per-device player settings reset once** (theme, volume, speed, visualiser): `localStorage` is
 >   per origin. The play queue is stored server-side and survives.
+> - **Every passkey stops working.** A passkey is bound to the host it was made on (the relying
+>   party, taken from `APP_URL`), so the new name is never offered one made for the old. Passwords
+>   are untouched, so nobody is locked out — but tell your readers to sign in with their password
+>   once and add a passkey again, and that the old rows on their dashboard can be removed.
+>   [`../passkeys.md`](../passkeys.md#the-relying-party-and-changing-the-host) has the details.
 >
 > The order of the vhost swap and the `APP_URL` change does not matter for pages and mail — inside a
 > request Laravel builds URLs from the request's host — as long as no `trustHosts` middleware pins the

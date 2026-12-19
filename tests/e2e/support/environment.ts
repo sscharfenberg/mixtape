@@ -23,6 +23,12 @@ export const PORT = 8100;
 /** Base URL every spec navigates against. */
 export const BASE_URL = `http://127.0.0.1:${PORT}`;
 
+/**
+ * The same server under the name passkeys need — WebAuthn refuses an IP address as a relying
+ * party. Only the passkey spec navigates here; see `PASSKEYS_RELYING_PARTY_ID` in serverEnv.
+ */
+export const PASSKEY_ORIGIN = `http://localhost:${PORT}`;
+
 /** The throwaway database. Wiped and re-seeded at the start of every run. */
 const DATABASE = path.join(repoRoot, "storage", "e2e.sqlite");
 
@@ -136,6 +142,15 @@ export const serverEnv: Record<string, string> = {
      * that compute them in UTC.
      */
     MIXTAPE_TIMEZONE: "UTC",
+    /*
+     * PASSKEYS ON `localhost`, while every other spec runs on 127.0.0.1. WebAuthn refuses an IP
+     * address as a relying party, so `passkeys.spec.ts` opens the app at PASSKEY_ORIGIN and the
+     * server is told that is where its passkeys live (config/fortify.php reads both). Nothing
+     * else notices: on 127.0.0.1 the login page's autofill request is refused by the browser,
+     * which the page treats as "no passkeys here" and says nothing about.
+     */
+    PASSKEYS_RELYING_PARTY_ID: "localhost",
+    PASSKEYS_ALLOWED_ORIGINS: `http://localhost:${PORT}`,
     /*
      * The Content-Security-Policy ENFORCED, where production may still run it report-only:
      * every spec then loads every page under the policy for real, and the guard in test.ts
@@ -441,7 +456,14 @@ export const SPEC_USERS = {
      * edit, draw again, delete — lands a flash on the session: the second and third reasons on
      * this list at once.
      */
-    mixes: "spec-mixes"
+    mixes: "spec-mixes",
+    /*
+     * Passkeys are rows on the account, and the welcome toast after a password sign-in depends
+     * on whether there are any — so the account that registers one must be nobody else's. It
+     * signs in on its own, at PASSKEY_ORIGIN, like `logout` does: the session minted for it
+     * here lives on 127.0.0.1 and is never used.
+     */
+    passkeys: "spec-passkeys"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */

@@ -141,6 +141,27 @@ export const formatDateTime = (iso: string | null, locale: string, timeZone?: st
 };
 
 /**
+ * An ISO-8601 instant's DATE alone, in the viewer's zone (de → "19.12.2026", en → "Dec 19, 2026").
+ *
+ * For a fact whose time of day is noise — when a passkey was added, when it was last used — where
+ * {@link formatDateTime}'s seconds would make a row of facts read like a log. Still an INSTANT, so
+ * it is read in the viewer's zone rather than split like {@link formatDay}'s calendar day: the
+ * date it names is the one the reader was living in at that moment. Null for a missing or
+ * unparseable value, like the formatter above.
+ *
+ * @param iso    ISO-8601 timestamp (with offset), or null
+ * @param locale BCP-47 locale tag (the app's active locale)
+ */
+export const formatDate = (iso: string | null, locale: string): string | null => {
+    if (!iso) return null;
+
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return null;
+
+    return zonedFormatter(locale, { dateStyle: "medium" }).format(parsed);
+};
+
+/**
  * A CALENDAR DAY — `"2026-08-16"` — as a full locale date ("Sonntag, 16. August 2026").
  *
  * A separate helper from {@link formatDateTime} because a day is not an instant, and treating
@@ -218,17 +239,21 @@ export const formatMonth = (month: number, locale: string, style: "long" | "shor
  * and a reader comparing months wants one number each. The unit name comes from `Intl`, not the
  * catalogues — it is a unit abbreviation, which every locale already spells.
  *
+ * `display: "long"` spells the unit out ("3 Stunden" / "3 hours") for the same figure inside a
+ * sentence, where an abbreviation reads like a table cell.
+ *
  * @param seconds total seconds, unrounded
  * @param locale  BCP-47 locale tag (the app's active locale)
+ * @param display the unit as an abbreviation (default) or spelled out
  */
-export const formatHoursOrMinutes = (seconds: number, locale: string): string => {
+export const formatHoursOrMinutes = (seconds: number, locale: string, display: "short" | "long" = "short"): string => {
     // Decided on the ROUNDED minutes, so 59:59 reads "1 Std." rather than "60 Min." — and never
     // below one for any listening at all, so a twenty-second interlude is not "0 Min." beside a
     // column the chart still draws.
     const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
     const [unit, value] = minutes < 60 ? ["minute", minutes] : ["hour", Math.round(seconds / 3600)];
 
-    return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 0 }).format(
+    return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: display, maximumFractionDigits: 0 }).format(
         value
     );
 };

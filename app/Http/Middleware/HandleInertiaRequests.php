@@ -110,6 +110,8 @@ class HandleInertiaRequests extends Middleware
                 'resetPasswords' => Features::enabled(Features::resetPasswords()),
                 'emailVerification' => Features::enabled(Features::emailVerification()),
                 'twoFactorAuthentication' => Features::enabled(Features::twoFactorAuthentication()),
+                // The login page's passkey button and autofill, and the dashboard's section.
+                'passkeys' => Features::enabled(Features::passkeys()),
             ],
             // WHICH AREAS THE LIBRARY ACTUALLY HAS, so the header offers Music only to a
             // collection with music in it and Audiobooks only to one with audiobooks —
@@ -222,10 +224,13 @@ class HandleInertiaRequests extends Middleware
             // Session flash bridged into the Vue toast (see ToastContainer.vue).
             // `nonce` is a fresh per-response token whenever a message exists, so
             // the toast watcher fires even for two identical messages in a row.
+            // `action` is an optional { label, href } link drawn inside the toast —
+            // the passkey offer after a password sign-in (FlashesWelcome).
             'flash' => fn () => [
                 'message' => $request->session()->get('message'),
                 'type' => $request->session()->get('type'),
                 'duration' => $request->session()->get('duration'),
+                'action' => $request->session()->get('action'),
                 'nonce' => $request->session()->has('message') ? uniqid('', true) : null,
             ],
         ];

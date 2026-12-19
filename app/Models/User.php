@@ -18,7 +18,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
 // The two-factor columns are neither fillable nor visible. Fortify writes them with forceFill(),
@@ -26,14 +28,40 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 // serialised user — an Inertia prop, a log line, a JSON answer — however one comes to be made.
 #[Fillable(['name', 'email', 'password', 'locale'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
-class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
+class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     // HasUuids: the users table uses a uuid primary key (see the create_users_table
     // migration), so Eloquent must generate a UUID on insert instead of relying on
     // auto-increment. TwoFactorAuthenticatable backs the two_factor_* columns on the
     // table and powers the 2FA feature (config/fortify.php → twoFactorAuthentication).
-    use HasFactory, HasUuids, Notifiable, TwoFactorAuthenticatable;
+    // PasskeyAuthenticatable gives the `passkeys` relation and the WebAuthn user entity
+    // (config/fortify.php → passkeys; docs/passkeys.md).
+    use HasFactory, HasUuids, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * The account name a password manager files this reader's passkey under: the login NAME.
+     *
+     * The package defaults to the e-mail address, which is the wrong one here — the login form
+     * asks for the name (`Fortify::username()`), so a password manager has already saved the
+     * password under it, and a passkey filed under the address would sit beside it as a second,
+     * unrelated-looking account. Filed under the name, the two are one entry.
+     */
+    public function getPasskeyUsername(): string
+    {
+        return $this->name;
+    }
+
+    /**
+     * The longer label shown beside the account name — also the login name.
+     *
+     * Nothing better exists: there is no display name on an account, and the e-mail address
+     * would put the second identifier back into the picker that the method above keeps out.
+     */
+    public function getPasskeyDisplayName(): string
+    {
+        return $this->name;
+    }
 
     /**
      * Get the attributes that should be cast.

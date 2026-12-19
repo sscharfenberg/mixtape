@@ -1,0 +1,11 @@
+/******************************************************************************
+ * contextual timing token — component:PasskeyRow.vue
+ * @type {Sass}
+ * How fast a passkey row's two controls answer the pointer. `fast`, matching the preset and
+ * share rows: a pointer affordance has to land immediately or it reads as lag.
+ * Consumed as ti.$c-passkeys via `@use "Abstracts/timings" as ti;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-timing-tokens" as ti;
+
+$passkeys: map.get(ti.$timings, "fast") !default;

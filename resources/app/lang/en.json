@@ -100,7 +100,16 @@
             "otpLabel": "One-time code",
             "helpLinksLabel": "If you can't sign in, use these links.",
             "forgotLink": "Trouble signing in?",
-            "resendLink": "Resend confirmation link"
+            "resendLink": "Resend confirmation link",
+            "passkey": {
+                "button": "Sign in with a passkey",
+                "hint": "No password needed: your device asks for your fingerprint, face or device PIN.",
+                "setup": "No passkey yet? Sign in with your password once, then add one on the Dashboard.",
+                "unknown": "This passkey is no longer registered here. Please sign in with your password.",
+                "failed": "The passkey could not be checked. Please try again, or sign in with your password.",
+                "throttled": "Too many attempts. Please wait a minute and try again.",
+                "expired": "This page has expired. Please reload it and try again."
+            }
         },
         "register": {
             "pageTitle": "Register",
@@ -152,6 +161,7 @@
             "title": "My account",
             "nav": {
                 "password": "Password",
+                "passkeys": "Passkeys",
                 "profile": "Profile",
                 "twoFactor": "Two-factor",
                 "delete": "Delete account",
@@ -176,6 +186,48 @@
             "confirmLabel": "Confirm new password",
             "submit": "Change",
             "submitting": "Changing …"
+        },
+        "passkeys": {
+            "headline": "Passkeys",
+            "intro": "With a passkey you sign in with your fingerprint, face or device PIN instead of typing your password. Your password keeps working – a passkey is an additional, faster way in.",
+            "twoFactor": "Signing in with a passkey does not ask for your one-time code: a passkey needs your device and your fingerprint or PIN, which are already two factors.",
+            "unsupported": "This browser cannot create passkeys. You can still rename or remove existing ones here.",
+            "listLabel": "Your passkeys",
+            "add": "Add a passkey",
+            "adding": "Adding …",
+            "added": "Passkey saved: “{name}”. Next time, tap the “Username” field and pick it – or use “Sign in with a passkey”.",
+            "removed": "Passkey “{name}” removed. Your password keeps working.",
+            "addedOn": "Added {date}",
+            "lastUsed": "Last used: {date}",
+            "neverUsed": "never",
+            "rename": "Rename",
+            "renameLabel": "Rename passkey “{name}”",
+            "remove": "Remove",
+            "removeLabel": "Remove passkey “{name}”",
+            "renameModal": {
+                "header": "Rename passkey",
+                "label": "Name",
+                "submit": "Save"
+            },
+            "deleteModal": {
+                "header": "Remove passkey",
+                "intro": "Remove the passkey “{name}”? Your password keeps working.",
+                "manager": "If your device still offers this passkey afterwards, delete it in your password manager too.",
+                "confirm": "Remove"
+            },
+            "passwordModal": {
+                "header": "Confirm your password",
+                "intro": "Please confirm with your password that it's you. We won't ask again for the next {duration}.",
+                "label": "Password",
+                "submit": "Confirm"
+            },
+            "errors": {
+                "request": "The request could not be completed. Please try again.",
+                "throttled": "Too many attempts. Please wait a minute and try again.",
+                "notSaved": "The passkey could not be saved. Please try again.",
+                "ceremony": "The passkey could not be created. Please try again.",
+                "exists": "This password manager already holds a passkey for your account – you can already sign in with it."
+            }
         },
         "delete": {
             "headline": "Delete account",

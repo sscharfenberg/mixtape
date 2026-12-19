@@ -1,0 +1,28 @@
+/******************************************************************************
+ * contextual size tokens — component:DashboardPasskeys.vue / PasskeyRow.vue
+ * @type {Sass}
+ * The list of the reader's passkeys inside the dashboard's passkey section.
+ *
+ * The row's frame — border, radius, padding, gap — is the export-preset row's, re-picked from
+ * the globals rather than read across. `control-padding` makes the two icon controls findable
+ * targets rather than glyph-sized ones; one of them removes a way into the account.
+ * Consumed as s.$c-passkeys via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$passkeys: (
+    "border": map.get(s.$border, "base"),
+    "radius": map.get(s.$radius, "featured"),
+    "row-padding": map.get(s.$padding, "base"),
+    // between rows, and between the list and the button under it
+    "gap": map.get(s.$padding, "base"),
+    // inside a row: glyph, name, facts, controls
+    "row-gap": map.get(s.$padding, "base"),
+    // between the two controls
+    "control-gap": 0.5ch,
+    // the facts line, one rung down from the name beside it (a literal, like the preset row's)
+    "font-size": 0.9rem,
+    "control-padding": 0.35rem,
+    "control-radius": map.get(s.$radius, "base")
+) !default;

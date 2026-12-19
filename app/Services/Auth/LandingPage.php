@@ -10,10 +10,9 @@ use App\Models\Track;
 /**
  * WHERE A READER LANDS WHEN THEY SIGN IN.
  *
- * It used to be `/dashboard` — one config value, for everybody, forever — and that is a page
- * about the ACCOUNT: its password, its two-factor secret, its deletion. Nobody signs in to a
- * music collection to read their own settings. They sign in to listen, so they land where the
- * music is.
+ * Not `/dashboard`, which is a page about the ACCOUNT: its password, its two-factor secret, its
+ * deletion. Nobody signs in to a music collection to read their own settings. They sign in to
+ * listen, so they land where the music is.
  *
  * WHICH AREA IS DECIDED BY WHAT THE LIBRARY ACTUALLY HOLDS, not by a preference nobody set: the
  * bigger of the two, because on any given instance one of them is the collection and the other

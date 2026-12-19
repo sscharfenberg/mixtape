@@ -265,7 +265,7 @@ class E2ESeeder extends Seeder
      */
     private function seedSpecUsers(): void
     {
-        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout', 'spec-ratings', 'spec-collab-owner', 'spec-collab-member', 'spec-mixes'];
+        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout', 'spec-ratings', 'spec-collab-owner', 'spec-collab-member', 'spec-mixes', 'spec-passkeys'];
 
         // ADMINS are listed apart, because the role is the thing their spec tests: invites.spec
         // mints from the dashboard, which a listener may not. Every other account stays a

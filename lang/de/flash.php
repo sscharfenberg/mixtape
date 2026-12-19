@@ -14,6 +14,13 @@ return [
 
     'login' => [
         'welcome' => 'Willkommen zurück, :name!',
+        // Nach einer Anmeldung mit PASSWORT, solange das Konto keinen Passkey hat (FlashesWelcome).
+        'welcome_passkey' => 'Willkommen zurück, :name! Wenn du möchtest, kannst du dich auch mit einem Passkey anmelden — per Fingerabdruck, Gesicht oder Geräte-PIN. Dein Passwort funktioniert weiterhin.',
+        'passkey_action' => 'Passkey einrichten',
+    ],
+
+    'passkeys' => [
+        'renamed' => 'Der Passkey wurde umbenannt.',
     ],
 
     'logout' => 'Du wurdest abgemeldet.',

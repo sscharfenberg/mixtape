@@ -3,6 +3,7 @@ import type { DurationUnit } from "Utils/formatting";
 import {
     formatAverageRating,
     formatClock,
+    formatDate,
     formatDateTime,
     formatDay,
     formatDayOfYear,
@@ -131,6 +132,25 @@ describe("formatClock", () => {
         expect(formatClock(null)).toBeNull();
         expect(formatClock(Number.NaN)).toBeNull();
         expect(formatClock(Number.POSITIVE_INFINITY)).toBeNull();
+    });
+});
+
+describe("formatDate", () => {
+    it("renders the date alone, in the given locale", () => {
+        expect(formatDate("2026-12-19T14:23:05+00:00", "de")).toBe("19.12.2026");
+        expect(formatDate("2026-12-19T14:23:05+00:00", "en")).toBe("Dec 19, 2026");
+    });
+
+    it("names the date in the viewer's zone, not the offset the instant was written with", () => {
+        // 23:30 in Berlin on the 19th is 22:30 UTC — the suite's zone — so still the 19th;
+        // 00:30 Berlin on the 20th is the 19th in UTC.
+        expect(formatDate("2026-12-20T00:30:00+01:00", "de")).toBe("19.12.2026");
+    });
+
+    it("returns null for a missing or unparseable value instead of 'Invalid Date'", () => {
+        expect(formatDate(null, "de")).toBeNull();
+        expect(formatDate("", "de")).toBeNull();
+        expect(formatDate("not a date", "de")).toBeNull();
     });
 });
 
@@ -449,6 +469,13 @@ describe("formatHoursOrMinutes", () => {
 
     it("spells the unit the reader's way", () => {
         expect(formatHoursOrMinutes(7200, "en")).toBe("2 hr");
+    });
+
+    it("spells the unit out for a sentence when asked", () => {
+        expect(formatHoursOrMinutes(10800, "de", "long")).toBe("3 Stunden");
+        expect(formatHoursOrMinutes(3600, "de", "long")).toBe("1 Stunde");
+        expect(formatHoursOrMinutes(15 * 60, "de", "long")).toBe("15 Minuten");
+        expect(formatHoursOrMinutes(10800, "en", "long")).toBe("3 hours");
     });
 });
 

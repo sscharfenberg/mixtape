@@ -33,11 +33,19 @@ vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
  * for a reader who has shared something, which makes this page the one place both shapes can be
  * compared side by side. Defaulted to the commoner one — most accounts have never pressed
  * "share". The export-presets section is drawn either way, because a preset is a SETTING and
- * this page is where a reader who has never made one meets them.
+ * this page is where a reader who has never made one meets them. `passkeys` is the INSTANCE's
+ * feature switch, on by default as it is in config/fortify.php.
  */
-const dashboard = (shares = false, canInvite = false, hasInvites = false) => {
+const dashboard = (shares = false, canInvite = false, hasInvites = false, passkeys = true) => {
     setPage({
         props: {
+            features: { passkeys },
+            ...(passkeys
+                ? {
+                      passkeys: [],
+                      passkeyAccount: { rpId: "mixtape.test", userId: "dXNlcg", name: "Ashaltiriak", displayName: "Ashaltiriak" }
+                  }
+                : {}),
             // `canInvite` (the shared CAPABILITY) and `hasInvites` (this page's own prop) decide the
             // invites section: drawn for an account that may mint, or still owns invites to
             // withdraw. Defaulted to the commoner case, neither.
@@ -76,7 +84,7 @@ describe("DashboardPage", () => {
         const wrapper = dashboard();
         const targets = wrapper.findAll(".sticky-nav a").map(link => link.attributes("href")!);
 
-        expect(targets).toHaveLength(5);
+        expect(targets).toHaveLength(6);
         for (const target of targets) {
             expect(wrapper.find(target).exists()).toBe(true);
         }
@@ -90,6 +98,7 @@ describe("DashboardPage", () => {
             "invitesSection",
             "presetsSection",
             "passwordSection",
+            "passkeysSection",
             "profileSection",
             "twoFactorSection",
             "deleteSection"
@@ -105,7 +114,7 @@ describe("DashboardPage", () => {
             const wrapper = dashboard(false);
 
             expect(wrapper.find("#sharesSection").exists()).toBe(false);
-            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(5);
+            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(6);
         });
 
         it("is drawn FIRST for a reader who has, with a jump-link to match", () => {
@@ -138,6 +147,7 @@ describe("DashboardPage", () => {
         ).toStrictEqual([
             translate("dashboard.page.nav.presets"),
             translate("dashboard.page.nav.password"),
+            translate("dashboard.page.nav.passkeys"),
             translate("dashboard.page.nav.profile"),
             translate("dashboard.page.nav.twoFactor"),
             translate("dashboard.page.nav.delete")
@@ -149,10 +159,11 @@ describe("DashboardPage", () => {
         expect(getLayoutProps().breadcrumbs).toStrictEqual([{ labelKey: "dashboard.page.title", icon: "user-settings" }]);
     });
 
-    it("renders all five settings sections, not just the ones the nav names", () => {
+    it("renders all six settings sections, not just the ones the nav names", () => {
         const wrapper = dashboard();
 
         expect(wrapper.findComponent({ name: "DashboardPassword" }).exists()).toBe(true);
+        expect(wrapper.findComponent({ name: "DashboardPasskeys" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "DashboardProfile" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "DashboardExportPresets" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "TwoFactor" }).exists()).toBe(true);
@@ -160,17 +171,44 @@ describe("DashboardPage", () => {
     });
 
     it("alternates which edge each section's headline tab hugs", () => {
-        // Right, left, right, left, right down the page — the section order is what carries it,
-        // so a reordering that forgot to re-alternate would put two tabs on the same side. The
-        // run starts at `right` for a listener so it holds whether or not the conditional shares
+        // Right, left, right, … down the page — the section order is what carries it, so a
+        // reordering that forgot to re-alternate would put two tabs on the same side. The run
+        // starts at `right` for a listener so it holds whether or not the conditional shares
         // section (which is `left`) is drawn above it; an admin's run is the next describe.
         const wrapper = dashboard();
 
         expect(
-            ["DashboardExportPresets", "DashboardPassword", "DashboardProfile", "TwoFactor", "DeleteAccount"].map(
-                name => wrapper.findComponent({ name }).props("align")
-            )
-        ).toStrictEqual(["right", "left", "right", "left", "right"]);
+            [
+                "DashboardExportPresets",
+                "DashboardPassword",
+                "DashboardPasskeys",
+                "DashboardProfile",
+                "TwoFactor",
+                "DeleteAccount"
+            ].map(name => wrapper.findComponent({ name }).props("align"))
+        ).toStrictEqual(["right", "left", "right", "left", "right", "left"]);
+    });
+
+    describe("on an instance with passkeys switched off", () => {
+        it("draws no passkey section and no jump-link to one", () => {
+            const wrapper = dashboard(false, false, false, false);
+
+            expect(wrapper.findComponent({ name: "DashboardPasskeys" }).exists()).toBe(false);
+            expect(wrapper.find('.sticky-nav a[href="#passkeysSection"]').exists()).toBe(false);
+            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(5);
+        });
+
+        it("keeps the alternation unbroken without it", () => {
+            // The sections below the passkey section move up a place, or the password and profile
+            // sections would both hug the left.
+            const wrapper = dashboard(false, false, false, false);
+
+            expect(
+                ["DashboardExportPresets", "DashboardPassword", "DashboardProfile", "TwoFactor", "DeleteAccount"].map(
+                    name => wrapper.findComponent({ name }).props("align")
+                )
+            ).toStrictEqual(["right", "left", "right", "left", "right"]);
+        });
     });
 
     describe("the invites section", () => {
@@ -199,6 +237,7 @@ describe("DashboardPage", () => {
                     "DashboardInvites",
                     "DashboardExportPresets",
                     "DashboardPassword",
+                    "DashboardPasskeys",
                     "DashboardProfile",
                     "TwoFactor",
                     "DeleteAccount"
@@ -208,7 +247,7 @@ describe("DashboardPage", () => {
                 return run;
             };
 
-            expect(sides(false)).toStrictEqual(["right", "left", "right", "left", "right", "left"]);
+            expect(sides(false)).toStrictEqual(["right", "left", "right", "left", "right", "left", "right"]);
             expect(sides(true)).toStrictEqual(sides(false));
         });
 

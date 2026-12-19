@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\ResendVerificationController;
 use App\Http\Controllers\Auth\VerificationNoticeController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\Dashboard\DeleteAccountController;
+use App\Http\Controllers\Dashboard\PasskeyController;
 use App\Http\Middleware\HandleControllerPrecognitiveRequest;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Illuminate\Support\Facades\Route;
@@ -23,14 +24,16 @@ use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticatedSessionController;
 use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
 use Laravel\Fortify\Http\Controllers\TwoFactorQrCodeController;
 use Laravel\Fortify\Http\Controllers\TwoFactorSecretKeyController;
+use Laravel\Passkeys\Http\Controllers\PasskeyLoginController;
+use Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController;
 
 /******************************************************************************
  * Authentication routes
  *
  * FortifyServiceProvider calls Fortify::ignoreRoutes(), so the auth endpoints
  * are declared here explicitly rather than auto-registered. Login/logout,
- * invite-only registration, email verification, password reset and optional
- * two-factor auth are all declared below. Login/logout/registration use Fortify's own
+ * invite-only registration, email verification, password reset, optional
+ * two-factor auth and passkeys are all declared below. Login/logout/registration use Fortify's own
  * controllers, which defer to the (optionally overridden) response classes;
  * password reset uses app-owned controllers (ForgotController /
  * NewPasswordController) instead of Fortify's, so the single "forgot
@@ -210,6 +213,22 @@ Route::delete('/user/delete', [DeleteAccountController::class, 'destroy'])
     ->name('user.delete');
 
 /******************************************************************************
+ * Fresh password confirmation, for every route behind `password.confirm`
+ *
+ * JSON only: the 2FA composable and the passkey section post here with fetch. It
+ * marks the session confirmed (`auth.password_confirmed_at`), so the middleware
+ * passes on the request that follows, for `auth.password_timeout`. Declared when
+ * either feature that gates on it is on, rather than inside one of their blocks,
+ * because both need it and neither owns it.
+ *****************************************************************************/
+if (Features::optionEnabled(Features::twoFactorAuthentication(), 'confirmPassword')
+    || Features::optionEnabled(Features::passkeys(), 'confirmPassword')) {
+    Route::post('/confirm-password', [ConfirmPasswordController::class, 'store'])
+        ->middleware(['auth', 'throttle:6,1,password-confirm'])
+        ->name('password.confirm');
+}
+
+/******************************************************************************
  * Two-factor authentication (opt-in per user — config/fortify.php)
  *
  * Fortify::ignoreRoutes() is on, so its 2FA endpoints are declared here
@@ -228,13 +247,6 @@ if (Features::enabled(Features::twoFactorAuthentication())) {
     Route::post('/two-factor-challenge', [TwoFactorAuthenticatedSessionController::class, 'store'])
         ->middleware(['guest', 'throttle:two-factor'])
         ->name('two-factor.login.store');
-
-    // Fresh password confirmation for the management routes below. JSON only
-    // (the 2FA composable posts here via fetch); marks the session confirmed so
-    // the `password.confirm` middleware passes on the request that follows.
-    Route::post('/confirm-password', [ConfirmPasswordController::class, 'store'])
-        ->middleware(['auth', 'throttle:6,1,password-confirm'])
-        ->name('password.confirm');
 
     // Management: enable / disable / confirm enrollment, the QR + secret-key
     // fetched during setup, and viewing / regenerating recovery codes. Gated by
@@ -259,4 +271,66 @@ if (Features::enabled(Features::twoFactorAuthentication())) {
         Route::post('/user/two-factor-recovery-codes', [RecoveryCodeController::class, 'store'])
             ->name('two-factor.regenerate-recovery-codes');
     });
+}
+
+/******************************************************************************
+ * Passkeys (an additional way in, never a replacement — docs/passkeys.md)
+ *
+ * Fortify::ignoreRoutes() also switches off laravel/passkeys' own routes, so they
+ * are declared here like every other auth route. The two CEREMONY halves that
+ * need no app logic — fetching a challenge, and checking a sign-in assertion —
+ * go to the package's controllers; storing, renaming and removing a passkey are
+ * the app's (Dashboard\PasskeyController), because each needs a FormRequest the
+ * package does not have: naming the passkey after its password manager, and
+ * answering 404 rather than the package's 403 for somebody else's.
+ *
+ * Every throttle names its bucket (see the top of this file). The sign-in pair
+ * is per IP and is NOT the `login` limiter: there is no secret to guess here —
+ * an assertion is a signature only the device holding the key can make — so
+ * what the ceiling protects is the server's work. The options route is the
+ * loose one: the login page fetches it on every load to arm autofill, the
+ * bucket is shared by everybody behind one address (a family, a NAT), and the
+ * page that fetches it is not throttled at all — so its ceiling is there to stop
+ * a runaway loop, not to ration a person.
+ * Failures are not written to the `auth` log either: the common one is a
+ * passkey removed here and still offered by a password manager, and banning a
+ * reader's address for that would be the jail punishing the honest case.
+ *
+ * Adding and removing sit behind `password.confirm` while the feature's
+ * confirmPassword option is on; a JSON request answers 423 until the password
+ * is confirmed (/confirm-password above), which the section turns into a
+ * password prompt. Renaming does not — it changes nothing about who can sign in.
+ *****************************************************************************/
+if (Features::enabled(Features::passkeys())) {
+    Route::middleware('guest')->group(function () {
+        Route::get('/passkeys/login/options', [PasskeyLoginController::class, 'index'])
+            ->middleware('throttle:60,1,passkey-login-options')
+            ->name('passkey.login-options');
+
+        Route::post('/passkeys/login', [PasskeyLoginController::class, 'store'])
+            ->middleware('throttle:10,1,passkey-login')
+            ->name('passkey.login');
+    });
+
+    $passkeyManagement = Features::optionEnabled(Features::passkeys(), 'confirmPassword')
+        ? ['auth', 'password.confirm']
+        : ['auth'];
+
+    Route::get('/user/passkeys/options', [PasskeyRegistrationController::class, 'index'])
+        ->middleware([...$passkeyManagement, 'throttle:20,1,passkey-options'])
+        ->name('passkey.registration-options');
+
+    Route::post('/user/passkeys', [PasskeyController::class, 'store'])
+        ->middleware([...$passkeyManagement, 'throttle:10,1,passkey-create'])
+        ->name('passkey.store');
+
+    Route::patch('/user/passkeys/{passkey}', [PasskeyController::class, 'update'])
+        ->whereUuid('passkey')
+        ->middleware(['auth', 'throttle:30,1,passkey-rename'])
+        ->name('passkey.update');
+
+    Route::delete('/user/passkeys/{passkey}', [PasskeyController::class, 'destroy'])
+        ->whereUuid('passkey')
+        ->middleware([...$passkeyManagement, 'throttle:30,1,passkey-delete'])
+        ->name('passkey.destroy');
 }

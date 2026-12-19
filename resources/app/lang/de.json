@@ -100,7 +100,16 @@
             "otpLabel": "Einmalkennwort",
             "helpLinksLabel": "Wenn du dich nicht anmelden kannst, verwende diese Links.",
             "forgotLink": "Probleme beim Anmelden?",
-            "resendLink": "Bestätigungs-Link erneut versenden"
+            "resendLink": "Bestätigungs-Link erneut versenden",
+            "passkey": {
+                "button": "Mit Passkey anmelden",
+                "hint": "Ganz ohne Passwort: Dein Gerät fragt nach Fingerabdruck, Gesicht oder Geräte-PIN.",
+                "setup": "Noch keinen Passkey? Melde dich einmal mit deinem Passwort an und lege ihn im Dashboard an.",
+                "unknown": "Dieser Passkey ist hier nicht mehr hinterlegt. Bitte melde dich mit deinem Passwort an.",
+                "failed": "Der Passkey konnte nicht geprüft werden. Versuch es noch einmal oder melde dich mit deinem Passwort an.",
+                "throttled": "Zu viele Versuche. Bitte warte eine Minute und versuch es dann noch einmal.",
+                "expired": "Diese Seite ist abgelaufen. Bitte lade sie neu und versuch es noch einmal."
+            }
         },
         "register": {
             "pageTitle": "Registrieren",
@@ -152,6 +161,7 @@
             "title": "Mein Benutzerkonto",
             "nav": {
                 "password": "Passwort",
+                "passkeys": "Passkeys",
                 "profile": "Profil",
                 "twoFactor": "Zwei-Faktor",
                 "delete": "Benutzerkonto löschen",
@@ -176,6 +186,48 @@
             "confirmLabel": "Neues Passwort bestätigen",
             "submit": "Ändern",
             "submitting": "Wird geändert …"
+        },
+        "passkeys": {
+            "headline": "Passkeys",
+            "intro": "Mit einem Passkey meldest du dich per Fingerabdruck, Gesichtserkennung oder Geräte-PIN an, statt dein Passwort einzutippen. Dein Passwort bleibt gültig – ein Passkey ist ein zusätzlicher, schnellerer Weg hinein.",
+            "twoFactor": "Bei einer Anmeldung mit Passkey fragen wir nicht nach dem Einmalkennwort: Der Passkey braucht dein Gerät und deinen Fingerabdruck oder deine PIN – das sind schon zwei Faktoren.",
+            "unsupported": "Dieser Browser kann keine Passkeys erstellen. Vorhandene kannst du hier trotzdem umbenennen oder entfernen.",
+            "listLabel": "Deine Passkeys",
+            "add": "Passkey hinzufügen",
+            "adding": "Wird hinzugefügt …",
+            "added": "Passkey gespeichert: „{name}“. Beim nächsten Anmelden tippst du ins Feld „Benutzername“ und wählst ihn aus – oder du nutzt „Mit Passkey anmelden“.",
+            "removed": "Passkey „{name}“ entfernt. Dein Passwort funktioniert weiterhin.",
+            "addedOn": "Hinzugefügt am {date}",
+            "lastUsed": "Zuletzt benutzt: {date}",
+            "neverUsed": "noch nie",
+            "rename": "Umbenennen",
+            "renameLabel": "Passkey „{name}“ umbenennen",
+            "remove": "Entfernen",
+            "removeLabel": "Passkey „{name}“ entfernen",
+            "renameModal": {
+                "header": "Passkey umbenennen",
+                "label": "Name",
+                "submit": "Speichern"
+            },
+            "deleteModal": {
+                "header": "Passkey entfernen",
+                "intro": "Möchtest du den Passkey „{name}“ entfernen? Dein Passwort funktioniert weiterhin.",
+                "manager": "Falls dein Gerät den Passkey danach noch anbietet, lösche ihn auch in deinem Passwortmanager.",
+                "confirm": "Entfernen"
+            },
+            "passwordModal": {
+                "header": "Passwort bestätigen",
+                "intro": "Bitte bestätige mit deinem Passwort, dass du es bist. Danach fragen wir {duration} lang nicht mehr danach.",
+                "label": "Passwort",
+                "submit": "Bestätigen"
+            },
+            "errors": {
+                "request": "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuch es noch einmal.",
+                "throttled": "Zu viele Versuche. Bitte warte eine Minute und versuch es dann noch einmal.",
+                "notSaved": "Der Passkey konnte nicht gespeichert werden. Bitte versuch es noch einmal.",
+                "ceremony": "Der Passkey konnte nicht erstellt werden. Bitte versuch es noch einmal.",
+                "exists": "In diesem Passwortmanager ist schon ein Passkey für dein Konto gespeichert – du kannst ihn bereits zum Anmelden nutzen."
+            }
         },
         "delete": {
             "headline": "Benutzerkonto löschen",

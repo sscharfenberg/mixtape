@@ -1,0 +1,42 @@
+/******************************************************************************
+ * contextual color tokens — component:DashboardPasskeys.vue / PasskeyRow.vue
+ * @type {Sass}
+ * The reader's passkeys, one row each, in the dashboard's passkey section.
+ *
+ * THE SAME OBJECT AS AN EXPORT-PRESET ROW, re-picked from the globals rather than read across
+ * (a contextual partial consumes globals, never another partial's tokens): a thing in a list
+ * with two controls on it, which does not light up under the pointer because the row itself is
+ * not pressable.
+ * Consumed as c.$c-passkeys via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "sass:color"; // https://sass-lang.com/documentation/modules/color
+@use "../global-color-tokens" as c;
+
+$passkeys: (
+    // the row's own fill and edge — the preset row's
+    "background": light-dark(
+            color.adjust(map.get(c.$grey, "astral"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "ebony"), $alpha: -0.25)
+        ),
+    "border": light-dark(
+            color.adjust(map.get(c.$grey, "slate"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "charcoal"), $alpha: -0.25)
+        ),
+    // "added … · last used …" under the name: one step down, so the name reads first
+    "surface-muted": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    // the passkey glyph beside the name — the app's live-control glow, so the row reads as one
+    // of the account's keys rather than as a plain line of text
+    "glyph": light-dark(map.get(c.$retro, "c3", "light"), map.get(c.$retro, "c3", "dark")),
+    // rename and remove: quiet ink at rest, neon when aimed at, each keeping a fill throughout
+    "control": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    "control-active": light-dark(map.get(c.$retro, "c3", "light"), map.get(c.$retro, "c3", "dark")),
+    "control-background": light-dark(
+            color.adjust(map.get(c.$grey, "iron"), $alpha: -0.45),
+            color.adjust(map.get(c.$grey, "black"), $alpha: -0.2)
+        ),
+    "control-background-active": light-dark(
+            color.adjust(map.get(c.$grey, "iron"), $alpha: -0.15),
+            map.get(c.$grey, "black")
+        )
+) !default;

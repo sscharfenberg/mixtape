@@ -233,6 +233,7 @@ return [
         'password' => 'password',
         'password_confirmation' => 'password confirmation',
         'current_password' => 'current password',
+        'passkey_name' => 'name',
         'code' => 'invitation code',
         'token' => 'token',
         'note' => 'note',

@@ -54,6 +54,10 @@ repository `sscharfenberg/debbie`, checked out at `../debbie` — see **Docs** b
 - **Signed / temporary URLs** let friends play a shared song/album **without an account** (the headline
   use case).
 - **2FA is optional — each user's choice, never forced.**
+- **Passkeys are a second way in, never a replacement** (`docs/passkeys.md`): the password always keeps
+  working, a passkey sign-in skips the 2FA code, and the only advert is the welcome toast after a
+  PASSWORD sign-in by an account with none. The passkey is bound to `APP_URL`'s host — **changing the
+  canonical host strands every passkey** (passwords still work; readers add new ones).
 
 ## Conventions for Claude
 
@@ -517,6 +521,20 @@ instance, written for someone else's server.
   so the loose form reads 5,708 faults on a library with none), and **`--quiet` is not available to
   any command** — Symfony defines `-q|--quiet` globally and registering it again throws.
 
+- [`docs/passkeys.md`](docs/passkeys.md) — passkeys: autofill on the name field plus a button, sharing
+  ONE challenge. **Both buttons (login AND dashboard add) reach the browser's dialog with NOTHING
+  awaited** — the challenge is prefetched on mount and held as a plain value (Safari refuses a
+  ceremony a round trip separates from the click, with the same `NotAllowedError` as a closed dialog,
+  so the failure is SILENT); Vitest pins it by asserting the ceremony was called before `add()` /
+  `signIn()` first yields. Each registration fetch REPLACES the session's challenge, so never fetch
+  two at once. **Autofill never arms while the button's ceremony runs** (a late one aborts the dialog).
+  **Every new passkey is MAILED** (`PasskeyAddedNotification`): a passkey outlives a password change
+  and skips 2FA, so it must never be added unnoticed.
+  Adding/removing answer **423** until the password is confirmed; the section asks and re-runs the
+  same action. The **Signal API** keeps password managers in step — `allAcceptedCredentials` ONLY from
+  the reload after a removal (stale props would hide a working passkey). PHPUnit signs with a real key
+  (`Tests\Support\SoftwareAuthenticator`); Playwright runs on `localhost` (WebAuthn refuses an IP), and
+  Chromium's virtual authenticator answers AUTOFILL by itself — take autofill away to test the button.
 - [`docs/playlists.md`](docs/playlists.md) — editing a playlist TOGETHER: an owner names
   collaborators (by username, on the edit page — never the prefetched detail page), who may do
   **everything but delete** (`AuthorizesPlaylistAccess` everywhere, `AuthorizesPlaylistOwnership`

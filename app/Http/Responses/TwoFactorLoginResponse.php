@@ -2,6 +2,7 @@
 
 namespace App\Http\Responses;
 
+use App\Http\Responses\Concerns\FlashesWelcome;
 use App\Services\Auth\LandingPage;
 use Illuminate\Http\JsonResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
@@ -9,6 +10,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
 {
+    use FlashesWelcome;
+
     /**
      * Response for a successful two-factor challenge.
      *
@@ -22,11 +25,16 @@ class TwoFactorLoginResponse implements TwoFactorLoginResponseContract
      * login uses — a challenge answered is still a sign-in, and the two landing in different
      * places would be a difference nobody chose.
      *
+     * The same welcome toast too, for the same reason — passkey offer included, because the
+     * reader typed a password to get here (FlashesWelcome).
+     *
      * @param  mixed  $request
      * @return Response
      */
     public function toResponse($request)
     {
+        $this->flashWelcome($request, byPassword: true);
+
         if ($request->wantsJson()) {
             return new JsonResponse([
                 'redirect' => redirect()->intended(LandingPage::path())->getTargetUrl(),

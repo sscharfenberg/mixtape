@@ -8,7 +8,7 @@ documents linked from [`../README.md`](../README.md) go deeper on individual sub
 | Layer | Choice |
 | --- | --- |
 | Backend | Laravel 13, PHP 8.4 |
-| Auth | Laravel Fortify (opt-in TOTP 2FA), invite-only registration, share links |
+| Auth | Laravel Fortify (opt-in TOTP 2FA, optional passkeys), invite-only registration, share links |
 | Server ↔ client | **Inertia.js v3** — controllers pass props straight to Vue pages |
 | Routing | Server routes only; **no Vue Router** |
 | Frontend | Vue 3 + TypeScript, `<script setup>`, composables-first |
@@ -48,7 +48,7 @@ The audience is **explicitly not public** — family and friends, who receive li
 is internet-facing, so access is controlled. Two tiers:
 
 **Invited account holders** get the whole app. Fortify handles session login (by `users.name`, not
-email), password reset and optional 2FA. Open registration is disabled: accounts are created by
+email), password reset, optional 2FA and optional passkeys ([`passkeys.md`](passkeys.md)). Open registration is disabled: accounts are created by
 redeeming a **one-time, expiring invite token**. Every library and management route sits behind
 `auth`.
 
@@ -85,6 +85,10 @@ The rules that follow from that:
   the dashboard signs out every device but the one making it. Both rotate the remember-me token, so a
   remembered device cannot sign itself back in with a cookie issued before the change.
 - **2FA is optional — the user's choice, never forced.** Not for friends, not for the owner.
+- **A passkey is a second way in, never a replacement.** The password keeps working beside it, a
+  passkey sign-in asks for no 2FA code (it is already two factors), and it lands where a password
+  sign-in does. Passkeys are offered once, in the welcome toast after a password sign-in by an
+  account that has none.
 - **No web-server HTTP Basic Auth.** It is redundant once Fortify handles auth, and it would block
   share links: recipients would hit the Basic Auth wall first.
 - **Invite tokens are stored hashed**, single-use, expiring after seven days by default (one to

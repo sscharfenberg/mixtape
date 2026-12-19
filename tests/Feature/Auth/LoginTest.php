@@ -42,18 +42,18 @@ class LoginTest extends TestCase
         ]);
 
         // The landing page for an instance with no media at all — see LandingPageTest, which
-        // owns the four answers this can give. It is not `/dashboard` any more: signing in to a
-        // music collection lands where the music is.
+        // owns the four answers this can give. Not `/dashboard`: signing in to a music
+        // collection lands where the music is.
         $response->assertRedirect('/');
         $this->assertAuthenticatedAs($user);
 
-        // a fast (3000ms) success toast is flashed for the login (see LoginResponse).
+        // A success toast is flashed for the login (see LoginResponse). Its length, and whether
+        // it offers a passkey, is PasskeyWelcomeTest's subject.
         $response->assertSessionHas('message');
         $response->assertSessionHas('type', 'success');
-        $response->assertSessionHas('duration', 3000);
     }
 
-    public function test_login_flashes_a_fast_toast_onto_the_next_page(): void
+    public function test_login_flashes_its_welcome_onto_the_next_page(): void
     {
         User::factory()->create([
             'name' => 'Grace Hopper',
@@ -72,11 +72,15 @@ class LoginTest extends TestCase
 
         // The flash set by LoginResponse is shared by HandleInertiaRequests and
         // reaches the landing page's Inertia props, where ToastContainer
-        // renders it. Duration is the fast 3000ms; nonce is a fresh string.
+        // renders it. An account without a passkey is offered one, so the toast
+        // carries the longer sentence, its link, and the time to read both; the
+        // nonce is a fresh string.
         $response->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('flash.message', __('flash.login.welcome', ['name' => 'Grace Hopper']))
+            ->where('flash.message', __('flash.login.welcome_passkey', ['name' => 'Grace Hopper']))
             ->where('flash.type', 'success')
-            ->where('flash.duration', 3000)
+            ->where('flash.duration', 12000)
+            ->where('flash.action.label', __('flash.login.passkey_action'))
+            ->where('flash.action.href', '/dashboard#passkeysSection')
             ->where('flash.nonce', fn ($nonce) => is_string($nonce))
         );
     }

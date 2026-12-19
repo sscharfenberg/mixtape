@@ -1,3 +1,4 @@
+import type * as SimpleWebAuthn from "@simplewebauthn/browser";
 import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getLayoutProps, resetInertia, routerCalls, setPage } from "Testing/inertia";
@@ -5,6 +6,18 @@ import { mountApp, translate } from "Testing/mount";
 import LoginPage from "./LoginPage.vue";
 
 vi.mock("@inertiajs/vue3", () => import("Testing/inertia"));
+
+/** WebAuthn, OFF unless a test turns it on — happy-dom has none, and most tests are not about it. */
+const webauthn = vi.hoisted(() => ({
+    browserSupportsWebAuthn: vi.fn(() => false),
+    browserSupportsWebAuthnAutofill: vi.fn(() => Promise.resolve(false))
+}));
+
+vi.mock("@simplewebauthn/browser", async importOriginal => ({
+    ...(await importOriginal<typeof SimpleWebAuthn>()),
+    browserSupportsWebAuthn: webauthn.browserSupportsWebAuthn,
+    browserSupportsWebAuthnAutofill: webauthn.browserSupportsWebAuthnAutofill
+}));
 
 /*
  * LoginPage keeps the whole login + two-factor challenge on ONE page. The composable's
@@ -55,6 +68,7 @@ describe("LoginPage", () => {
     beforeEach(() => {
         resetInertia();
         vi.unstubAllGlobals();
+        webauthn.browserSupportsWebAuthn.mockReturnValue(false);
     });
 
     it("declares a single breadcrumb, since the recovery pages are siblings not children", () => {
@@ -169,6 +183,50 @@ describe("LoginPage", () => {
 
             const textInputs = wrapper.findAll("input[type='text']");
             textInputs.forEach(input => expect((input.element as HTMLInputElement).value).toBe(""));
+        });
+    });
+
+    describe("the passkey row", () => {
+        /** The "sign in with a passkey" button, found by its label. */
+        const passkeyButton = (wrapper: ReturnType<typeof page>) =>
+            wrapper.findAll("button").find(button => button.text().includes(translate("auth.login.passkey.button")));
+
+        /** Mount with passkeys on, on a browser that can do WebAuthn. */
+        const withPasskeys = async (features: Record<string, unknown> = { passkeys: true }) => {
+            webauthn.browserSupportsWebAuthn.mockReturnValue(true);
+            mockFetch(200, { options: { challenge: "c1" } });
+            const wrapper = page({}, { features });
+            await flushPromises();
+            return wrapper;
+        };
+
+        it("frames a note under the button: what the browser asks for, and where a passkey comes from", async () => {
+            // The second line is for the reader who presses the button without having made a
+            // passkey — the browser then shows an empty dialog, and nothing else here says why.
+            const wrapper = await withPasskeys();
+
+            expect(passkeyButton(wrapper)).toBeDefined();
+            const note = wrapper.findAll(".form-row").find(row => row.text().includes(translate("auth.login.passkey.button")))!;
+            const lines = note.findAll(".form-legend li").map(line => line.text());
+            expect(lines).toStrictEqual([translate("auth.login.passkey.hint"), translate("auth.login.passkey.setup")]);
+        });
+
+        it("offers no passkey row while the feature is off", async () => {
+            const wrapper = await withPasskeys({ passkeys: false });
+
+            expect(passkeyButton(wrapper)).toBeUndefined();
+            expect(wrapper.text()).not.toContain(translate("auth.login.passkey.setup"));
+        });
+
+        it("withdraws the row, note and all, at the two-factor step", async () => {
+            // A passkey there would skip the very code the reader is being asked for.
+            const wrapper = await withPasskeys();
+            mockFetch(200, { two_factor: true });
+
+            await signIn(wrapper);
+
+            expect(passkeyButton(wrapper)).toBeUndefined();
+            expect(wrapper.text()).not.toContain(translate("auth.login.passkey.setup"));
         });
     });
 
