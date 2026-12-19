@@ -66,6 +66,21 @@ repository `sscharfenberg/debbie`, checked out at `../debbie` — see **Docs** b
   verified backups. Confirm before irreversible steps.
 - **Prefer the new idioms** (Inertia + composables) over the legacy API / Vue-Router / store-everything
   patterns, even when porting.
+- **Dev's frontend comes from the WORKSTATION'S Vite server — none runs on debbie.** Whenever the
+  dev site is brought up (`artisan up` / `mt artisan up --dev`), start `npm run dev` here, in the
+  background, and keep it running for as long as dev is up; stop it when dev goes down again. A
+  browser that opened any dev page with `?dev-server=on` once (a cookie, 30 days) loads the
+  frontend from it (`UseLocalDevServer`, dev's `DEV_SERVER_URL=http://localhost:5173`), so a frontend
+  edit shows at once with nothing uploaded — every other browser gets dev's last `build-only`, and
+  PHP, Blade, `lang/*.php` and the icon sprite still need an upload. Same model as cantrip's staging.
+  - **Start** with Bash `run_in_background` (`npm run dev`), and stop it by that task's id, never
+    with a `pkill`. It refuses to start while `:5173` is taken (`strictPort`) — that is somebody's
+    running dev server; leave it be and use it.
+  - Stopping it cleanly lets the Laravel plugin delete the workstation's `public/hot`; check it is
+    gone, because a stale one points every LOCAL asset at a server that is not there.
+  - A blank dev page in an opted-in browser means the dev server is not running here.
+  - Never put a dev server, a port or a proxy for one back on debbie: it listens on this machine's
+    loopback alone, which is why debbie needs no firewall rule for it.
 
 **Tests — write them.** Every change that adds or alters behaviour gets sensible test coverage, at
 the cheapest layer that can actually answer the question. Three layers, none interchangeable:

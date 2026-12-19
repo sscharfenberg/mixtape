@@ -1,7 +1,7 @@
 import { default as vitePluginVue } from "@vitejs/plugin-vue";
 import laravelPlugin from "laravel-vite-plugin";
 import { Features } from "lightningcss";
-import { defineConfig, loadEnv } from "vite";
+import { defaultAllowedOrigins, defineConfig, loadEnv } from "vite";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 import vitePluginVueDevtools from "vite-plugin-vue-devtools";
 import { aliases } from "./resources/build/aliases.ts";
@@ -158,33 +158,26 @@ export default defineConfig(({ mode }) => {
             emptyOutDir: true
         },
 
+        /*
+         * The dev site on the LAN loads its frontend from this server too, in a browser that opted
+         * in (App\Http\Middleware\UseLocalDevServer, docs/self-hosting/commands.md): its
+         * DEV_SERVER_URL names http://localhost:5173, so the server listens on this machine alone
+         * and never moves to the next free port. Docker's `vite` service passes --host instead,
+         * because a container's loopback is its own.
+         */
         server: {
-            // Bind all interfaces (the `dev` npm script also passes --host).
-            host: true,
+            host: "localhost",
+            port: 5173,
+            strictPort: true,
 
-            // When VITE_SERVER_ORIGIN is set, Vite advertises that URL in
-            // public/hot so Laravel generates correct asset URLs. On a remote
-            // dev box a TLS-terminating nginx vhost (e.g. https://dev.local:5174)
-            // proxies to this dev server on 127.0.0.1:5173, so the origin is that URL.
+            // Where the browser reaches this server when that is not where it listens: Docker's
+            // published port (docker/app.env). Laravel writes it into public/hot.
             origin: env.VITE_SERVER_ORIGIN || undefined,
-            cors: true,
 
-            // Hostnames Vite accepts in the Host header. Required when a reverse
-            // proxy forwards requests as the proxy's own host. Unset in local dev
-            // (Vite's default already allows localhost / 127.0.0.1).
-            allowedHosts: env.VITE_ALLOWED_HOSTS ? env.VITE_ALLOWED_HOSTS.split(",") : undefined,
-
-            // HMR websocket target the browser connects to. Behind the proxy this
-            // must point at the public TLS port so the client opens
-            // wss://<dev-host>:5174 instead of the unreachable ws://…:5173.
-            // Unset (local dev) keeps Vite's default localhost websocket.
-            hmr: env.VITE_HMR_HOST
-                ? {
-                      host: env.VITE_HMR_HOST,
-                      protocol: env.VITE_HMR_PROTOCOL || "wss",
-                      clientPort: env.VITE_HMR_PORT ? Number(env.VITE_HMR_PORT) : undefined
-                  }
-                : undefined,
+            // Which pages may read what this server sends: localhost ones (Vite's default) and an
+            // HTTPS dev site on the LAN, whose name ends in `.local`. No other site may — a page
+            // that can fetch from the dev server can read whatever it serves.
+            cors: { origin: [defaultAllowedOrigins, /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.local$/u] },
 
             watch: {
                 ignored: [

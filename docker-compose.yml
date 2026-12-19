@@ -69,7 +69,8 @@ services:
             - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
 
     # Vite dev server with HMR on http://localhost:5173. `npm install` runs into
-    # the node_modules volume on first boot, then `npm run dev` (vite --host).
+    # the node_modules volume on first boot, then `npm run dev -- --host`: the
+    # script listens on localhost alone, and a container's loopback is its own.
     vite:
         image: node:26-bookworm
         working_dir: /var/www
@@ -86,7 +87,7 @@ services:
         command:
             - sh
             - -c
-            - npm install --global "npm@$$(node -p 'require("./package.json").engines.npm')" && npm install && npm run icons && npm run dev
+            - npm install --global "npm@$$(node -p 'require("./package.json").engines.npm')" && npm install && npm run icons && npm run dev -- --host
         ports:
             # Loopback: a Vite dev server on an untrusted network is the same class of exposure
             # as the database above, and this one has a history of arbitrary-file-read CVEs.

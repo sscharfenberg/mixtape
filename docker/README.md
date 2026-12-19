@@ -29,7 +29,7 @@ Stop with `Ctrl-C`, or `docker compose down` (add `-v` to also wipe the DB +
 | `db`    | `postgres:17` | Schema + demo data. PG17's ICU satisfies the `case_insensitive` collation the migrations create. |
 | `app`   | `docker/app.Dockerfile` (PHP-FPM 8.4) | Laravel. Source bind-mounted → live edits. `docker/entrypoint.sh` installs/migrates/seeds. |
 | `web`   | `nginx:1.27` | Serves `public/`, forwards PHP to `app:9000`. The `:8080` entrypoint. |
-| `vite`  | `node:26` | `npm run dev` (HMR) on `:5173`. |
+| `vite`  | `node:26` | `npm run dev -- --host` (HMR) on `:5173`. |
 
 - **Your real `.env` is not touched.** Dev overrides live in `docker/app.env` and
   are injected as container env vars, which win over the bind-mounted `.env`

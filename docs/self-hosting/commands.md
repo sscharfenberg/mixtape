@@ -89,6 +89,32 @@ Four ways it deliberately differs from the prod script:
 > confusing "No such file or directory" rather than saying what is wrong. The dev script quotes it
 > and guards on the placeholder still being there.
 
+#### A frontend change without a rebuild — `npm run dev` on the workstation
+
+The dev site runs no Vite server of its own. A browser on your workstation loads the dev site's
+frontend from `npm run dev` running there instead, so a change to Vue, TypeScript, SCSS or
+`resources/app/lang` shows at once (HMR), without an upload and a rebuild of `public/build`. PHP,
+Blade, `lang/*.php`, the icon sprite and everything else under `public/` still come from the dev
+site, and still need an upload.
+
+1. Set `DEV_SERVER_URL=http://localhost:5173` in the dev site's `.env`
+   (`App\Http\Middleware\UseLocalDevServer`). Nothing else sets it, and production ignores it.
+2. Run `npm run dev` on the workstation. It listens on `localhost:5173` alone, refuses to move to
+   another port while that one is taken, and answers CORS for an HTTPS site whose name ends in
+   `.local` (`vite.config.ts`) — if your dev site is called something else, that pattern is the line
+   to change.
+3. Open `https://<your-dev-host>/?dev-server=on` once. That browser keeps loading from the
+   workstation, across restarts, until `?dev-server=off`, or 30 days after the last
+   `?dev-server=on`; every other browser and device keeps the built bundle. A page served over HTTPS
+   may load `http://localhost`, since a loopback address is not mixed content. Chrome may ask once
+   whether the site may access apps and services on this device: allow it.
+
+The browser resolves `localhost` to its own machine, so the dev server is never reachable from the
+LAN, and the server needs no port, proxy or firewall rule for it. While a browser loads from it, the
+app sends no Content-Security-Policy (as with `public/hot`), so a violation shows only with the built
+bundle and in the Playwright suite. A blank page with the cookie set means the dev server is not
+running: start `npm run dev`, or open `?dev-server=off`.
+
 ### Running artisan in production
 
 ```bash

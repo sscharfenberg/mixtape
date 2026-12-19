@@ -3,10 +3,27 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Point Vite's hot file at a path that never exists, so every test sees the built bundle.
+     *
+     * `public/hot` is written by `npm run dev` on the machine running the suite, and the dev site's
+     * workflow keeps that server running for hours. Read from there, it would turn on hot mode — no
+     * nonce, no policy, different tags — for any test that renders `@vite`, and a green suite would
+     * depend on whether a developer happened to have Vite open. A test about hot mode names its own
+     * file (`Vite::useHotFile`).
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Vite::useHotFile(storage_path('framework/testing/no-dev-server.hot'));
+    }
+
     /**
      * One Inertia prop, by dot path, with a failure that names it.
      *

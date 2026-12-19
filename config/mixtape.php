@@ -289,4 +289,21 @@ return [
         'enforce' => (bool) env('CSP_ENFORCE', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | The workstation's Vite dev server
+    |--------------------------------------------------------------------------
+    |
+    | The dev site only: the URL of the Vite dev server on the developer's own
+    | machine (`http://localhost:5173`). A browser that opts in with
+    | `?dev-server=on` loads the frontend from there instead of public/build;
+    | see App\Http\Middleware\UseLocalDevServer. Unset everywhere else, and
+    | production ignores it whatever it says.
+    |
+    */
+
+    'dev_server' => [
+        'url' => env('DEV_SERVER_URL'),
+    ],
+
 ];

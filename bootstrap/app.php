@@ -4,6 +4,7 @@ use App\Http\Middleware\ConfigureLocale;
 use App\Http\Middleware\ContentSecurityPolicy;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ThrottleRequests;
+use App\Http\Middleware\UseLocalDevServer;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,8 +25,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['throttle' => ThrottleRequests::class]);
 
         // GLOBAL, not in the web group: a 404 for a path no route matches never reaches the
-        // group, and its error page must carry the policy like every other page.
-        $middleware->append(ContentSecurityPolicy::class);
+        // group, and its error page must carry the policy like every other page. The dev site's
+        // switch to the workstation's Vite server runs first, because the policy steps aside
+        // while Vite runs hot.
+        $middleware->append([UseLocalDevServer::class, ContentSecurityPolicy::class]);
+
+        // That switch's cookie is read and written outside the web group, so it is never encrypted.
+        $middleware->encryptCookies(except: [UseLocalDevServer::NAME]);
 
         $middleware->web(append: [
             // ConfigureLocale must precede HandleInertiaRequests so the resolved

@@ -409,8 +409,8 @@ the record of *why* that code exists.
 
 **Harness and infrastructure**
 
-- **A stale `public/hot` blanks every asset.** Written by `npm run dev` and *not* removed when that server
-  stops, so it usually outlives it; while it exists `@vite` points every asset at the URL it names and
+- **A stale `public/hot` blanks every asset.** Written by `npm run dev`, and deleted again only when that
+  server exits cleanly, so a killed one leaves it behind; while it exists `@vite` points every asset at the URL it names and
   ignores the manifest — and every selector times out. Global setup parks a stale marker at
   `public/hot.e2e-backup` and restores it in teardown *and* at the next run's start, so a killed run
   self-heals. A **live** dev server is left alone.
@@ -422,6 +422,10 @@ the record of *why* that code exists.
   contradicts a Vitest assertion, look at where the module came from first** — `page.on("response", …)` and
   check the origin. To verify against the built assets, move `public/hot` aside for the run and put it
   straight back: `mv public/hot public/hot.mine && npx playwright test …; mv public/hot.mine public/hot`.
+- **PHPUnit never reads `public/hot`.** `Tests\TestCase::setUp` points Vite's hot file at a path that never
+  exists, because the dev site's workflow keeps `npm run dev` running for hours, and read from there it
+  turns on hot mode (no nonce, no policy, other tags) for every test that renders `@vite`. A test about
+  hot mode names its own file with `Vite::useHotFile`.
 - **A cached config beats real environment variables**, silently pointing the run at the remote Postgres.
   Hence `config:clear` before migrating.
 - **Seed with `E2ESeeder`, never the default `--seed`.** `DatabaseSeeder` runs `LibrarySeeder`, which is
