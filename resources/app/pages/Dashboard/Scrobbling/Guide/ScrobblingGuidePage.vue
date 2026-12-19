@@ -79,13 +79,14 @@ const SHOTS = {
 /**
  * The troubleshooting entries, question then answer, in the order a reader meets the problems:
  * nothing arrives at all, the token is refused, songs arrive but are dropped, it stops later.
- * Spelled out as whole keys so the translation check can verify each one.
+ * Each is one item of a FormLegend (`slot` names it there), the question set bold in front of its
+ * answer. Spelled out as whole keys so the translation check can verify each one.
  */
 const TROUBLE = [
-    { q: "dashboard.scrobbling.guide.troubleNeverQ", a: "dashboard.scrobbling.guide.troubleNeverA" },
-    { q: "dashboard.scrobbling.guide.troubleTokenQ", a: "dashboard.scrobbling.guide.troubleTokenA" },
-    { q: "dashboard.scrobbling.guide.troubleUnmatchedQ", a: "dashboard.scrobbling.guide.troubleUnmatchedA" },
-    { q: "dashboard.scrobbling.guide.troubleSilentQ", a: "dashboard.scrobbling.guide.troubleSilentA" }
+    { slot: "never", q: "dashboard.scrobbling.guide.troubleNeverQ", a: "dashboard.scrobbling.guide.troubleNeverA" },
+    { slot: "token", q: "dashboard.scrobbling.guide.troubleTokenQ", a: "dashboard.scrobbling.guide.troubleTokenA" },
+    { slot: "unmatched", q: "dashboard.scrobbling.guide.troubleUnmatchedQ", a: "dashboard.scrobbling.guide.troubleUnmatchedA" },
+    { slot: "silent", q: "dashboard.scrobbling.guide.troubleSilentQ", a: "dashboard.scrobbling.guide.troubleSilentA" }
 ] as const;
 
 /** Which language's screenshots to show — German for a German page, English for anything else. */
@@ -107,10 +108,22 @@ const shotSrc = (shot: Shot): string =>
     </headline>
     <container>
         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.intro") }}</p>
-        <form-legend :items="[{ slot: 'only', icon: 'info', modifier: 'warning' }]" class="guide__legend">
+        <!-- Two things a reader must know before the first step: what counts, and that the two apps
+             the pictures show are an example rather than a requirement. -->
+        <form-legend
+            :items="[
+                { slot: 'only', icon: 'info', modifier: 'warning' },
+                { slot: 'examples', icon: 'info' }
+            ]"
+            class="guide__legend"
+        >
             <template #only>
                 <strong>{{ t("dashboard.scrobbling.guide.onlyHeadline") }}.</strong>
                 {{ t("dashboard.scrobbling.guide.only") }}
+            </template>
+            <template #examples>
+                <strong>{{ t("dashboard.scrobbling.guide.examplesHeadline") }}.</strong>
+                {{ t("dashboard.scrobbling.guide.examples") }}
             </template>
         </form-legend>
         <p class="guide__paragraph">
@@ -146,10 +159,10 @@ const shotSrc = (shot: Shot): string =>
     <container>
         <ol class="guide__steps">
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 1 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 1 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.connectHeadline") }}
-                </h2>
+                </headline>
                 <div class="guide__body">
                     <div class="guide__text">
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.connectText") }}</p>
@@ -177,26 +190,34 @@ const shotSrc = (shot: Shot): string =>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 2 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 2 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.playerHeadline") }}
-                </h2>
+                </headline>
                 <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.playerText") }}</p>
+                <p class="guide__paragraph guide__links">
+                    <labelled-link :href="LINKS.powerampStore">{{ t("dashboard.scrobbling.guide.playStore") }}</labelled-link>
+                    <labelled-link :href="LINKS.powerampSite">{{ t("dashboard.scrobbling.guide.website") }}</labelled-link>
+                </p>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 3 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 3 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.panoHeadline") }}
-                </h2>
+                </headline>
                 <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.panoText") }}</p>
+                <p class="guide__paragraph guide__links">
+                    <labelled-link :href="LINKS.panoStore">{{ t("dashboard.scrobbling.guide.playStore") }}</labelled-link>
+                    <labelled-link :href="LINKS.panoGithub" icon="github">{{ t("dashboard.scrobbling.guide.github") }}</labelled-link>
+                </p>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 4 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 4 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.loginHeadline") }}
-                </h2>
+                </headline>
                 <div class="guide__body">
                     <div class="guide__text">
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.loginMenu") }}</p>
@@ -218,10 +239,10 @@ const shotSrc = (shot: Shot): string =>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 5 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 5 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.accessHeadline") }}
-                </h2>
+                </headline>
                 <div class="guide__body">
                     <div class="guide__text">
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.accessText") }}</p>
@@ -251,14 +272,13 @@ const shotSrc = (shot: Shot): string =>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 6 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 6 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.appsHeadline") }}
-                </h2>
+                </headline>
                 <div class="guide__body">
                     <div class="guide__text">
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.appsText") }}</p>
-                        <p class="guide__paragraph guide__note">{{ t("dashboard.scrobbling.guide.appsNote") }}</p>
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.notifyText") }}</p>
                     </div>
                     <div class="guide__figures">
@@ -276,10 +296,10 @@ const shotSrc = (shot: Shot): string =>
             </li>
 
             <li class="guide__step">
-                <h2 class="guide__title">
-                    <span class="guide__kicker">{{ t("dashboard.scrobbling.guide.step", { n: 7 }) }}</span>
+                <headline :size="3">
+                    <span class="guide__number">{{ t("dashboard.scrobbling.guide.step", { n: 7 }) }}</span>
                     {{ t("dashboard.scrobbling.guide.playHeadline") }}
-                </h2>
+                </headline>
                 <div class="guide__body">
                     <div class="guide__text">
                         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.playText") }}</p>
@@ -315,12 +335,12 @@ const shotSrc = (shot: Shot): string =>
         {{ t("dashboard.scrobbling.guide.troubleHeadline") }}
     </headline>
     <container>
-        <dl class="guide__trouble">
-            <template v-for="entry in TROUBLE" :key="entry.q">
-                <dt>{{ t(entry.q) }}</dt>
-                <dd>{{ t(entry.a) }}</dd>
+        <form-legend :items="TROUBLE.map(entry => ({ slot: entry.slot, icon: 'question' }))">
+            <template v-for="entry in TROUBLE" :key="entry.slot" #[entry.slot]>
+                <strong class="guide__question">{{ t(entry.q) }}</strong>
+                {{ t(entry.a) }}
             </template>
-        </dl>
+        </form-legend>
     </container>
 
     <headline glow align="right">
@@ -329,7 +349,7 @@ const shotSrc = (shot: Shot): string =>
     </headline>
     <container>
         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.otherText") }}</p>
-        <h2 class="guide__title">{{ t("dashboard.scrobbling.guide.disconnectHeadline") }}</h2>
+        <headline :size="3">{{ t("dashboard.scrobbling.guide.disconnectHeadline") }}</headline>
         <p class="guide__paragraph">{{ t("dashboard.scrobbling.guide.disconnectText") }}</p>
     </container>
 </template>
@@ -395,14 +415,10 @@ const shotSrc = (shot: Shot): string =>
     list-style: none;
 }
 
-.guide__title {
-    margin: 0 0 map.get(s.$c-scrobbling-guide, "paragraph-gap");
-
-    font-size: map.get(s.$c-card, "title-font-size");
-}
-
-.guide__kicker {
-    display: block;
+/* "Schritt 3" in front of the step's title: the same heading, quieter, so the eye lands on what
+   the step is about and the number is there for a reader following along. */
+.guide__number {
+    margin-inline-end: 0.5ch;
 
     color: map.get(c.$c-scrobbling-guide, "kicker");
 
@@ -424,10 +440,6 @@ const shotSrc = (shot: Shot): string =>
 .guide__text {
     min-width: min-content;
     flex: 1 1 20rem;
-}
-
-.guide__note {
-    font-style: italic;
 }
 
 .guide__figures {
@@ -458,15 +470,8 @@ const shotSrc = (shot: Shot): string =>
     max-width: map.get(s.$c-scrobbling-guide, "row-width");
 }
 
-.guide__trouble {
-    margin: 0;
-
-    dt {
-        font-weight: 600;
-    }
-
-    dd {
-        margin: 0.25em 0 map.get(s.$c-scrobbling-guide, "paragraph-gap");
-    }
+/* The problem in front of its answer, on a line of its own. */
+.guide__question {
+    display: block;
 }
 </style>

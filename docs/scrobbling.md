@@ -21,7 +21,7 @@ in it and needs no app of its own:
 | Piece                 | What it is                                                                                         |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
 | the player            | any player — the guide uses **Poweramp**; it needs no setting for this                            |
-| the scrobbler         | **Pano Scrobbler** (free, open source), logged in as a "ListenBrainz-like instance"                |
+| the scrobbler         | any that takes a custom ListenBrainz server — the guide uses **Pano Scrobbler** (free, open source) |
 | the address           | `<APP_URL>/api/listenbrainz` — the app appends `/1/…` itself, as it would for listenbrainz.org     |
 | the credential        | a **device token** minted on the dashboard (`/dashboard/scrobbling`), one per phone                |
 
@@ -178,13 +178,19 @@ its APK, Pano's GitHub releases), a screenshot of every screen they meet, a trou
 optimisation), and how to disconnect. It shows the instance's own address at the top, built from
 `APP_URL` like the endpoint itself, because the screenshots show a placeholder.
 
+**The two apps are an example, and the guide says so** in a note beside the "only MixTape songs
+count" one before the first step, in its "what you need" list ("a music player, for example
+Poweramp") and in its closing "other apps" section: almost any player works, because every player
+tells Android what it is playing, and so does any scrobbler that takes a custom ListenBrainz server.
+The guide is tested with Poweramp and Pano Scrobbler only, and says that too.
+
 The screenshots are in `resources/app/assets/scrobbling/{de,en}/` as WebP, one set per language, and
 the page picks the set by the reader's locale. They were taken on an Android emulator against a local
-instance named `mixtape.example.com`, so no real address appears in them; the example phone has
-**Auxio** in place of Poweramp (whose APK is not openly downloadable), and the "choose your player"
-step says so under its picture. To retake them: an emulator image with Google APIs, Pano and a
-player installed from their releases, the emulator's `hosts` pointing the placeholder name at the
-host, and a TLS proxy in front of `artisan serve` (Pano requires HTTPS).
+instance named `mixtape.example.com`, so no real address appears in them. To retake them: an
+emulator image with Google APIs; Pano installed from its GitHub release and Poweramp from the APK on
+Poweramp's forum (behind Cloudflare and a terms page); the emulator's `hosts` pointing the
+placeholder name at the host; and a TLS proxy in front of `artisan serve`, because Pano requires
+HTTPS.
 
 ## The WAF
 

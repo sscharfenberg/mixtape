@@ -17,7 +17,7 @@
  * THE ADDRESS IS ON THE PAGE, not only in the dialog: it is the same for every device, and a reader
  * setting up a second phone should not have to mint a token to be told it again.
  *****************************************************************************/
-import { Head, router } from "@inertiajs/vue3";
+import { Head, Link, router } from "@inertiajs/vue3";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "Components/Form/Button.vue";
@@ -26,7 +26,6 @@ import FormRow from "Components/Form/FormRow.vue";
 import Container from "Components/UI/Container.vue";
 import Headline from "Components/UI/Headline.vue";
 import Icon from "Components/UI/Icon.vue";
-import LabelledLink from "Components/UI/LabelledLink.vue";
 import { useBreadcrumbs } from "Composables/useBreadcrumbs";
 import { useClipboard } from "Composables/useClipboard";
 import type { ScrobbleTokenRow as ScrobbleTokenRowData } from "Types/scrobbling";
@@ -108,9 +107,12 @@ const refresh = (): void => {
             <span>{{ t("dashboard.scrobbling.onlyLibrary") }}</span>
         </p>
         <p class="scrobbling__intro">
-            <labelled-link href="/dashboard/scrobbling/guide" icon="question" prefetch>
-                {{ t("dashboard.scrobbling.guideLink") }}
-            </labelled-link>
+            <!-- A button rather than a text link: the guide is where most readers start, so it is
+                 drawn as an action. Warmed on hover — the guide holds no form. -->
+            <Link href="/dashboard/scrobbling/guide" class="btn btn-default" prefetch>
+                <icon name="question" :size="1" />
+                <span>{{ t("dashboard.scrobbling.guideLink") }}</span>
+            </Link>
         </p>
 
         <!-- A div, not a form: there is nothing to submit (ShareModal's reasoning). -->
