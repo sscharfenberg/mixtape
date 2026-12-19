@@ -78,21 +78,26 @@ updates:
           # the compiler through that API:
           # - `typescript-eslint` (parser and eslint-plugin, both reached through
           #   `@vue/eslint-config-typescript`) says so in its peer range:
-          #   `typescript: ">=4.8.4 <6.1.0"`. A bump past it fails `npm ci` on the peer
-          #   conflict before a single file compiles.
+          #   `typescript: ">=4.8.4 <6.1.0"`, which its latest release still declares. npm
+          #   only warns about that peer, since `typescript` is a direct dependency, but the
+          #   parser refuses to run: "typescript-eslint does not support TS 7.0".
           # - `vue-tsc` asks only for `>=5.0.0`, but that range predates 7.0 rather than
           #   covering it: it type-checks `.vue` files through the same missing API, so it
-          #   would install and then fail `npm run build`, which gates on it.
+          #   installs and then fails (`./lib/tsc` is not exported by TypeScript 7), and
+          #   `npm run build` gates on it.
           # So `~6.0.x` in package.json is a ceiling, not a preference.
           #
           # A version range rather than `update-types: semver-major`, because the major is not
           # what breaks: a 6.1 would violate that peer exactly as 7.x does (none has been
           # published — 7.0.2 followed 6.0.3), and ignoring only majors would propose it.
           #
-          # TypeScript 7.1 brings a new API. Delete this entry once both tools ship stable
-          # support for it: typescript-eslint is building it in
-          # typescript-eslint/typescript-eslint#12803, Vue in vuejs/language-tools#6170 — a
-          # 7.1 content mapper that may let plain `tsc` check `.vue` files instead of `vue-tsc`.
+          # TypeScript 7.1 brings a new API (the package's `./sync` and `./async` entries; its
+          # main entry still exports only the version). Delete this entry once both tools ship
+          # stable support for it: typescript-eslint has it as an experimental backend
+          # (`projectService.EXPERIMENTAL_backend`, typescript-eslint/typescript-eslint#12803)
+          # behind the unchanged peer range, tracked in typescript-eslint/typescript-eslint#10940;
+          # Vue builds it in vuejs/language-tools#6170 (v4 alpha) — a 7.1 content mapper that
+          # may let plain `tsc` check `.vue` files instead of `vue-tsc`.
           - dependency-name: typescript
             versions: [">=6.1.0"]
 
