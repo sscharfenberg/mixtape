@@ -536,6 +536,18 @@ instance, written for someone else's server.
   so the loose form reads 5,708 faults on a library with none), and **`--quiet` is not available to
   any command** — Symfony defines `-q|--quiet` globally and registering it again throws.
 
+- [`docs/scrobbling.md`](docs/scrobbling.md) — counting a PHONE's listens: a scrobbler app (Pano
+  Scrobbler, beside any player — the guide shows Poweramp) reports to a **ListenBrainz-compatible
+  endpoint** at `/api/listenbrainz` — the one machine-facing API, the exception to "no REST API",
+  stateless in the `api` group. A device token (`mtsc_…`, sha256 stored, shown ONCE, ten per
+  account) is minted and disconnected on `/dashboard/scrobbling`; the in-app guide
+  (`/dashboard/scrobbling/guide`) has screenshots per language in `resources/app/assets/scrobbling/`.
+  **Only a listen that matches a library file is stored** (`ListenMatcher`: folded title + artist,
+  or title + album + length; never fuzzy) — anything else is counted on the token and dropped, and
+  the guide says so up front. A retry is one listen (same file, same second, same reader). The read
+  endpoints answer for the token's OWNER only, with one identical 404 for every other name. Pano's
+  JSON reader rejects a listen missing ANY declared key, nulls included. `submit-listens` is in
+  the WAF's body-not-inspected rule 10001: a big offline-cache flush passes 1,000 JSON arguments.
 - [`docs/passkeys.md`](docs/passkeys.md) — passkeys: autofill on the name field plus a button, sharing
   ONE challenge. **Both buttons (login AND dashboard add) reach the browser's dialog with NOTHING
   awaited** — the challenge is prefetched on mount and held as a plain value (Safari refuses a

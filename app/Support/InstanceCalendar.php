@@ -147,6 +147,16 @@ final readonly class InstanceCalendar
     }
 
     /**
+     * This day one year ago on this instance's calendar, `YYYY-MM-DD` — the day "a year ago today"
+     * reads. A leap day maps to 28 February rather than overflowing into March: the reader asked
+     * about the day a year back, and 1 March is a different day of the year.
+     */
+    public function sameDayLastYear(): string
+    {
+        return now($this->timezone)->subYearNoOverflow()->format('Y-m-d');
+    }
+
+    /**
      * A stored instant as an immutable in the instance's zone. A string is read in `app.timezone`
      * (the zone it was written in); one that carries its own offset keeps it, which is PHP's rule.
      */

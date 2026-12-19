@@ -6,7 +6,8 @@ import type { WidgetMode } from "Types/music";
 const STORAGE_PREFIX = "mixtape:widget-mode:";
 
 /**
- * A widget's active mode (latest / popular / random), persisted to localStorage
+ * A widget's active mode — one of the modes that widget offers (`M`, its own narrowing of
+ * WidgetMode), persisted to localStorage
  * so a chosen mode survives reloads and navigation. Initialised synchronously
  * from the stored value when it's still one of the widget's `allowed` modes (a
  * stale or unsupported entry is ignored), otherwise `fallback`; every change is
@@ -17,14 +18,14 @@ const STORAGE_PREFIX = "mixtape:widget-mode:";
  * @param fallback  the mode to use when nothing valid is stored
  * @param allowed   the modes this widget supports, so a stale stored value is rejected
  */
-export const useWidgetMode = (widget: string, fallback: WidgetMode, allowed: WidgetMode[]): Ref<WidgetMode> => {
+export const useWidgetMode = <M extends WidgetMode>(widget: string, fallback: M, allowed: M[]): Ref<M> => {
     const key = STORAGE_PREFIX + widget;
 
     /** Read + validate the stored mode; fall back when absent, unsupported, or storage is unavailable. */
-    const readStored = (): WidgetMode => {
+    const readStored = (): M => {
         try {
             const stored = localStorage.getItem(key);
-            if (stored !== null && (allowed as string[]).includes(stored)) return stored as WidgetMode;
+            if (stored !== null && (allowed as string[]).includes(stored)) return stored as M;
         } catch {
             // localStorage can throw (privacy mode / disabled) — fall back silently.
         }
@@ -32,7 +33,7 @@ export const useWidgetMode = (widget: string, fallback: WidgetMode, allowed: Wid
     };
 
     /** Persist the current mode; storage errors are swallowed so a toggle never breaks. */
-    const persist = (value: WidgetMode): void => {
+    const persist = (value: M): void => {
         try {
             localStorage.setItem(key, value);
         } catch {
@@ -40,7 +41,7 @@ export const useWidgetMode = (widget: string, fallback: WidgetMode, allowed: Wid
         }
     };
 
-    const mode = ref<WidgetMode>(readStored());
+    const mode = ref(readStored()) as Ref<M>;
     watch(mode, persist);
 
     return mode;

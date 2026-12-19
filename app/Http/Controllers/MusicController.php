@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use App\Services\Library\LibraryStats;
 use App\Services\Music\ArtistCredits;
+use App\Services\Music\ContinueListening;
 use App\Services\Music\DominantGenre;
 use App\Services\Player\PlayCounts;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,6 +59,9 @@ class MusicController extends Controller
             'genres' => fn () => $this->modes(fn (string $mode) => $this->genres($mode, $reader)),
             'songs' => fn () => $this->modes(fn (string $mode) => $this->songs($mode, $reader)),
             'stats' => fn (): array => LibraryStats::music(),
+            // The reader's own way back in — the albums they played last, the books they are in
+            // the middle of, and a year ago today (App\Services\Music\ContinueListening).
+            'continueListening' => fn (): array => ContinueListening::for($reader),
         ]);
     }
 

@@ -167,6 +167,9 @@ return [
     'ulid' => 'The :attribute field must be a valid ULID.',
     'uuid' => 'The :attribute field must be a valid UUID.',
 
+    // The dashboard's "connect a device" dialog, on the eleventh (StoreScrobbleTokenRequest).
+    'scrobble_token_limit' => 'You can connect at most :max devices. Disconnect one you no longer use first.',
+
     /*
     |--------------------------------------------------------------------------
     | Custom Validation Language Lines
@@ -233,6 +236,7 @@ return [
         'password' => 'password',
         'password_confirmation' => 'password confirmation',
         'current_password' => 'current password',
+        'device_name' => 'device name',
         'passkey_name' => 'name',
         'code' => 'invitation code',
         'token' => 'token',

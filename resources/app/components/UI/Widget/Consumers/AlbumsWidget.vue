@@ -15,7 +15,7 @@ import Icon from "Components/UI/Icon.vue";
 import Widget from "Components/UI/Widget/Widget.vue";
 import WidgetModeToggle from "Components/UI/Widget/WidgetModeToggle.vue";
 import { useWidgetMode } from "Composables/useWidgetMode";
-import type { AlbumEntry, WidgetMode, WidgetModes } from "Types/music";
+import type { AlbumEntry, BrowseMode, WidgetModes } from "Types/music";
 import { formatTimesPlayed } from "Utils/formatting";
 import WidgetList, { type WidgetListItem } from "./WidgetList.vue";
 
@@ -24,7 +24,7 @@ const props = defineProps<WidgetModes<AlbumEntry>>();
 const { t } = useI18n();
 
 /** Modes this widget offers (shared with the toggle and the persisted mode). */
-const modes: WidgetMode[] = ["latest", "popular", "random"];
+const modes: BrowseMode[] = ["latest", "popular", "random"];
 
 /** Active mode — restored from localStorage, defaulting to latest. */
 const mode = useWidgetMode("albums", "latest", modes);

@@ -865,7 +865,36 @@ which rides `tracks.artist_id` and touches nothing else. A display-only column (
 would cost 22 ms, because Postgres then computes it for the 25 rows on the page only; making it
 **sortable** is what buys the whole-table pass.
 
-### Keeping the number on screen honest
+### The continue-listening card
+
+The Music page's first card after the totals is a way **back into** something rather than a way to
+discover it (`App\Services\Music\ContinueListening`, the `continueListening` prop). Three modes on
+the widgets' usual toggle, four entries each, and **all of them the reader's own** — this is about
+where somebody left off, and nobody left off in somebody else's book:
+
+| Mode | What it lists | Order |
+| --- | --- | --- |
+| recent | the albums they played last | newest listen first |
+| audiobooks | the books they are in the middle of | last touched first |
+| a year ago | the albums they played on this calendar day a year ago | most listens that day first |
+
+**An album is the grain of both music lists, not a song**: "the record I was in the middle of" is what
+a reader comes back for, and four songs of one album would fill the card with one thing. Only `album`
+collections take part, so an audiobook's chapters never surface as an album.
+
+**A book is in progress until its bookmark sits within a minute of the end of its LAST chapter.** A
+bookmark is never deleted when a book ends, and the player saves the position only every heartbeat
+(`mixtape.player.position_heartbeat`, 30 s by default), so a finished book's bookmark lands up to that
+far before the end; a minute is twice the heartbeat. The last chapter is the book's own order (disc,
+then track, then name), the order the audiobook page plays it in.
+
+**"A year ago" is the instance's calendar day** — `InstanceCalendar::sameDayLastYear()`, then the same
+two-local-midnights range the history uses — never `date(played_at)`, which is the UTC day. On 29
+February it reads the 28th. **Its mode is offered only while it holds something**: an empty "a year
+ago" is the normal state for most of a young instance's days, and a toggle that leads to "nothing here"
+three days in four is a toggle nobody presses twice. The card itself is drawn only when one of the
+three has an entry, so a brand-new account meets no empty card.
+
 
 The counts arrive as Inertia props rendered *before* the listener had heard anything, so a track
 finishing on the very page showing its count would leave the figure a request behind until the next

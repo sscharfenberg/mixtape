@@ -4,7 +4,7 @@
  * The authenticated user's landing page — Fortify redirects here after login
  * (config/fortify.php → 'home' => '/dashboard'; route named 'dashboard', behind
  * the `auth` middleware): a StickyNav jump-nav plus one section per settings
- * area (export presets, password, passkeys, profile, two-factor auth, account deletion), preceded
+ * area (export presets, scrobbling, password, passkeys, profile, two-factor auth, account deletion), preceded
  * by the two signposts that are not settings — the reader's share links, and for an admin their
  * invites. Passkeys sit right after the password because both are ways to sign in; the section
  * is drawn only while the feature is on (`features.passkeys`).
@@ -20,6 +20,7 @@ import DashboardExportPresets from "./DashboardExportPresets.vue";
 import DashboardInvites from "./DashboardInvites.vue";
 import DashboardPassword from "./DashboardPassword.vue";
 import DashboardProfile from "./DashboardProfile.vue";
+import DashboardScrobbling from "./DashboardScrobbling.vue";
 import DashboardShares from "./DashboardShares.vue";
 import DeleteAccount from "./Delete/DeleteAccount.vue";
 import DashboardPasskeys from "./Passkeys/DashboardPasskeys.vue";
@@ -95,6 +96,7 @@ const navItems = computed(() => [
     ...(hasShares.value ? [{ id: "sharesSection", label: t("dashboard.page.nav.shares") }] : []),
     ...(showInvites.value ? [{ id: "invitesSection", label: t("dashboard.page.nav.invites") }] : []),
     { id: "presetsSection", label: t("dashboard.page.nav.presets") },
+    { id: "scrobblingSection", label: t("dashboard.page.nav.scrobbling") },
     { id: "passwordSection", label: t("dashboard.page.nav.password") },
     ...(showPasskeys.value ? [{ id: "passkeysSection", label: t("dashboard.page.nav.passkeys") }] : []),
     { id: "profileSection", label: t("dashboard.page.nav.profile") },
@@ -132,10 +134,13 @@ const navItems = computed(() => [
          than to administer the account; password, profile and 2FA are things you set once and
          come back to rarely, and deleting is last for the obvious reason. -->
     <dashboard-export-presets :align="sideAt(0)" />
-    <dashboard-password :align="sideAt(1)" />
+    <!-- Second, beside the presets: the other section a reader comes to for something DONE — a
+         phone that counts what it plays — rather than to administer the account. -->
+    <dashboard-scrobbling :align="sideAt(1)" />
+    <dashboard-password :align="sideAt(2)" />
     <!-- Beside the password because both are ways in. -->
-    <dashboard-passkeys v-if="showPasskeys" :align="sideAt(2)" />
-    <dashboard-profile :align="sideAt(2 + afterPasskeys)" />
-    <two-factor :align="sideAt(3 + afterPasskeys)" />
-    <delete-account :align="sideAt(4 + afterPasskeys)" />
+    <dashboard-passkeys v-if="showPasskeys" :align="sideAt(3)" />
+    <dashboard-profile :align="sideAt(3 + afterPasskeys)" />
+    <two-factor :align="sideAt(4 + afterPasskeys)" />
+    <delete-account :align="sideAt(5 + afterPasskeys)" />
 </template>

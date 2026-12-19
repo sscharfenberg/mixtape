@@ -460,6 +460,17 @@ it once, *before* pasting the link into a chat window, which is the whole reason
 than a line of text beside the button. The link sits in a readonly field that **copies on click** (and on
 focus, so a keyboard reaches it).
 
+**Beside the field, where the browser has one, is the system's share sheet** ("share via an app",
+`useWebShare`) — on a phone, the messengers a reader already sends links with. It is drawn only where
+`navigator.share` exists and accepts a link, because most desktop browsers have none and a button that
+does nothing reads as broken; copying stays, as the one way that works everywhere. **It hands over the
+URL alone**: a title or text would be pasted into the chat ahead of the link in words the reader did not
+write, and the link's own preview card already says what it is. A share that went somewhere closes the
+dialog; backing out of the sheet (an `AbortError`) leaves it open. The owner's list carries the same
+button on a live row, and so does the invite dialog — which, unlike this one, **stays open** after a
+share, because an invite's link is shown once and the sheet resolves when a target app is picked, not
+when the message is sent.
+
 **Sharing does not chain** — not because a check forbids it, but because there is no mint route inside
 `/s/`. Worth stating plainly, though: **the link itself can always be forwarded.** A bearer capability
 travels, and no design short of per-recipient accounts changes that. The seven-day expiry is what bounds

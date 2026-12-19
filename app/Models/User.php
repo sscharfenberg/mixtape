@@ -159,6 +159,16 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * The devices this account scrobbles from — one token each (docs/scrobbling.md).
+     *
+     * @return HasMany<ScrobbleToken, $this>
+     */
+    public function scrobbleTokens(): HasMany
+    {
+        return $this->hasMany(ScrobbleToken::class);
+    }
+
+    /**
      * Whether this account may mint registration invites.
      *
      * Asked of the account rather than of its role at every call site, so the question the UI

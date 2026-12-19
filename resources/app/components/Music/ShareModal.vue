@@ -21,18 +21,25 @@
  * the value cannot be edited into a link that does not exist, and keyboard users get the
  * same action from `focus`, since tabbing into a field is how they "click" into it.
  *
+ * THE SHARE SHEET SITS BESIDE THE FIELD (useWebShare), drawn only where the browser has one —
+ * on a phone that is the list of messengers a reader sends links with, and choosing one is the
+ * whole job, so a share that went through CLOSES the dialog. Backing out of the sheet leaves it
+ * open; the link is still on screen to copy.
+ *
  * The date is formatted here, in the reader's own locale and timezone, from the raw
  * ISO-8601 instant the server sent — the split every page in this app uses
  * (Utils/formatting.ts).
  *****************************************************************************/
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import Button from "Components/Form/Button.vue";
 import FormInput from "Components/Form/FormInput.vue";
 import FormLegend from "Components/Form/FormLegend.vue";
 import FormRow from "Components/Form/FormRow.vue";
 import Modal from "Components/Modal/Modal.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useClipboard } from "Composables/useClipboard";
+import { useWebShare } from "Composables/useWebShare";
 import { formatDateTime } from "Utils/formatting";
 
 const props = defineProps<{
@@ -46,6 +53,7 @@ const emit = defineEmits<{ close: [] }>();
 
 const { t, locale } = useI18n();
 const { copied, copy } = useClipboard();
+const webShare = useWebShare();
 
 /** DOM id of the link field, so its label points at it. */
 const FIELD_ID = "share-link";
@@ -64,6 +72,11 @@ const expires = computed(() => formatDateTime(props.validUntil, locale.value) ??
 async function copyLink(event: Event): Promise<void> {
     (event.target as HTMLInputElement).select();
     await copy(props.url);
+}
+
+/** Hand the link to the share sheet, and close once it went somewhere — see the banner. */
+async function shareVia(): Promise<void> {
+    if ((await webShare.share(props.url)) === "shared") emit("close");
 }
 </script>
 
@@ -132,6 +145,13 @@ async function copyLink(event: Event): Promise<void> {
                 </template>
             </form-row>
         </div>
+
+        <template v-if="webShare.supported" #footer>
+            <Button variant="primary" type="button" @click="shareVia">
+                <icon name="share" :size="1" />
+                <span>{{ t("music.share.via") }}</span>
+            </Button>
+        </template>
     </modal>
 </template>
 

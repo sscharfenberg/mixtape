@@ -107,6 +107,11 @@ return [
         'renewed' => 'Der Link funktioniert wieder — für :days Tage ab jetzt.',
     ],
 
+    'scrobbleToken' => [
+        // Names the device: the list it vanished from no longer can.
+        'revoked' => '„:name“ ist getrennt — dieses Gerät meldet keine Wiedergaben mehr.',
+    ],
+
     'invite' => [
         // Names no invite: the dialog just before it said which, and the row is gone.
         'revoked' => 'Die Einladung wurde zurückgezogen — ihr Link funktioniert nicht mehr.',

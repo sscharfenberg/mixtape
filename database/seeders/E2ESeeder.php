@@ -260,12 +260,15 @@ class E2ESeeder extends Seeder
      * `spec-mixes` leaves MIXES, which the playlist listing shows beside playlists, and asserts
      * the flash each of its writes lands — a listing row and a session nobody else should touch.
      *
+     * `spec-scrobbling` connects a device and sends listens through it, then reads them back in
+     * its history, its device counts and its Music page — every one of them the reader's own.
+     *
      * The names are the spec files they serve, so a stray row in the database says which
      * spec left it. Everything else keeps signing in as the canonical seeded account.
      */
     private function seedSpecUsers(): void
     {
-        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout', 'spec-ratings', 'spec-collab-owner', 'spec-collab-member', 'spec-mixes', 'spec-passkeys'];
+        $names = ['spec-queue', 'spec-player', 'spec-now-playing', 'spec-shortcuts', 'spec-widgets', 'spec-playlist-detail', 'spec-add-to-playlist', 'spec-playlists', 'spec-presets', 'spec-search', 'spec-audiobooks', 'spec-selection', 'spec-logout', 'spec-ratings', 'spec-collab-owner', 'spec-collab-member', 'spec-mixes', 'spec-passkeys', 'spec-scrobbling'];
 
         // ADMINS are listed apart, because the role is the thing their spec tests: invites.spec
         // mints from the dashboard, which a listener may not. Every other account stays a

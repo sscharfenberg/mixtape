@@ -591,7 +591,9 @@ test.describe("the stats card's row", () => {
 
         const { group, rest } = await boxes(page);
 
-        expect(rest).toHaveLength(4);
+        // The four browse cards and the continue-listening card, which the seeded account gets
+        // because E2ESeeder gives it a play.
+        expect(rest).toHaveLength(5);
 
         // Two or more to a row, which is the "usual grid" half of the arrangement: if the wide
         // card's rule had leaked onto them they would be four stacked rows.

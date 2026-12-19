@@ -167,7 +167,8 @@
                 "delete": "Benutzerkonto löschen",
                 "shares": "Geteiltes",
                 "invites": "Einladungen",
-                "presets": "Export"
+                "presets": "Export",
+                "scrobbling": "Handy"
             }
         },
         "profile": {
@@ -315,6 +316,10 @@
                 "open": "Link kopieren",
                 "label": "Link zu „{name}“ kopieren"
             },
+            "send": {
+                "open": "Über eine App teilen",
+                "label": "Den Link zu „{name}“ über eine App teilen"
+            },
             "revoke": {
                 "open": "Link zurückziehen",
                 "label": "Link zu „{name}“ zurückziehen",
@@ -403,6 +408,109 @@
                 "editSubmitting": "wird gespeichert …",
                 "cancel": "Abbrechen"
             }
+        },
+        "scrobbling": {
+            "headline": "Vom Handy mitzählen",
+            "summary": "Was du unterwegs auf dem Handy hörst, kann in deinem Verlauf landen: Ein Scrobbler meldet MixTape jeden Song, den dein Musikplayer abspielt.",
+            "link": "Deine Geräte",
+            "title": "Vom Handy mitzählen",
+            "intro": "Ein Scrobbler auf deinem Android-Handy meldet MixTape jeden Song, den dein Musikplayer abspielt – auch ohne Netz, dann eben später. Gemeldete Songs landen in deinem Verlauf, bei den Wiedergaben und in deinem Jahr in Musik, als hättest du sie hier gehört.",
+            "onlyLibrary": "Es zählen nur Songs, die es in MixTape gibt. Alles andere – Streaming, Radio, Dateien, die MixTape nicht kennt – wird verworfen und nur als „nicht gezählt“ beim Gerät vermerkt.",
+            "guideLink": "Schritt für Schritt: so richtest du dein Handy ein",
+            "endpointLabel": "Adresse für die App",
+            "endpointHint": "Für jedes Gerät dieselbe. Klick darauf, um sie zu kopieren.",
+            "copied": "In die Zwischenablage kopiert.",
+            "devicesHeadline": "Verbundene Geräte",
+            "atLimit": "Du hast {max} Geräte verbunden, mehr geht nicht. Trenne zuerst eines, das du nicht mehr benutzt.",
+            "empty": "Noch kein Gerät verbunden.",
+            "neverUsed": "noch nie gemeldet",
+            "lastUsed": "zuletzt {date}",
+            "matched": "1 gezählt | {count} gezählt",
+            "unmatched": "1 nicht gezählt | {count} nicht gezählt",
+            "matchedTip": "Songs, die dieses Gerät gemeldet hat und die in deinem Verlauf stehen.",
+            "unmatchedTip": "Songs, die dieses Gerät gemeldet hat und die es in MixTape nicht gibt – sie wurden verworfen.",
+            "create": {
+                "open": "Gerät verbinden",
+                "header": "Gerät verbinden",
+                "nameLabel": "Name des Geräts",
+                "nameHint": "Nur für dich, damit du es in der Liste wiedererkennst – etwa „Pixel 8“.",
+                "submit": "Verbinden",
+                "once": "Der Token wird nur jetzt angezeigt. Kopiere ihn in die App, bevor du den Dialog schließt.",
+                "where": "Am einfachsten öffnest du diese Seite auf dem Handy selbst, dann kannst du beides kopieren und in der App einfügen.",
+                "endpointLabel": "Adresse (API-URL)",
+                "tokenLabel": "Token",
+                "copyHint": "Klick darauf, um es zu kopieren.",
+                "guideLink": "Anleitung in einem neuen Tab öffnen",
+                "done": "Fertig",
+                "failed": "Das Gerät konnte nicht verbunden werden. Bitte versuch es noch einmal.",
+                "tooMany": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute."
+            },
+            "revoke": {
+                "open": "Gerät trennen",
+                "label": "{name} trennen",
+                "header": "Gerät trennen?",
+                "body": "„{name}“ kann danach nichts mehr melden – sein Token funktioniert sofort nicht mehr. Was es schon gemeldet hat, bleibt in deinem Verlauf.",
+                "confirm": "Trennen"
+            },
+            "guide": {
+                "title": "Anleitung: Handy einrichten",
+                "intro": "So meldet dein Android-Handy MixTape, was du darauf hörst. Du brauchst zwei Apps: einen Musikplayer – hier Poweramp – und Pano Scrobbler, der mitliest, was der Player spielt, und es an MixTape schickt. Rechne mit zehn Minuten.",
+                "onlyHeadline": "Es zählen nur Songs aus MixTape",
+                "only": "MixTape erkennt einen gemeldeten Song an Titel und Künstler, ersatzweise an Titel, Album und Länge – Groß- und Kleinschreibung und Akzente egal. Was es so nicht findet, wird verworfen. Am sichersten klappt es, wenn die Dateien auf dem Handy Kopien der Dateien aus MixTape sind; Songs aus Streaming-Apps oder aus dem Radio zählen nie.",
+                "screenshots": "Die Bilder zeigen eine Beispieladresse. Deine lautet:",
+                "needHeadline": "Was du brauchst",
+                "needPhone": "Ein Android-Handy mit deiner Musik darauf. Für das iPhone gibt es Pano Scrobbler nicht.",
+                "needPoweramp": "Poweramp – kostet einmalig etwas, die ersten 15 Tage sind kostenlos.",
+                "needPano": "Pano Scrobbler – kostenlos und quelloffen.",
+                "playStore": "im Play Store",
+                "website": "Website mit APK zum Herunterladen",
+                "github": "APK auf GitHub",
+                "step": "Schritt {n}",
+                "connectHeadline": "Gerät in MixTape verbinden",
+                "connectText": "Öffne MixTape am besten auf dem Handy, dann kannst du kopieren und einfügen statt abzutippen. Unter Mein Benutzerkonto → Vom Handy mitzählen tippst du auf „Gerät verbinden“, gibst dem Handy einen Namen und bekommst zwei Werte: die Adresse und einen Token.",
+                "connectOnce": "Der Token wird nur ein einziges Mal angezeigt. Lass den Dialog offen, bis Schritt 4 geschafft ist – ist der Token verloren, trenne das Gerät und verbinde es neu.",
+                "connectLink": "Zu deinen Geräten",
+                "connectAlt": "Der Dialog „Gerät verbinden“ in MixTape mit Adresse und Token",
+                "playerHeadline": "Poweramp installieren",
+                "playerText": "Installiere Poweramp und lass es deine Musik einlesen. Für das Mitzählen musst du in Poweramp nichts einstellen: Wie jeder Musikplayer sagt es Android, was gerade läuft, und genau das liest Pano Scrobbler mit.",
+                "panoHeadline": "Pano Scrobbler installieren",
+                "panoText": "Installiere Pano Scrobbler und öffne es. Es führt dich durch eine Liste mit vier Punkten; die nächsten Schritte gehen sie der Reihe nach durch.",
+                "loginHeadline": "Bei MixTape anmelden",
+                "loginMenu": "Tippe bei „Anmelden“ auf „Dienste“ und wähle „ListenBrainz-artige Instanz 1“. MixTape spricht dieselbe Sprache wie ListenBrainz – aber nimm nicht den Eintrag „ListenBrainz“, der meldet an listenbrainz.org.",
+                "loginMenuAlt": "Pano Scrobbler: das Menü „Dienste“ mit dem Eintrag „ListenBrainz-artige Instanz 1“",
+                "loginForm": "Füge bei „API-URL“ die Adresse ein – ersetze dabei das vorausgefüllte „https://“ ganz – und bei „Authentifizierungstoken“ den Token. Dann tippe auf „Bestätigen“.",
+                "loginFormAlt": "Pano Scrobbler: das ausgefüllte Formular mit API-URL und Authentifizierungstoken",
+                "loginDone": "Stimmt beides, kehrt Pano zur Liste zurück und hakt „Anmelden“ ab. In MixTape steht beim Gerät jetzt, wann es sich zuletzt gemeldet hat.",
+                "loginDoneAlt": "Pano Scrobbler: „Anmelden“ ist abgehakt, als Nächstes kommt der Zugriff auf die Benachrichtigungen",
+                "accessHeadline": "Zugriff auf die Benachrichtigungen erlauben",
+                "accessText": "Tippe bei „Zugriff auf die Benachrichtigungen gewähren“ auf „Öffnen“. Android zeigt eine Liste von Apps: Wähle Pano Scrobbler, schalte den Zugriff ein und bestätige mit „Zulassen“.",
+                "accessWhy": "Android verrät nur über diese Erlaubnis, was andere Apps gerade abspielen. Pano liest damit nur Musik, keine anderen Benachrichtigungen.",
+                "accessListAlt": "Android-Einstellungen: Pano Scrobbler unter „Nicht zugelassen“",
+                "accessDialogAlt": "Android fragt, ob Pano Scrobbler auf Benachrichtigungen zugreifen darf",
+                "appsHeadline": "Poweramp auswählen",
+                "appsText": "Tippe bei „Scrobbeln von“ auf „Öffnen“. Pano listet die Musik-Apps auf deinem Handy: Hake Poweramp an und tippe unten auf den Haken („Fertig“).",
+                "appsNote": "Auf dem Bild ist ein anderer Player angehakt – das Beispielhandy hat kein Poweramp. Bei dir steht Poweramp in der Liste.",
+                "appsAlt": "Pano Scrobbler: die Liste der Musik-Apps, eine davon angehakt",
+                "notifyText": "Zum Schluss fragt Pano, ob es Benachrichtigungen zeigen darf. Das ist freiwillig, aber praktisch: Dann siehst du, wenn es einen Song meldet.",
+                "playHeadline": "Einen Song abspielen",
+                "playText": "Spiel in Poweramp einen Song, den es auch in MixTape gibt. Pano meldet ihn, sobald du die Hälfte gehört hast – spätestens nach vier Minuten, frühestens nach 30 Sekunden. Ohne Netz merkt es sich den Song und schickt ihn später, mit der Zeit, zu der du ihn gehört hast.",
+                "playCheck": "Unter „Scrobbles“ zeigt Pano jetzt deinen MixTape-Verlauf – auch, was du im Browser gehört hast. In MixTape zählt das Gerät den Song als „gezählt“, und er steht in deinem Verlauf.",
+                "playAlt": "Pano Scrobbler: unter „Scrobbles“ stehen zwei Songs aus MixTape",
+                "deviceRowAlt": "MixTape: das Gerät „Pixel 8“ mit 2 gezählten Songs und 1 nicht gezählten",
+                "troubleHeadline": "Wenn es nicht klappt",
+                "troubleNeverQ": "Beim Gerät steht „noch nie gemeldet“.",
+                "troubleNeverA": "Das Handy hat MixTape nie erreicht. Prüfe die Adresse Zeichen für Zeichen – sie beginnt mit https:// und endet auf /api/listenbrainz – und ob das Handy online ist.",
+                "troubleTokenQ": "Pano lehnt den Token ab.",
+                "troubleTokenA": "Kopiere ihn noch einmal, ohne Leerzeichen davor oder dahinter. Ist er nicht mehr da, trenne das Gerät in MixTape und verbinde es neu – ein Token wird nur einmal angezeigt.",
+                "troubleUnmatchedQ": "Die Songs landen bei „nicht gezählt“.",
+                "troubleUnmatchedA": "Der Song ist nicht in MixTape, oder Titel und Künstler sind auf dem Handy anders geschrieben als hier. Vergleiche die Angaben in Poweramp mit denen in MixTape.",
+                "troubleSilentQ": "Eine Zeit lang klappt es, dann kommt nichts mehr an.",
+                "troubleSilentA": "Android beendet Apps im Hintergrund, um Akku zu sparen. Nimm Pano Scrobbler in den Akku-Einstellungen von der Optimierung aus. Was Pano bis dahin gesammelt hat, schickt es nach, sobald es wieder läuft.",
+                "otherHeadline": "Andere Apps",
+                "otherText": "Jeder Scrobbler, bei dem du einen eigenen ListenBrainz-Server eintragen kannst, funktioniert genauso: dieselbe Adresse, ein eigener Token pro Gerät. Ein Player mit eingebautem Scrobbling braucht Pano nicht.",
+                "disconnectHeadline": "Gerät trennen",
+                "disconnectText": "Unter Mein Benutzerkonto → Vom Handy mitzählen trennst du ein Gerät mit einem Klick. Sein Token funktioniert dann sofort nicht mehr; was es schon gemeldet hat, bleibt in deinem Verlauf."
+            }
         }
     },
     "music": {
@@ -411,7 +519,8 @@
             "artists": "Künstler",
             "genres": "Genres",
             "songs": "Songs",
-            "allMusic": "Alle Musik"
+            "allMusic": "Alle Musik",
+            "continue": "Weiterhören"
         },
         "mode": {
             "label": "Anzeige-Modus",
@@ -421,8 +530,14 @@
             "tip": {
                 "latest": "Neueste — neuester Dateizeitstempel",
                 "popular": "Beliebt — von dir am häufigsten gespielt",
-                "random": "Zufällig — zufällige Auswahl"
-            }
+                "random": "Zufällig — zufällige Auswahl",
+                "recent": "Zuletzt gehört — Alben, die du zuletzt gespielt hast",
+                "audiobooks": "Hörbücher — die du gerade hörst",
+                "yearAgo": "Heute vor einem Jahr — was du an diesem Tag gehört hast"
+            },
+            "recent": "Zuletzt gehört",
+            "audiobooks": "Angefangene Hörbücher",
+            "yearAgo": "Heute vor einem Jahr"
         },
         "stats": {
             "label": {
@@ -617,7 +732,8 @@
             "copyHint": "Klick ins Feld, um den Link zu kopieren.",
             "copied": "Kopiert.",
             "failed": "Der Link konnte nicht erstellt werden.",
-            "tooMany": "Zu viele Links in kurzer Zeit. Versuch es gleich noch einmal."
+            "tooMany": "Zu viele Links in kurzer Zeit. Versuch es gleich noch einmal.",
+            "via": "Über eine App teilen"
         },
         "artist": {
             "tabs": {
@@ -651,6 +767,15 @@
                 "song": "Titel",
                 "playlist": "Wiedergabeliste"
             }
+        },
+        "continue": {
+            "chapter": "Kapitel",
+            "lastListened": "Zuletzt gehört",
+            "lastPlayed": "Zuletzt gespielt",
+            "playsThatDay": "Wiedergaben an diesem Tag",
+            "emptyRecent": "Du hast noch kein Album gehört.",
+            "emptyAudiobooks": "Du hörst gerade kein Hörbuch.",
+            "toHistory": "Zum Verlauf"
         }
     },
     "audiobooks": {

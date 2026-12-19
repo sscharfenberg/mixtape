@@ -30,6 +30,7 @@ import Modal from "Components/Modal/Modal.vue";
 import Icon from "Components/UI/Icon.vue";
 import { useClipboard } from "Composables/useClipboard";
 import { useToast } from "Composables/useToast";
+import { useWebShare } from "Composables/useWebShare";
 import type { MintedInvite } from "Types/invites";
 import { formatDateTime } from "Utils/formatting";
 
@@ -49,6 +50,14 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 const { copied, copy } = useClipboard();
+
+/**
+ * The share sheet, beside the copy field (useWebShare). Unlike the share dialog's, using it does
+ * NOT close this one: an invite's link is shown exactly once, and a share sheet resolves when a
+ * target app is picked — not when the message is actually sent — so a reader who backs out inside
+ * the messenger would otherwise have lost the link with no way to see it again.
+ */
+const webShare = useWebShare();
 const { addToast } = useToast();
 
 /** The two fields the mint takes — the same two `app:invite` does. */
@@ -194,10 +203,16 @@ async function copyLink(event: Event): Promise<void> {
                 <icon name="register" :size="1" />
                 <span>{{ t("dashboard.invites.create.submit") }}</span>
             </Button>
-            <Button v-else variant="default" type="button" @click="emit('close')">
-                <icon name="check" :size="1" />
-                <span>{{ t("dashboard.invites.create.done") }}</span>
-            </Button>
+            <template v-else>
+                <Button v-if="webShare.supported" variant="primary" type="button" @click="webShare.share(minted.url)">
+                    <icon name="share" :size="1" />
+                    <span>{{ t("music.share.via") }}</span>
+                </Button>
+                <Button variant="default" type="button" @click="emit('close')">
+                    <icon name="check" :size="1" />
+                    <span>{{ t("dashboard.invites.create.done") }}</span>
+                </Button>
+            </template>
         </template>
     </modal>
 </template>

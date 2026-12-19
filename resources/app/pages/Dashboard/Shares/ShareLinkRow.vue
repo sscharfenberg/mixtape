@@ -28,6 +28,7 @@
 import { useI18n } from "vue-i18n";
 import Icon from "Components/UI/Icon.vue";
 import { useClipboard } from "Composables/useClipboard";
+import { useWebShare } from "Composables/useWebShare";
 import type { ShareRow } from "Types/shares";
 
 const props = withDefaults(
@@ -63,6 +64,9 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const { copied, copy } = useClipboard();
+
+/** The share sheet — a live row's second way to send its link again, where the browser has one. */
+const webShare = useWebShare();
 
 /** The glyph for the subject — the one the app uses for that kind of thing everywhere else. */
 const iconOf = (kind: ShareRow["kind"]): string =>
@@ -144,6 +148,20 @@ const iconOf = (kind: ShareRow["kind"]): string =>
                 @click="copy(props.share.url)"
             >
                 <icon :name="copied ? 'check' : 'copy'" :size="1" />
+            </button>
+
+            <!-- The share sheet, beside copy and for the same reason, on a live row only. Drawn
+                 only where the browser HAS a sheet (most desktop browsers do not), so the row
+                 never carries a button that does nothing. -->
+            <button
+                v-if="!expired && webShare.supported"
+                type="button"
+                class="shares__copy shares__send"
+                v-tooltip="t('dashboard.shares.send.open')"
+                :aria-label="t('dashboard.shares.send.label', { name: props.share.name })"
+                @click="webShare.share(props.share.url)"
+            >
+                <icon name="share" :size="1" />
             </button>
 
             <!-- Icon only, with the subject in its accessible name: a column of identical
@@ -303,7 +321,8 @@ const iconOf = (kind: ShareRow["kind"]): string =>
     gap: map.get(s.$c-shares, "chip-gap");
 }
 
-/* THE COPY BUTTON — the revoke button's box exactly, fill included. Leaving it transparent is
+/* THE COPY BUTTON — and the share-sheet button beside it, which wears this class too (it is the
+   same kind of control on the same row) — the revoke button's box exactly, fill included. Leaving it transparent is
    the tempting alternative, on the argument that two equally loud controls make a reader read
    both before pressing either; what a finished row shows is the opposite — three controls in
    three different weights (a transparent glyph, a filled glyph, a pressable word) read as three

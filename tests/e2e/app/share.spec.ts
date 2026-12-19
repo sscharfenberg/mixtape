@@ -91,6 +91,28 @@ test.describe("sharing", () => {
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
     });
 
+    test("hands the link to the share sheet where the browser has one, and closes", async ({ page }) => {
+        // Headless Chromium has no share sheet, so one is put in place before the page loads —
+        // what is under test is the dialog's side: the button appears only where a sheet
+        // exists, hands over the link and nothing else, and the dialog closes once it is used.
+        await page.addInitScript(() => {
+            const shared: ShareData[] = [];
+            Object.assign(window, { __shared: shared });
+            Object.defineProperty(navigator, "share", { value: (data: ShareData) => (shared.push(data), Promise.resolve()) });
+            Object.defineProperty(navigator, "canShare", { value: () => true });
+        });
+        await openFirstRow(page, "/music/albums");
+
+        await page.locator(".share-button").click();
+        await expect(page.locator(".modal-dialog")).toBeVisible();
+        const link = await linkField(page).inputValue();
+
+        await page.getByRole("button", { name: "Über eine App teilen" }).click();
+
+        await expect(page.locator(".modal-dialog")).toBeHidden();
+        expect(await page.evaluate(() => (window as unknown as { __shared: ShareData[] }).__shared)).toStrictEqual([{ url: link }]);
+    });
+
     test("hands the same link back when the reader shares the same album again", async ({ page }) => {
         // Pressing twice must not mint twice — otherwise "My shares" fills with presses, and
         // a re-send would quietly reset the seven-day clock. Asserted here as well as in

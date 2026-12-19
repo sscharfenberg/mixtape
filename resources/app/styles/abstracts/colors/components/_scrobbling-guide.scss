@@ -1,0 +1,26 @@
+/******************************************************************************
+ * contextual color tokens — component:ScrobblingGuidePage.vue
+ * @type {Sass}
+ * The phone setup guide at /dashboard/scrobbling/guide.
+ *
+ * A SCREENSHOT GETS A FRAME, because both themes have a screenshot problem: a dark phone
+ * screen on the dark page has no edge, and a light settings screen on the light page has
+ * none either. The frame is the share row's edge, re-picked from the globals.
+ *
+ * The step KICKER ("Schritt 3") is the quiet ink a row's secondary line uses: it orders the
+ * page without competing with the title under it. The instance ADDRESS sits on a pip's fill,
+ * so it reads as a value to copy rather than as prose.
+ * Consumed as c.$c-scrobbling-guide via `@use "Abstracts/colors" as c;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "sass:color"; // https://sass-lang.com/documentation/modules/color
+@use "../global-color-tokens" as c;
+
+$scrobbling-guide: (
+    "figure-border": light-dark(
+            color.adjust(map.get(c.$grey, "slate"), $alpha: -0.25),
+            color.adjust(map.get(c.$grey, "charcoal"), $alpha: -0.25)
+        ),
+    "kicker": light-dark(map.get(c.$grey, "asher"), map.get(c.$grey, "iron")),
+    "address-background": light-dark(map.get(c.$grey, "mystic"), map.get(c.$grey, "ebony"))
+) !default;

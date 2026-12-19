@@ -122,4 +122,46 @@ describe("ShareModal", () => {
         expect(text()).not.toContain("Kopiert.");
         expect(text()).toContain("Klick ins Feld");
     });
+
+    describe("the share sheet", () => {
+        /** The footer's share-sheet button, if drawn. */
+        const shareButton = (): HTMLButtonElement | null =>
+            [...document.querySelectorAll<HTMLButtonElement>(".modal-dialog button")].find(
+                button => button.textContent?.includes("Über eine App teilen")
+            ) ?? null;
+
+        it("is not offered where the browser has none", () => {
+            vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
+
+            modal();
+
+            expect(shareButton()).toBeNull();
+        });
+
+        it("hands over the link alone and closes once it went somewhere", async () => {
+            const share = vi.fn().mockResolvedValue(undefined);
+            vi.stubGlobal("navigator", { share, canShare: () => true });
+
+            const wrapper = modal();
+            shareButton()!.click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            // only the URL: a title would be pasted into the chat in words the reader did not write
+            expect(share).toHaveBeenCalledExactlyOnceWith({ url: URL_ });
+            expect(wrapper.emitted("close")).toHaveLength(1);
+        });
+
+        it("stays open when the reader backs out of the sheet", async () => {
+            vi.stubGlobal("navigator", {
+                share: vi.fn().mockRejectedValue(new DOMException("cancelled", "AbortError")),
+                canShare: () => true
+            });
+
+            const wrapper = modal();
+            shareButton()!.click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(wrapper.emitted("close")).toBeUndefined();
+        });
+    });
 });

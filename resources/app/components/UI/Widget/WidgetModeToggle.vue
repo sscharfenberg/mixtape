@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="M extends WidgetMode">
 /******************************************************************************
  * WidgetModeToggle
  * The mode switch in a music Widget's title strip — one segmented pill of two
@@ -25,20 +25,25 @@ defineProps<{
     /** Unique radio-group name — distinct per widget so the page's toggles don't collide. */
     name: string;
     /** Modes to render as segments, left-to-right (e.g. `['latest','popular','random']`); a widget passes only the ones it supports. */
-    modes: WidgetMode[];
+    modes: M[];
 }>();
 
-const mode = defineModel<WidgetMode>({ required: true });
+const mode = defineModel<M>({ required: true });
 
 /**
  * The single source of truth mapping each mode to its sprite icon, so consumers
  * pick modes by name and the icon stays consistent everywhere: recent = latest,
- * hot = popular, shuffle = random.
+ * hot = popular, shuffle = random — and for the continue-listening card, album = the
+ * albums played last, audiobook = the books in progress, calendar = a year ago today.
  */
 const ICONS: Record<WidgetMode, string> = {
     latest: "recent",
     popular: "hot",
-    random: "shuffle"
+    random: "shuffle",
+    // the continue-listening card's three: what kind of thing each list holds
+    recent: "album",
+    audiobooks: "audiobook",
+    yearAgo: "calendar"
 };
 
 /**

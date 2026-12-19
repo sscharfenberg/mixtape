@@ -10,12 +10,23 @@
  *****************************************************************************/
 
 /**
- * The active segment of a widget's mode toggle. Every music widget offers all
- * three, and `popular` means the same thing on each: the entries THIS READER has
- * played, most listens first. A widget whose popular set comes back empty says
- * "not enough data" rather than showing the generic empty line.
+ * A browse widget's modes. The four browse widgets offer all three, and `popular` means the same
+ * thing on each: the entries THIS READER has played, most listens first. A widget whose popular
+ * set comes back empty says "not enough data" rather than showing the generic empty line.
  */
-export type WidgetMode = "latest" | "random" | "popular";
+export type BrowseMode = "latest" | "random" | "popular";
+
+/**
+ * The continue-listening card's modes — `recent` (the albums played last), `audiobooks` (the books
+ * in progress) and `yearAgo` (a year ago today).
+ */
+export type ContinueMode = "recent" | "audiobooks" | "yearAgo";
+
+/**
+ * Any segment of a widget's mode toggle. One union for both kinds of card, because the toggle,
+ * its persistence and its icon map are the same machinery; each card narrows it to its own set.
+ */
+export type WidgetMode = BrowseMode | ContinueMode;
 
 /**
  * The per-mode entry sets one widget receives. `popular` stays optional even
@@ -307,4 +318,35 @@ export interface CollectionStats {
     firstYear: number | null;
     /** The newest year any album carries, or null on the same condition as {@link firstYear}. */
     lastYear: number | null;
+}
+
+/** An album on the continue-listening card — one the reader played (ContinueListening::albums). */
+export interface ContinueAlbumEntry {
+    id: string;
+    name: string;
+    /** The album artist, or null for a record tagged without one. */
+    artist: string | null;
+    /** The reader's latest listen to it, as an ISO-8601 instant. */
+    playedAt: string;
+    /** How many listens the list counted — all of them, or that day's for `yearAgo`. */
+    plays: number;
+    href: string;
+}
+
+/** A book on the continue-listening card — one the reader is in the middle of. */
+export interface ContinueAudiobookEntry {
+    id: string;
+    name: string;
+    /** The chapter the bookmark is on. */
+    chapter: string;
+    /** When the bookmark last moved, as an ISO-8601 instant, or null if it never recorded one. */
+    listenedAt: string | null;
+    href: string;
+}
+
+/** Everything the continue-listening card is sent: one list per mode (App\Services\Music\ContinueListening). */
+export interface ContinueListening {
+    recent: ContinueAlbumEntry[];
+    audiobooks: ContinueAudiobookEntry[];
+    yearAgo: ContinueAlbumEntry[];
 }

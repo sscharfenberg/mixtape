@@ -1,0 +1,32 @@
+/******************************************************************************
+ * contextual size tokens — component:ScrobblingGuidePage.vue
+ * @type {Sass}
+ * The phone setup guide at /dashboard/scrobbling/guide: numbered steps, each with the
+ * screenshots it talks about.
+ *
+ * `figure-width` is the width a PHONE SCREENSHOT is drawn at — about a phone's own width, so
+ * the app's text in it reads at roughly the size it has on the device, and two fit side by
+ * side beside the step's text on a wide screen. The files are twice that wide, for a 2× display.
+ * `step-gap` is the air between two steps: more than between paragraphs, so a step reads as one
+ * block. Literals, like the share-links page's `block-margin`: layout thresholds, not steps of
+ * the scale.
+ * Consumed as s.$c-scrobbling-guide via `@use "Abstracts/sizes" as s;`.
+ *****************************************************************************/
+@use "sass:map"; // https://sass-lang.com/documentation/modules/map
+@use "../global-size-tokens" as s;
+
+$scrobbling-guide: (
+    "figure-width": 16.875rem,
+    // 270px at the 16px base — the screenshots are 540px wide
+    // a screenshot of a MixTape row, drawn at the row's own width on a phone
+    "row-width": 23.875rem,
+    "figure-gap": map.get(s.$padding, "portrait"),
+    "figure-border": map.get(s.$border, "base"),
+    "figure-radius": map.get(s.$radius, "featured"),
+    "step-gap": 2.5rem,
+    "paragraph-gap": map.get(s.$padding, "portrait"),
+    // the "Schritt n" kicker above a step's title, one rung down from it
+    "kicker-font-size": 0.85rem,
+    "address-padding": 0.15em 0.5ch,
+    "address-radius": map.get(s.$radius, "base")
+) !default;

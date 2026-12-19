@@ -43,7 +43,12 @@ const dashboard = (shares = false, canInvite = false, hasInvites = false, passke
             ...(passkeys
                 ? {
                       passkeys: [],
-                      passkeyAccount: { rpId: "mixtape.test", userId: "dXNlcg", name: "Ashaltiriak", displayName: "Ashaltiriak" }
+                      passkeyAccount: {
+                          rpId: "mixtape.test",
+                          userId: "dXNlcg",
+                          name: "Ashaltiriak",
+                          displayName: "Ashaltiriak"
+                      }
                   }
                 : {}),
             // `canInvite` (the shared CAPABILITY) and `hasInvites` (this page's own prop) decide the
@@ -84,7 +89,7 @@ describe("DashboardPage", () => {
         const wrapper = dashboard();
         const targets = wrapper.findAll(".sticky-nav a").map(link => link.attributes("href")!);
 
-        expect(targets).toHaveLength(6);
+        expect(targets).toHaveLength(7);
         for (const target of targets) {
             expect(wrapper.find(target).exists()).toBe(true);
         }
@@ -97,6 +102,7 @@ describe("DashboardPage", () => {
             "sharesSection",
             "invitesSection",
             "presetsSection",
+            "scrobblingSection",
             "passwordSection",
             "passkeysSection",
             "profileSection",
@@ -114,7 +120,7 @@ describe("DashboardPage", () => {
             const wrapper = dashboard(false);
 
             expect(wrapper.find("#sharesSection").exists()).toBe(false);
-            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(6);
+            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(7);
         });
 
         it("is drawn FIRST for a reader who has, with a jump-link to match", () => {
@@ -146,6 +152,7 @@ describe("DashboardPage", () => {
                 .map(link => link.text())
         ).toStrictEqual([
             translate("dashboard.page.nav.presets"),
+            translate("dashboard.page.nav.scrobbling"),
             translate("dashboard.page.nav.password"),
             translate("dashboard.page.nav.passkeys"),
             translate("dashboard.page.nav.profile"),
@@ -156,12 +163,15 @@ describe("DashboardPage", () => {
 
     it("heads the page with the dashboard title and one crumb that leads nowhere", () => {
         expect(dashboard().text()).toContain(translate("dashboard.page.title"));
-        expect(getLayoutProps().breadcrumbs).toStrictEqual([{ labelKey: "dashboard.page.title", icon: "user-settings" }]);
+        expect(getLayoutProps().breadcrumbs).toStrictEqual([
+            { labelKey: "dashboard.page.title", icon: "user-settings" }
+        ]);
     });
 
-    it("renders all six settings sections, not just the ones the nav names", () => {
+    it("renders all seven settings sections, not just the ones the nav names", () => {
         const wrapper = dashboard();
 
+        expect(wrapper.findComponent({ name: "DashboardScrobbling" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "DashboardPassword" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "DashboardPasskeys" }).exists()).toBe(true);
         expect(wrapper.findComponent({ name: "DashboardProfile" }).exists()).toBe(true);
@@ -180,13 +190,14 @@ describe("DashboardPage", () => {
         expect(
             [
                 "DashboardExportPresets",
+                "DashboardScrobbling",
                 "DashboardPassword",
                 "DashboardPasskeys",
                 "DashboardProfile",
                 "TwoFactor",
                 "DeleteAccount"
             ].map(name => wrapper.findComponent({ name }).props("align"))
-        ).toStrictEqual(["right", "left", "right", "left", "right", "left"]);
+        ).toStrictEqual(["right", "left", "right", "left", "right", "left", "right"]);
     });
 
     describe("on an instance with passkeys switched off", () => {
@@ -195,7 +206,7 @@ describe("DashboardPage", () => {
 
             expect(wrapper.findComponent({ name: "DashboardPasskeys" }).exists()).toBe(false);
             expect(wrapper.find('.sticky-nav a[href="#passkeysSection"]').exists()).toBe(false);
-            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(5);
+            expect(wrapper.findAll(".sticky-nav a")).toHaveLength(6);
         });
 
         it("keeps the alternation unbroken without it", () => {
@@ -204,10 +215,15 @@ describe("DashboardPage", () => {
             const wrapper = dashboard(false, false, false, false);
 
             expect(
-                ["DashboardExportPresets", "DashboardPassword", "DashboardProfile", "TwoFactor", "DeleteAccount"].map(
-                    name => wrapper.findComponent({ name }).props("align")
-                )
-            ).toStrictEqual(["right", "left", "right", "left", "right"]);
+                [
+                    "DashboardExportPresets",
+                    "DashboardScrobbling",
+                    "DashboardPassword",
+                    "DashboardProfile",
+                    "TwoFactor",
+                    "DeleteAccount"
+                ].map(name => wrapper.findComponent({ name }).props("align"))
+            ).toStrictEqual(["right", "left", "right", "left", "right", "left"]);
         });
     });
 
@@ -236,6 +252,7 @@ describe("DashboardPage", () => {
                 const run = [
                     "DashboardInvites",
                     "DashboardExportPresets",
+                    "DashboardScrobbling",
                     "DashboardPassword",
                     "DashboardPasskeys",
                     "DashboardProfile",
@@ -247,7 +264,7 @@ describe("DashboardPage", () => {
                 return run;
             };
 
-            expect(sides(false)).toStrictEqual(["right", "left", "right", "left", "right", "left", "right"]);
+            expect(sides(false)).toStrictEqual(["right", "left", "right", "left", "right", "left", "right", "left"]);
             expect(sides(true)).toStrictEqual(sides(false));
         });
 

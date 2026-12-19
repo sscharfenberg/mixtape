@@ -14,6 +14,8 @@ use App\Http\Controllers\Dashboard\ExportPresetDefaultController;
 use App\Http\Controllers\Dashboard\ExportPresetDeleteController;
 use App\Http\Controllers\Dashboard\ExportPresetsController;
 use App\Http\Controllers\Dashboard\InvitesController;
+use App\Http\Controllers\Dashboard\ScrobblingController;
+use App\Http\Controllers\Dashboard\ScrobblingGuideController;
 use App\Http\Controllers\Dashboard\SharesController;
 use App\Http\Controllers\Dev\AudioProbeController;
 use App\Http\Controllers\Dev\IconsController;
@@ -57,6 +59,7 @@ use App\Http\Controllers\Playlists\PlaylistTrackOrderController;
 use App\Http\Controllers\Playlists\PlaylistTracksController;
 use App\Http\Controllers\PlaylistsController;
 use App\Http\Controllers\Ratings\RatingController;
+use App\Http\Controllers\Scrobbling\ScrobbleTokenController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Shares\ShareController;
 use App\Http\Controllers\Shares\ShareCoverController;
@@ -118,6 +121,13 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
         // former admin withdrawing what they sent — and the page refuses anybody else
         // (ShowInvitesRequest, User::mayOpenInvites).
         Route::get('/dashboard/invites', InvitesController::class)->name('dashboard.invites');
+
+        // The devices that scrobble to this account, and where one is connected or revoked
+        // (docs/scrobbling.md). A dashboard subpage for the share list's reason, with the setup
+        // guide one level below it. Neither prefetches from the dashboard: the first carries a mint
+        // dialog (CLAUDE.md → never prefetch a link to a form).
+        Route::get('/dashboard/scrobbling', ScrobblingController::class)->name('dashboard.scrobbling');
+        Route::get('/dashboard/scrobbling/guide', ScrobblingGuideController::class)->name('dashboard.scrobbling.guide');
 
         /*
          * THE READER'S .m3u EXPORT PRESETS — a named device ("MacBook", "Auto") holding the
@@ -594,6 +604,21 @@ Route::middleware(array_filter(['auth', Features::enabled(Features::emailVerific
             ->whereUuid('invite')
             ->middleware('throttle:30,1,invite-revoke')
             ->name('invites.destroy');
+
+        // Connect a device to the scrobble endpoint — answers JSON carrying the token, which is
+        // shown once and stored only as a hash, so it must not travel through the session (the
+        // invite's reasoning, ScrobbleTokenController). Ten a minute: a reader connects a phone
+        // now and then, and the ceiling bounds what a stolen session could leave behind.
+        Route::post('/scrobble-tokens', [ScrobbleTokenController::class, 'store'])
+            ->middleware('throttle:10,1,scrobble-token-create')
+            ->name('scrobble-tokens.store');
+
+        // Revoke one — the device's next submission is refused. Only its owner may, and anybody
+        // else's id answers 404 (DestroyScrobbleTokenRequest).
+        Route::delete('/scrobble-tokens/{scrobbleToken}', [ScrobbleTokenController::class, 'destroy'])
+            ->whereUuid('scrobbleToken')
+            ->middleware('throttle:30,1,scrobble-token-revoke')
+            ->name('scrobble-tokens.destroy');
 
         // Give a song, an album or an audiobook stars, or take them back. JSON both ways: a
         // press changes three numbers on a page, and an Inertia visit would re-render the whole

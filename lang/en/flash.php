@@ -107,6 +107,11 @@ return [
         'renewed' => 'The link works again — for :days days from now.',
     ],
 
+    'scrobbleToken' => [
+        // Names the device: the list it vanished from no longer can.
+        'revoked' => '“:name” is disconnected — that device no longer reports listens.',
+    ],
+
     'invite' => [
         // Names no invite: the dialog just before it said which, and the row is gone.
         'revoked' => 'The invite has been withdrawn — its link no longer registers anybody.',

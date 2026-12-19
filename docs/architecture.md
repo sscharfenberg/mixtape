@@ -23,9 +23,12 @@ Three of those are load-bearing enough to state as rules:
 
 - **There is no REST API, and adding one is not the way to solve a problem here.** Controllers render
   Inertia pages; pages that need more data ask for it with a partial reload (`router.reload({ only:
-  [...] })`). The three endpoints that answer JSON do so for a specific reason each — minting a share
-  link, syncing the player state, and the search typeahead — and every one of those reasons is that an
-  Inertia visit would re-render the page component under a reader who is mid-interaction.
+  [...] })`). The endpoints that answer the app's own pages in JSON do so for a specific reason each —
+  minting a share link, an invite or a device token, syncing the player state, the search typeahead —
+  and every one of those reasons is that an Inertia visit would re-render the page component under a
+  reader who is mid-interaction. **The one machine-facing API** is the ListenBrainz-compatible scrobble
+  endpoint under `/api/listenbrainz` ([`scrobbling.md`](scrobbling.md)): a scrobbler app on a phone
+  speaks that protocol and nothing else, so it is answered in it, statelessly, with a device token.
 - **No client-side routing.** A URL is a server route; the browser's address bar is server state.
 - **No global store.** Where state has to outlive a page — the play queue, toasts, the tooltip layer —
   it lives in a module-level `ref` inside a composable. That is enough for this app and it keeps the

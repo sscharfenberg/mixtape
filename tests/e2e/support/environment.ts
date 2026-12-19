@@ -463,7 +463,13 @@ export const SPEC_USERS = {
      * signs in on its own, at PASSKEY_ORIGIN, like `logout` does: the session minted for it
      * here lives on 127.0.0.1 and is never used.
      */
-    passkeys: "spec-passkeys"
+    passkeys: "spec-passkeys",
+    /*
+     * Connected devices are rows on the account, and the listens its spec sends through one land
+     * in the history, the device's counts and the Music page's continue card — all of them the
+     * reader's own, so all of them asserted on an account nobody else plays on.
+     */
+    scrobbling: "spec-scrobbling"
 } as const;
 
 /** Where a spec account's signed-in session is parked by the setup project. */
