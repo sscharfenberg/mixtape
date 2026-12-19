@@ -97,8 +97,8 @@ const legendItems = computed(() => {
 
 /**
  * The note under the passkey button: what the browser will ask for, then where a passkey comes
- * from. Framed (FormLegend) rather than bare text, so it reads as one note and stays legible
- * over the button's glow.
+ * from. Framed (FormLegend) rather than bare text, so it reads as one note, and opaque, so the
+ * button's halo right above it does not shine through the text.
  */
 const passkeyNotes = [
     { slot: "how", icon: "info" },
@@ -252,7 +252,7 @@ const submitLabel = computed(() => {
                 <span>{{ passkeyProcessing ? t("auth.login.submitting") : t("auth.login.passkey.button") }}</span>
             </Button>
             <template #text>
-                <form-legend :items="passkeyNotes">
+                <form-legend :items="passkeyNotes" :has-transparency="false">
                     <template #how>{{ t("auth.login.passkey.hint") }}</template>
                     <template #setup>{{ t("auth.login.passkey.setup") }}</template>
                 </form-legend>

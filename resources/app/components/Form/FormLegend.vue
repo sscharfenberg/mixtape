@@ -7,17 +7,27 @@
  * list and conditionally fill slots (e.g. a 2FA hint that only appears once
  * 2FA is required). An optional `modifier` class (e.g. "warning") recolours a
  * single item without affecting the others.
+ *
+ * The box is see-through by default, so the page behind it shows faintly — the
+ * look every form's legend shares. `hasTransparency: false` makes it opaque, for
+ * a legend that sits over something that would otherwise shine through its text:
+ * the login page's passkey note, right under the neon button's halo.
  *****************************************************************************/
 import Icon from "Components/UI/Icon.vue";
 
-defineProps<{
-    /** One entry per legend item: which named slot fills it, its icon, and an optional state modifier class. */
-    items: { slot: string; icon: string; modifier?: string }[];
-}>();
+withDefaults(
+    defineProps<{
+        /** One entry per legend item: which named slot fills it, its icon, and an optional state modifier class. */
+        items: { slot: string; icon: string; modifier?: string }[];
+        /** Whether the box lets the page behind it shine through; false for an opaque one. */
+        hasTransparency?: boolean;
+    }>(),
+    { hasTransparency: true }
+);
 </script>
 
 <template>
-    <ul class="form-legend">
+    <ul class="form-legend" :class="{ 'form-legend--opaque': !hasTransparency }">
         <template v-for="item in items" :key="item.slot">
             <li v-if="$slots[item.slot]" :class="item.modifier ? item.modifier : undefined">
                 <icon :name="item.icon" />
@@ -50,6 +60,10 @@ defineProps<{
 
         list-style: none;
         border-radius: map.get(s.$c-legend, "radius");
+
+        &--opaque {
+            background-color: map.get(c.$c-legend, "background-opaque");
+        }
 
         > li {
             display: flex;

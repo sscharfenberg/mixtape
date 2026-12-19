@@ -209,6 +209,10 @@ describe("LoginPage", () => {
             const note = wrapper.findAll(".form-row").find(row => row.text().includes(translate("auth.login.passkey.button")))!;
             const lines = note.findAll(".form-legend li").map(line => line.text());
             expect(lines).toStrictEqual([translate("auth.login.passkey.hint"), translate("auth.login.passkey.setup")]);
+            // Opaque, so the halo right above it does not shine through — the form's own legend
+            // at the top keeps the see-through look every legend has.
+            expect(note.find(".form-legend").classes()).toContain("form-legend--opaque");
+            expect(wrapper.find(".form-legend").classes()).not.toContain("form-legend--opaque");
         });
 
         it("offers no passkey row while the feature is off", async () => {

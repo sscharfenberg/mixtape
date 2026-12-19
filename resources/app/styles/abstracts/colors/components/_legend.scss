@@ -4,7 +4,9 @@
  * the default (unmodified) item is a neutral grey box; "warning" / "error" /
  * "success" modifiers recolour a single item from the shared $state map (an
  * alpha-only tweak on the state colour per CLAUDE.md's colour-token rules — no
- * new hue is minted here).
+ * new hue is minted here). "background-opaque" is the same white / black with
+ * no alpha, for a legend that sits over something that must not shine through
+ * (FormLegend's `hasTransparency: false`).
  * consumed as c.$c-legend via `@use "Abstracts/colors" as c;`.
  *****************************************************************************/
 @use "sass:map"; // https://sass-lang.com/documentation/modules/map
@@ -20,6 +22,7 @@ $legend: (
             color.adjust(map.get(c.$grey, "white"), $alpha: -0.25),
             color.adjust(map.get(c.$grey, "black"), $alpha: -0.25)
         ),
+    "background-opaque": light-dark(map.get(c.$grey, "white"), map.get(c.$grey, "black")),
     "surface": light-dark(map.get(c.$grey, "abbey"), map.get(c.$grey, "fog")),
     "warning": (
         "background": light-dark(
