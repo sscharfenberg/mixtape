@@ -21,6 +21,12 @@
  *
  * A BROWSER THAT CANNOT DO WEBAUTHN gets the list (a passkey made elsewhere can still be renamed
  * or removed from here) and a sentence instead of the button — never a button that cannot work.
+ *
+ * ON ANDROID, a line names Chrome's "autofill using another service" setting. Without it Chrome
+ * never asks a password manager other than Google's, even one Android lists as the preferred
+ * service: the reader's synced passkey is missing at sign-in, and adding one offers only another
+ * device or a security key. Nothing on the page could tell them why, and the app cannot see the
+ * setting, so it is said to every Android reader rather than to none.
  *****************************************************************************/
 import { usePage } from "@inertiajs/vue3";
 import { browserSupportsWebAuthn } from "@simplewebauthn/browser";
@@ -63,6 +69,8 @@ const confirmedFor = computed<number>(() => page.props.passwordConfirmSeconds ??
 
 /** Whether this browser can make a passkey at all; false until mounted (no WebAuthn on the server). */
 const supported = ref(false);
+/** Whether the page runs on Android, where Chrome's own setting decides which manager it asks. */
+const android = ref(false);
 
 /** The passkey whose rename dialog is open. */
 const renaming = ref<Passkey | null>(null);
@@ -74,12 +82,14 @@ const pending = ref<(() => Promise<PasskeyActionResult>) | null>(null);
 const confirming = ref(false);
 
 /**
- * Legend lines: the intro always; the two-factor note only for a reader who has 2FA on; and a
- * sentence in place of the button for a browser that cannot make a passkey.
+ * Legend lines: the intro always; the two-factor note only for a reader who has 2FA on; the
+ * Chrome setting on an Android browser that can make a passkey (where the setting matters);
+ * and a sentence in place of the button for a browser that cannot.
  */
 const legendItems = computed(() => {
     const items = [{ slot: "intro", icon: "info" }];
     if (page.props.twoFactorEnabled === true) items.push({ slot: "twoFactor", icon: "security" });
+    if (supported.value && android.value) items.push({ slot: "android", icon: "smartphone" });
     if (!supported.value) items.push({ slot: "unsupported", icon: "warning" });
     return items;
 });
@@ -132,6 +142,7 @@ const onPasswordClosed = (): void => {
 
 onMounted(() => {
     supported.value = browserSupportsWebAuthn();
+    android.value = /Android/i.test(navigator.userAgent);
     if (!supported.value) return;
     // Keep the password manager's copy of the account name in step (Signal API). Safe from a
     // restored page — see usePasskeyManagement.
@@ -154,6 +165,7 @@ onMounted(() => {
         <form-legend :items="legendItems">
             <template #intro>{{ t("dashboard.passkeys.intro") }}</template>
             <template #twoFactor>{{ t("dashboard.passkeys.twoFactor") }}</template>
+            <template #android>{{ t("dashboard.passkeys.android") }}</template>
             <template #unsupported>{{ t("dashboard.passkeys.unsupported") }}</template>
         </form-legend>
 

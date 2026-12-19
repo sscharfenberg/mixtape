@@ -221,4 +221,45 @@ describe("DashboardPasskeys", () => {
         // …and the list, because a passkey made elsewhere can still be renamed or removed here.
         expect(wrapper.find(".passkeys__row").exists()).toBe(true);
     });
+
+    describe("the Chrome note for Android", () => {
+        /** A phone's Chrome, and a desktop's, as `navigator.userAgent` reports them. */
+        const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+        const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+
+        /** Pretend the page runs in the given browser. */
+        const runningIn = (userAgent: string) => vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("names Chrome's setting on Android, where it decides whether the password manager is asked", async () => {
+            runningIn(ANDROID);
+            answers["GET /user/passkeys/options"] = [() => Response.json({ challenge: "c" })];
+            const wrapper = section();
+            await flushPromises();
+
+            expect(wrapper.text()).toContain(translate("dashboard.passkeys.android"));
+        });
+
+        it("says nothing about it on a desktop", async () => {
+            runningIn(MAC);
+            answers["GET /user/passkeys/options"] = [() => Response.json({ challenge: "c" })];
+            const wrapper = section();
+            await flushPromises();
+
+            expect(wrapper.text()).not.toContain(translate("dashboard.passkeys.android"));
+        });
+
+        it("says nothing about it where the browser cannot make a passkey at all", async () => {
+            runningIn(ANDROID);
+            webauthn.browserSupportsWebAuthn.mockReturnValue(false);
+            const wrapper = section();
+            await flushPromises();
+
+            expect(wrapper.text()).not.toContain(translate("dashboard.passkeys.android"));
+            expect(wrapper.text()).toContain(translate("dashboard.passkeys.unsupported"));
+        });
+    });
 });

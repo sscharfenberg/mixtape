@@ -192,6 +192,7 @@
             "headline": "Passkeys",
             "intro": "Mit einem Passkey meldest du dich per Fingerabdruck, Gesichtserkennung oder Geräte-PIN an, statt dein Passwort einzutippen. Dein Passwort bleibt gültig – ein Passkey ist ein zusätzlicher, schnellerer Weg hinein.",
             "twoFactor": "Bei einer Anmeldung mit Passkey fragen wir nicht nach dem Einmalkennwort: Der Passkey braucht dein Gerät und deinen Fingerabdruck oder deine PIN – das sind schon zwei Faktoren.",
+            "android": "Android mit einem anderen Passwortmanager als dem von Google (etwa Enpass, Bitwarden oder 1Password): Schalte in Chrome unter Einstellungen → Autofill-Dienste das automatische Ausfüllen mit einem anderen Dienst ein und starte Chrome neu. Sonst fragt Chrome deinen Passwortmanager nie – beim Anmelden fehlt dein Passkey, und beim Hinzufügen bietet das Handy nur ein anderes Gerät oder einen Sicherheitsschlüssel an.",
             "unsupported": "Dieser Browser kann keine Passkeys erstellen. Vorhandene kannst du hier trotzdem umbenennen oder entfernen.",
             "listLabel": "Deine Passkeys",
             "add": "Passkey hinzufügen",

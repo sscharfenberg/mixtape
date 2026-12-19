@@ -135,6 +135,12 @@ while the feature is on.
 - **Removing asks first**, names the passkey (a list of similar rows is where a per-row button hits the
   neighbour of the one meant), says the password keeps working, and says where to delete the passkey
   if the device still offers it afterwards.
+- **On Android, a line names Chrome's "Autofill using another service" setting** (Settings →
+  Autofill services). Without it Chrome never asks a password manager other than Google's, even one
+  Android lists as the preferred service: a passkey synced from another device is missing at sign-in,
+  and adding one offers only another device or a security key, because no app on the phone answers.
+  The app cannot read the setting, so every Android reader in a browser that can make a passkey sees
+  the line (`/Android/` in the user agent).
 - **A browser that cannot do WebAuthn** gets the list (a passkey made elsewhere can still be renamed or
   removed) and a sentence instead of the button — never a button that cannot work.
 - **A password manager that already holds a passkey for this account** refuses a second one (the

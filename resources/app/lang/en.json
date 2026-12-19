@@ -192,6 +192,7 @@
             "headline": "Passkeys",
             "intro": "With a passkey you sign in with your fingerprint, face or device PIN instead of typing your password. Your password keeps working – a passkey is an additional, faster way in.",
             "twoFactor": "Signing in with a passkey does not ask for your one-time code: a passkey needs your device and your fingerprint or PIN, which are already two factors.",
+            "android": "Android with a password manager other than Google's (such as Enpass, Bitwarden or 1Password): in Chrome, go to Settings → Autofill services, choose “Autofill using another service” and restart Chrome. Otherwise Chrome never asks your password manager – your passkey is missing when you sign in, and adding one offers only another device or a security key.",
             "unsupported": "This browser cannot create passkeys. You can still rename or remove existing ones here.",
             "listLabel": "Your passkeys",
             "add": "Add a passkey",
