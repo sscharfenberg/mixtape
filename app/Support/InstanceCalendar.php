@@ -157,6 +157,27 @@ final readonly class InstanceCalendar
     }
 
     /**
+     * Today on this instance's calendar, `YYYY-MM-DD` — what "this week" and "last month" are
+     * counted from. Through `now()`, so a test's `travelTo` reaches it.
+     */
+    public function today(): string
+    {
+        return now($this->timezone)->format('Y-m-d');
+    }
+
+    /**
+     * The Unix second at which local day `$day` begins — how a window or a bar of a chart is
+     * named to a client that speaks timestamps (the scrobbler's charts), from the same local
+     * midnight a stored-time range is cut at.
+     *
+     * @param  string  $day  a local calendar day, `YYYY-MM-DD`
+     */
+    public function timestamp(string $day): int
+    {
+        return $this->midnight($day)->getTimestamp();
+    }
+
+    /**
      * A stored instant as an immutable in the instance's zone. A string is read in `app.timezone`
      * (the zone it was written in); one that carries its own offset keeps it, which is PHP's rule.
      */

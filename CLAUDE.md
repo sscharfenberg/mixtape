@@ -416,7 +416,8 @@ instance, written for someone else's server.
   **Same grain as every other count** — a listen per track played, an artist via `ArtistCredits`, a
   chapter is time but never a song — and **audiobooks rank by seconds**, not listens. Months,
   busiest day and streak come from ONE read of the year's listens bucketed into local days, so they
-  cannot disagree; rankings break ties on name then id. The month
+  cannot disagree; rankings break ties on name then id, and live in `ListeningRankings` (any window
+  of time), which the phone's charts read too — never re-derive a ranking beside it. The month
   chart measures TIME and pins its peak label inwards at either end of the year (centred over
   December it overflowed a phone's card).
 
@@ -546,7 +547,12 @@ instance, written for someone else's server.
   or title + album + length; never fuzzy) — anything else is counted on the token and dropped, and
   the guide says so up front. A retry is one listen (same file, same second, same reader). The read
   endpoints answer for the token's OWNER only, with one identical 404 for every other name. Pano's
-  JSON reader rejects a listen missing ANY declared key, nulls included. `submit-listens` is in
+  JSON reader rejects a listen missing ANY declared key, nulls included. **Pano's Charts screen**
+  (`stats/user/{name}/artists|releases|recordings|listening-activity`) reads the YEAR PAGE'S OWN
+  rankings (`ListeningRankings`) over a ListenBrainz `range` on the instance's calendar
+  (`ListenBrainzRange`, `ListeningStats`); the activity is the PICKED period alone, never
+  ListenBrainz's previous-plus-current pair, because Pano draws every bar in one row. Any error from
+  a custom server — a 404 included — shows Pano's "this API may not be supported". `submit-listens` is in
   the WAF's body-not-inspected rule 10001: a big offline-cache flush passes 1,000 JSON arguments.
 - [`docs/passkeys.md`](docs/passkeys.md) — passkeys: autofill on the name field plus a button, sharing
   ONE challenge. **Both buttons (login AND dashboard add) reach the browser's dialog with NOTHING

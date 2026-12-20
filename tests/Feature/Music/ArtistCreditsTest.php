@@ -7,6 +7,7 @@ use App\Models\Artist;
 use App\Models\Collection;
 use App\Models\Play;
 use App\Models\Playlist;
+use App\Models\ScrobbleToken;
 use App\Models\Share;
 use App\Models\Track;
 use App\Models\User;
@@ -23,8 +24,8 @@ use Tests\TestCase;
  * features narrow to an artist — the detail page's hero and its songs tab, the hero's Play,
  * the artists listing, the Music page's widget, "add this artist to a playlist", a listing's
  * ticked rows, a share link, the play counts printed beside all of them, the search's runtime
- * pip, and the reader's year in listening, which ranks artists by those same listens — and each one
- * has its own feature test that would stay green while the definition drifted underneath it.
+ * pip, and the reader's year in listening and a scrobbler's charts, which rank artists by those
+ * same listens — and each one has its own feature test that would stay green while the definition drifted underneath it.
  * The way that shows up to a reader is a number contradicting the table beneath it, or a share
  * link whose player stops silently on one song out of ninety.
  *
@@ -246,7 +247,7 @@ class ArtistCreditsTest extends TestCase
     {
         // A tile counting listens the "songs" tile beside it does not count is arithmetic a
         // reader cannot reproduce (PlayCounts states the rule).
-        $reader = User::factory()->create();
+        $reader = User::factory()->create(['name' => 'Reader']);
         $housemate = User::factory()->create();
 
         Play::factory()->count(2)->create(['track_id' => $this->feature->id, 'user_id' => $reader->id]);
@@ -281,6 +282,14 @@ class ArtistCreditsTest extends TestCase
                 ->where('listening.topArtists', fn ($top) => collect($top)->firstWhere('id', $this->artist->id)['plays'] === 2)
                 ->where('listening.totals.artists', 3)
             );
+
+        // …and the phone's chart for this year, which is the same ranking over the same window.
+        $chart = $this->getJson('/api/listenbrainz/1/stats/user/Reader/artists?range=this_year', [
+            'Authorization' => 'token '.ScrobbleToken::mint($reader, 'Pixel')['plaintext'],
+        ])->json('payload');
+
+        $this->assertSame(2, collect($chart['artists'])->firstWhere('artist_name', $this->artist->name)['listen_count']);
+        $this->assertSame(3, $chart['total_artist_count']);
     }
 
     public function test_a_track_credited_both_ways_is_never_counted_twice(): void

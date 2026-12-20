@@ -591,7 +591,9 @@ could only tell it so. The page itself still answers, with an empty state, for a
 rows **summed by calendar year** rather than listed — listening time, listens, different songs and
 artists, days, the longest run of consecutive days, the busiest day, a column per month, and five
 top-five lists. `App\Services\History\ListeningYear` computes all of it; the controller only
-picks the year. Without one in the URL it opens on the current year if that has listening, else
+picks the year. Its rankings are `App\Services\History\ListeningRankings`, queries over any window
+of time, which a phone's charts read too ([`scrobbling.md`](scrobbling.md) → *Charts*) — so the
+phone's "this year" and this page list the same names in the same order. Without one in the URL it opens on the current year if that has listening, else
 the latest year that does — in early January last year is the interesting one. "Current" is the
 instance's calendar too: at 00:30 on New Year's Day in Berlin it is already the new year, while UTC
 is still in the old one.

@@ -42,13 +42,17 @@ All under `/api/listenbrainz/1`, all behind **`throttle:120,1,listenbrainz`** �
 whole endpoint, keyed by address, and it runs before any token is read, so it also bounds a stranger
 guessing tokens.
 
-| Route                           | Answers                                                                     |
-| ------------------------------- | --------------------------------------------------------------------------- |
-| `GET  validate-token`           | `{valid, user_name}` — Pano's "Verify" button. An unknown token is `valid: false`, not a 401 |
-| `POST submit-listens`           | `{status: "ok"}` — the listens, below                                       |
-| `GET  user/{name}/listens`      | the owner's newest plays, newest first (`count` 1–1000, `min_ts`, `max_ts`) |
-| `GET  user/{name}/listen-count` | the owner's total plays                                                     |
-| `GET  user/{name}/playing-now`  | always empty                                                                |
+| Route                                       | Answers                                                                     |
+| ------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET  validate-token`                       | `{valid, user_name}` — Pano's "Verify" button. An unknown token is `valid: false`, not a 401 |
+| `POST submit-listens`                       | `{status: "ok"}` — the listens, below                                       |
+| `GET  user/{name}/listens`                  | the owner's newest plays, newest first (`count` 1–1000, `min_ts`, `max_ts`) |
+| `GET  user/{name}/listen-count`             | the owner's total plays                                                     |
+| `GET  user/{name}/playing-now`              | always empty                                                                |
+| `GET  stats/user/{name}/artists`            | the owner's most-heard artists in a period (`range`, `count`, `offset`)     |
+| `GET  stats/user/{name}/releases`           | … albums                                                                    |
+| `GET  stats/user/{name}/recordings`         | … songs                                                                     |
+| `GET  stats/user/{name}/listening-activity` | the owner's listens across a period, one bar at a time (`range`)            |
 
 Everything but `validate-token` sits behind `AuthenticateScrobbleToken`, which reads
 `Authorization: Token <token>` (the scheme matched without regard to case — Pano sends `token`),
@@ -57,8 +61,9 @@ and hands the owner on through the request's user resolver.
 
 ### What the app can read back
 
-Pano's home screen lists the account's recent listens and its total. MixTape answers both **for the
-token's owner only**: `{name}` must be the owner's own account name (`ShowListensRequest`), compared
+Pano's home screen lists the account's recent listens and its total, and its Charts screen the
+account's top artists, albums and songs and its listening activity. MixTape answers all of them **for
+the token's owner only**: `{name}` must be the owner's own account name (`AuthorizesTokenOwner`), compared
 without regard to case as sign-in compares it, and any other name — a real one or a made-up one —
 answers the **same** 404 `Cannot find user`, so the endpoint cannot be used to find out which account
 names exist. `{name}` takes any characters (`->where('user', '.+')`), because an account name may hold
@@ -73,6 +78,47 @@ then the record's album artist, when there is none), its album, its title, its l
 **every key Pano declares, nulls included** (`recording_msid`, `mbid_mapping`), because Pano's JSON
 reader refuses a listen that leaves one out. `playing-now` is always empty: nothing here knows what
 the phone is playing, and the browser's own player is not a listen until it is heard.
+
+### Charts
+
+Pano's Charts screen asks for four things per period: the artists, albums and songs heard most
+(`stats/user/{name}/artists|releases|recordings`, paged with `count` and `offset`) and the listening
+activity across the period (`…/listening-activity`). `UserStatsController` answers them, and **a
+route it could not read would greet the reader with "this API may not be supported by the server"**
+— Pano shows that for any error or unreadable answer from a server of its user's choosing. It asks
+for the activity only once the artists chart has a first page.
+
+**The rankings are the year page's** (`App\Services\History\ListeningRankings`, shared with
+`ListeningYear`) over the window the period names, so the phone's "this year" and `/history/year`
+list the same names in the same order. That carries the app's definitions with it: an artist is
+credited as performer and album artist both (`ArtistCredits`), a chapter is listening but never a
+song, and a tie breaks on the name and then the id — a total order, which is what lets a chart page
+with an offset without repeating or skipping an entry. An album with no album artist names an empty
+one, because Pano requires the field; no entry carries a MusicBrainz id, because the library keeps
+none, so Pano shows no cover art for them.
+
+**The periods are ListenBrainz's** (`App\Enums\ListenBrainzRange`, `range` on the wire, all time
+when absent): a `this_…` range is the period today falls in, the bare words — `week`, `month`,
+`quarter`, `half_yearly`, `year` — the whole period before it, and `all_time` every calendar year
+from the first listen's. Weeks start on Monday, and every edge is a local midnight on **the
+instance's calendar** (`InstanceCalendar`, via `App\Services\Scrobbling\ListeningStats`), the one
+the history pages cut their days at.
+
+**The activity is the picked period alone**, in ListenBrainz's bar sizes: a day for a week, a month
+or a quarter, a month for half a year or a year, a year for all time, with zeros for days still to
+come. The sizes are not ours to choose: Pano derives the chart's unit from the range rather than from
+the bars — it titles a quarter's axis "days" and names each bar after the day it starts on — so a
+week-long bar would read as one day's listening (its chart scrolls, so ninety-odd bars are fine).
+ListenBrainz sends the period before as well, for a comparison its own site overlays; Pano draws
+every bar it receives in one row, so there that half would read as listening inside the picked
+period. Every listen counts here, a
+chapter's too — it is how much the reader listened, the same figure as the year page's months. Pano
+names the bars itself from their timestamps in the phone's language; each also carries
+ListenBrainz's English name for a client that does not.
+
+Everything is worked out per request, where ListenBrainz precomputes: a reader's listens are hundreds
+to a few thousand rows, and a cache would only hide a listen just sent from the chart a reader opens
+to check it. `last_updated` is therefore the time of the answer.
 
 ## Receiving listens
 

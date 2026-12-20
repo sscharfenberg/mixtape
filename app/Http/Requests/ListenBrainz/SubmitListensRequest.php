@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\ListenBrainz;
 
-use App\Http\Responses\ListenBrainzResponse;
+use App\Http\Requests\ListenBrainz\Concerns\RefusesAsListenBrainz;
 use Carbon\CarbonImmutable;
-use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * One submission from a scrobbler — `POST /api/listenbrainz/1/submit-listens`, in the body
@@ -24,12 +21,12 @@ use Symfony\Component\HttpFoundation\Response;
  * WHO MAY SUBMIT IS NOT DECIDED HERE: the device token was checked by AuthenticateScrobbleToken
  * before this class was built, so there is no subject to guard and `authorize()` has nothing to add.
  *
- * A REFUSAL IS A 400 IN LISTENBRAINZ'S SHAPE, not Laravel's 422: the app on the other end parses
- * `{"code", "error"}` and nothing else, and a body it cannot read is shown to the reader as a parse
- * failure rather than as the reason (ListenBrainzResponse).
+ * A REFUSAL IS A 400 IN LISTENBRAINZ'S SHAPE, not Laravel's 422 ({@see RefusesAsListenBrainz}).
  */
 class SubmitListensRequest extends FormRequest
 {
+    use RefusesAsListenBrainz;
+
     /** The most listens one request may carry — ListenBrainz's own ceiling, which scrobblers batch to. */
     public const int MAX_LISTENS = 1000;
 
@@ -86,19 +83,6 @@ class SubmitListensRequest extends FormRequest
             'payload.*.track_metadata.additional_info.duration_ms' => ['nullable', 'integer', 'min:0'],
             'payload.*.track_metadata.additional_info.duration' => ['nullable', 'integer', 'min:0'],
         ];
-    }
-
-    /**
-     * Answer a refusal the way ListenBrainz does — one sentence, status 400.
-     *
-     * The FIRST message only: a scrobbler shows one line, and a batch of a thousand listens with the
-     * same fault would otherwise send a thousand copies of it.
-     */
-    protected function failedValidation(Validator $validator): never
-    {
-        throw new HttpResponseException(
-            ListenBrainzResponse::error(Response::HTTP_BAD_REQUEST, (string) $validator->errors()->first()),
-        );
     }
 
     /** Whether this is a `playing_now` notice — a song started, not yet a listen. */

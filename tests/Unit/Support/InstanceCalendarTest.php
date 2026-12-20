@@ -84,6 +84,25 @@ class InstanceCalendarTest extends TestCase
         $this->assertSame(2026, $this->calendar('UTC')->currentYear());
     }
 
+    public function test_today_is_the_instances_rather_than_utcs(): void
+    {
+        $this->travelTo('2026-03-14 23:30:00');
+
+        $this->assertSame('2026-03-15', $this->calendar('Europe/Berlin')->today());
+        $this->assertSame('2026-03-14', $this->calendar('UTC')->today());
+    }
+
+    public function test_a_days_timestamp_is_its_local_midnight(): void
+    {
+        // The second the stored range for the same day starts at, named as a Unix time: 23:00 UTC
+        // the evening before in Berlin's winter, 22:00 UTC in its summer.
+        $berlin = $this->calendar('Europe/Berlin');
+
+        $this->assertSame(strtotime('2026-03-13 23:00:00 UTC'), $berlin->timestamp('2026-03-14'));
+        $this->assertSame(strtotime('2026-07-13 22:00:00 UTC'), $berlin->timestamp('2026-07-14'));
+        $this->assertSame(strtotime($berlin->days('2026-03-14', '2026-03-14')[0].' UTC'), $berlin->timestamp('2026-03-14'));
+    }
+
     public function test_blank_is_utc_like_absent(): void
     {
         // A blank dotenv line arrives as an empty string, not null — and must not be an error.

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ListenBrainz\SubmitListensController;
 use App\Http\Controllers\ListenBrainz\UserListensController;
+use App\Http\Controllers\ListenBrainz\UserStatsController;
 use App\Http\Controllers\ListenBrainz\ValidateTokenController;
 use App\Http\Middleware\AuthenticateScrobbleToken;
 use Illuminate\Support\Facades\Route;
@@ -19,10 +20,11 @@ use Illuminate\Support\Facades\Route;
  * The address a reader types into the app is `<APP_URL>/api/listenbrainz`; the app appends `/1/…`
  * itself, as it would for listenbrainz.org.
  *
- * Beyond receiving listens, the app reads three things back on its home screen — the token
- * owner's recent listens, their total and what is playing now. They answer for the OWNER ONLY
- * (UserListensController says why), and `{user}` takes any characters, because an account name
- * may hold a slash.
+ * Beyond receiving listens, the app reads things back: on its home screen the token owner's
+ * recent listens, their total and what is playing now, and on its Charts screen their top
+ * artists, albums and songs and their listening activity for a period. They answer for the OWNER
+ * ONLY (AuthorizesTokenOwner says why), and `{user}` takes any characters, because an account
+ * name may hold a slash.
  *
  * ONE BUCKET FOR EVERY ROUTE, keyed by address — the throttle runs before any token is read, so it
  * also bounds what a stranger guessing tokens can send. A listen arrives once per song; even a
@@ -45,5 +47,18 @@ Route::prefix('listenbrainz/1')
             Route::get('/user/{user}/playing-now', [UserListensController::class, 'playingNow'])
                 ->where('user', '.+')
                 ->name('listenbrainz.playing-now');
+
+            Route::get('/stats/user/{user}/artists', [UserStatsController::class, 'artists'])
+                ->where('user', '.+')
+                ->name('listenbrainz.stats.artists');
+            Route::get('/stats/user/{user}/releases', [UserStatsController::class, 'releases'])
+                ->where('user', '.+')
+                ->name('listenbrainz.stats.releases');
+            Route::get('/stats/user/{user}/recordings', [UserStatsController::class, 'recordings'])
+                ->where('user', '.+')
+                ->name('listenbrainz.stats.recordings');
+            Route::get('/stats/user/{user}/listening-activity', [UserStatsController::class, 'listeningActivity'])
+                ->where('user', '.+')
+                ->name('listenbrainz.stats.listening-activity');
         });
     });

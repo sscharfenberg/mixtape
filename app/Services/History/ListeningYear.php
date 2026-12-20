@@ -4,26 +4,22 @@ declare(strict_types=1);
 
 namespace App\Services\History;
 
-use App\Enums\CollectionType;
 use App\Enums\TrackType;
 use App\Models\Play;
 use App\Models\Track;
 use App\Models\User;
-use App\Services\Music\ArtistCredits;
 use App\Support\InstanceCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * ONE READER'S YEAR IN LISTENING — every figure the `/history/year` page draws, from `plays`.
  *
- * THE SAME GRAIN AS EVERY OTHER PLAY COUNT: a listen is a row in `plays`, counted against the
- * track that was played (App\Services\Player\PlayCounts says why not the content hash). So an
- * artist's figure here is the year's share of the "von dir" tile on their own page, never a
- * second definition of it — and an ARTIST is credited the way the whole app credits one, as the
- * union of performer and album artist (App\Services\Music\ArtistCredits). A compilation owner
- * therefore ranks with the listens of the records it owns, exactly as its page counts them.
+ * THE RANKINGS ARE App\Services\History\ListeningRankings, over the year's window — the same
+ * queries a scrobbler's charts read, so Pano's "this year" and this page list the same names. They
+ * keep the grain of every other play count: a listen is a row in `plays`, so an artist's figure
+ * here is the year's share of the "von dir" tile on their own page, never a second definition of
+ * it, and an ARTIST is credited as the union of performer and album artist.
  *
  * LISTENING TIME IS THE TRACKS' LENGTHS, SUMMED PER LISTEN. A play is recorded once half a
  * track has been heard (or four minutes of a long one), so this is what the reader set out to
@@ -38,7 +34,6 @@ use Illuminate\Support\Facades\DB;
  * with, so a listen sits on the same day on both pages.
  *
  * ONE RANGE, `[local midnight 1 Jan, local midnight 1 Jan next year)` converted to stored time,
- * on `plays (user_id, played_at)` — the index the migration calls "a user's history feed" —
  * under every query here. The rankings and totals group in SQL inside it, since which listens
  * the range admits is the only calendar question they ask.
  *
@@ -48,9 +43,6 @@ use Illuminate\Support\Facades\DB;
  * portable SQL expression (`date(played_at)` is the UTC day, and the engines shift a timestamp
  * in different spellings), and one row per listen is cheap: measured on the live instance, the
  * heaviest reader has 549 listens in all.
- *
- * RANKINGS ARE TOTAL ORDERS — listens, then the name, then the id — so the top five of a tie are
- * the same five on every load (search.md argues the same for its `LIMIT 5`).
  *
  * @phpstan-type Ranked array{id: string, name: string, href: string, plays: int}
  */
@@ -126,22 +118,21 @@ final class ListeningYear
     }
 
     /**
-     * The reader's listens in the year, joined to the tracks they were of — the base every
-     * figure here narrows and groups.
+     * The year as a window of stored times — a half-open range (InstanceCalendar::year), so a
+     * listen at 23:59:59.5 local on New Year's Eve belongs to the year it happened in and nothing
+     * falls between two years.
      *
-     * The year is a half-open range of stored timestamps (InstanceCalendar::year), so a listen
-     * at 23:59:59.5 local on New Year's Eve belongs to the year it happened in and nothing falls
-     * between two years.
+     * @return array{string, string}
      */
+    private static function window(int $year): array
+    {
+        return InstanceCalendar::configured()->year($year);
+    }
+
+    /** The reader's listens in the year, joined to their tracks — the base every figure narrows. */
     private static function plays(User $user, int $year): Builder
     {
-        [$from, $until] = InstanceCalendar::configured()->year($year);
-
-        return DB::table('plays')
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
-            ->where('plays.user_id', $user->id)
-            ->where('plays.played_at', '>=', $from)
-            ->where('plays.played_at', '<', $until);
+        return ListeningRankings::plays($user, self::window($year));
     }
 
     /**
@@ -272,31 +263,13 @@ final class ListeningYear
     /** How many different songs the reader heard in the year — music only, a chapter is not a song. */
     private static function distinctSongs(User $user, int $year): int
     {
-        return (int) self::plays($user, $year)
-            ->where('tracks.type', TrackType::Music->value)
-            ->distinct()
-            ->count('plays.track_id');
+        return ListeningRankings::size(ListeningRankings::songs($user, self::window($year)));
     }
 
     /** How many different artists the reader heard, credited the app's way (ArtistCredits). */
     private static function distinctArtists(User $user, int $year): int
     {
-        return DB::query()->fromSub(self::perArtist($user, $year), 'per_artist')->count();
-    }
-
-    /**
-     * The year's listens per credited artist: the credit union joined to the year's plays,
-     * music only — the shape PlayCounts::ownPerArtist groups the all-time figure by.
-     */
-    private static function perArtist(User $user, int $year): Builder
-    {
-        return self::plays($user, $year)
-            ->joinSub(ArtistCredits::relation(), 'credits', 'credits.track_id', '=', 'plays.track_id')
-            ->join('artists', 'artists.id', '=', 'credits.artist_id')
-            ->where('tracks.type', TrackType::Music->value)
-            ->groupBy('artists.id', 'artists.name')
-            ->select(['artists.id', 'artists.name'])
-            ->selectRaw('count(*) as plays');
+        return ListeningRankings::size(ListeningRankings::artists($user, self::window($year)));
     }
 
     /**
@@ -306,14 +279,7 @@ final class ListeningYear
      */
     private static function topSongs(User $user, int $year): array
     {
-        $rows = self::plays($user, $year)
-            ->where('tracks.type', TrackType::Music->value)
-            ->groupBy('tracks.id', 'tracks.name')
-            ->select(['tracks.id', 'tracks.name'])
-            ->selectRaw('count(*) as plays')
-            ->orderByDesc('plays')
-            ->orderBy('tracks.name')
-            ->orderBy('tracks.id')
+        $rows = ListeningRankings::songs($user, self::window($year))
             ->limit(self::TOP)
             ->get();
 
@@ -340,10 +306,7 @@ final class ListeningYear
      */
     private static function topArtists(User $user, int $year): array
     {
-        return self::perArtist($user, $year)
-            ->orderByDesc('plays')
-            ->orderBy('artists.name')
-            ->orderBy('artists.id')
+        return ListeningRankings::artists($user, self::window($year))
             ->limit(self::TOP)
             ->get()
             ->map(fn (object $row): array => [
@@ -363,16 +326,7 @@ final class ListeningYear
      */
     private static function topAlbums(User $user, int $year): array
     {
-        return self::plays($user, $year)
-            ->join('collections', 'collections.id', '=', 'tracks.collection_id')
-            ->leftJoin('artists', 'artists.id', '=', 'collections.album_artist_id')
-            ->where('collections.type', CollectionType::Album->value)
-            ->groupBy('collections.id', 'collections.name', 'artists.name')
-            ->select(['collections.id', 'collections.name', 'artists.name as artist'])
-            ->selectRaw('count(*) as plays')
-            ->orderByDesc('plays')
-            ->orderBy('collections.name')
-            ->orderBy('collections.id')
+        return ListeningRankings::albums($user, self::window($year))
             ->limit(self::TOP)
             ->get()
             ->map(fn (object $row): array => [
@@ -392,15 +346,7 @@ final class ListeningYear
      */
     private static function topGenres(User $user, int $year): array
     {
-        return self::plays($user, $year)
-            ->join('genres', 'genres.id', '=', 'tracks.genre_id')
-            ->where('tracks.type', TrackType::Music->value)
-            ->groupBy('genres.id', 'genres.name')
-            ->select(['genres.id', 'genres.name'])
-            ->selectRaw('count(*) as plays')
-            ->orderByDesc('plays')
-            ->orderBy('genres.name')
-            ->orderBy('genres.id')
+        return ListeningRankings::genres($user, self::window($year))
             ->limit(self::TOP)
             ->get()
             ->map(fn (object $row): array => [
@@ -421,16 +367,7 @@ final class ListeningYear
      */
     private static function topAudiobooks(User $user, int $year): array
     {
-        return self::plays($user, $year)
-            ->join('collections', 'collections.id', '=', 'tracks.collection_id')
-            ->where('collections.type', CollectionType::Audiobook->value)
-            ->groupBy('collections.id', 'collections.name')
-            ->select(['collections.id', 'collections.name'])
-            ->selectRaw('count(*) as plays')
-            ->selectRaw('coalesce(sum(tracks.duration), 0) as seconds')
-            ->orderByDesc('seconds')
-            ->orderBy('collections.name')
-            ->orderBy('collections.id')
+        return ListeningRankings::audiobooks($user, self::window($year))
             ->limit(self::TOP)
             ->get()
             ->map(fn (object $row): array => [
