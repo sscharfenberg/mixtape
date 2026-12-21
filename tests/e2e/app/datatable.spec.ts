@@ -173,6 +173,36 @@ test.describe("the songs table", () => {
         expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
     });
 
+    test("keeps the sort and the reader's place when the page size changes", async ({ page }) => {
+        /** Choose a size in the pager's Select. */
+        const pickPageSize = async (size: number) => {
+            await page.getByRole("button", { name: "Einträge pro Seite" }).click();
+            await page.getByRole("option", { name: String(size), exact: true }).click();
+        };
+
+        await page.getByRole("button", { name: /Dauer/u }).first().click();
+        await page.waitForURL(/sort=duration/u);
+        await pickPageSize(25);
+        await page.waitForURL(/pageSize=25/u);
+        await page.getByRole("button", { name: "Nächste Seite" }).click();
+        await expectOnTablePage(page, 2);
+        await page.getByRole("button", { name: "Nächste Seite" }).click();
+        await expectOnTablePage(page, 3);
+        // Rows 51–67 of the sorted list.
+        const [firstOnScreen] = await columnValues(page, "Titel");
+
+        await pickPageSize(50);
+
+        // At 50, row 51 opens page 2 — the reader is still looking at the same rows, in the
+        // same order, rather than back at the top of an unsorted list.
+        await page.waitForURL(/pageSize=50/u);
+        await expect(page).toHaveURL(/page=2(&|$)/u);
+        await expect(page).toHaveURL(/sort=duration/u);
+        await expectOnTablePage(page, 2);
+        await expect(page.locator(".dt-pagination__info")).toHaveText(`51–${LIBRARY.tracks} / ${LIBRARY.tracks}`);
+        await expect.poll(async () => (await columnValues(page, "Titel"))[0]).toBe(firstOnScreen);
+    });
+
     test("steps back through table state with the browser's Back button", async ({ page }) => {
         await page.getByRole("button", { name: /Titel/u }).first().click();
         await page.waitForURL(/sort=name/u);

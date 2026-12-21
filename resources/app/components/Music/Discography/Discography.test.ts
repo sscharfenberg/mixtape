@@ -172,6 +172,21 @@ describe("Discography", () => {
             expect(routerCalls).toHaveLength(0);
         });
 
+        it("keeps the first album on screen when the page size changes", async () => {
+            const wrapper = discography({ albums: albums(60), pageSize: 25 });
+            wrapper.findComponent({ name: "DiscographyPagination" }).vm.$emit("update:page", 3);
+            await nextTick();
+            expect(namesIn(wrapper)[0]).toBe("Album 51");
+
+            // The size is chosen in the shared pager's Select, which is where the page comes from.
+            wrapper.findComponent({ name: "Select" }).vm.$emit("change", "50");
+            await nextTick();
+
+            // Page 2 at 50 is albums 51–60: the reader stays where they were, not back on page 1.
+            expect(namesIn(wrapper)[0]).toBe("Album 51");
+            expect(wrapper.findAll(".discography__item")).toHaveLength(10);
+        });
+
         it("scrolls the list back into view on a page turn", async () => {
             const wrapper = discography({ albums: albums(30), pageSize: 25 });
 

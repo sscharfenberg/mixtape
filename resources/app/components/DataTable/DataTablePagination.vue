@@ -8,6 +8,13 @@
  * when there's more than one page; the info + page-size Select always show.
  * Styling lives in the scoped block (c/s/ti.$c-datatable).
  *
+ * A NEW PAGE SIZE KEEPS THE READER'S PLACE: the size change is emitted together with
+ * the page that holds the first row now on screen (see `onPageSizeChange`), so every
+ * caller turns "50 → 25 on page 3" into the same "page 5" without doing the sums
+ * itself. Decided here because this is the one place that knows the page AND the
+ * size it is leaving — and because two callers each doing their own arithmetic is
+ * how one of them ends up dumping the reader on page 1.
+ *
  * `fixedPageSize` DROPS THE SELECT for a caller whose page size is not the reader's
  * to choose — the listening history, which pages over DAYS at twenty-five a page.
  * A prop rather than a second component, because everything else about the control
@@ -41,8 +48,11 @@ const props = withDefaults(
 const emit = defineEmits<{
     /** Emitted when the user navigates to a different page. */
     navigate: [page: number];
-    /** Emitted when the user changes the page size. */
-    pageSizeChange: [size: number];
+    /**
+     * Emitted when the user changes the page size, with the page that keeps the first row
+     * currently shown on screen at that size — never a blanket page 1.
+     */
+    pageSizeChange: [size: number, page: number];
 }>();
 const { locale } = useI18n();
 /** Total number of pages for the current total + page size. */
@@ -119,8 +129,23 @@ function onJumpToPage() {
     jumpToPage.value = clamped;
     emit("navigate", clamped);
 }
-/** Page-size choices for the Select (values are strings; the emit re-casts to number). */
+/** Page-size choices for the Select (values are strings; `onPageSizeChange` re-casts to number). */
 const pageSizeOptions = [25, 50, 100].map(s => ({ value: String(s), label: String(s) }));
+/**
+ * Emit a new page size together with the page on which the first row now on screen lands.
+ *
+ * Worth the arithmetic because the sizes on offer are far apart (25 → 100): a reader on rows
+ * 101–150 who narrows to 25 wants rows 101–125 (page 5), not rows 1–25, and widening to 100
+ * should show 101–200 (page 2). Working from the first visible row rather than scaling the page
+ * number is what keeps that row on screen in both directions.
+ *
+ * @param value - The Select's chosen value, a string like "25".
+ */
+function onPageSizeChange(value: string) {
+    const size = Number(value);
+    const firstVisible = (props.page - 1) * props.pageSize;
+    emit("pageSizeChange", size, Math.max(1, Math.floor(firstVisible / size) + 1));
+}
 </script>
 
 <template>
@@ -193,7 +218,7 @@ const pageSizeOptions = [25, 50, 100].map(s => ({ value: String(s), label: Strin
                 :selected="String(pageSize)"
                 :sort="false"
                 :ariaLabel="$t('components.datatable.page_size')"
-                @change="emit('pageSizeChange', Number($event))"
+                @change="onPageSizeChange"
                 :clearable="false"
                 max="6rem"
             />

@@ -245,6 +245,55 @@ describe("DataTable loading overlay", () => {
 })
 
 /*
+ * A NEW PAGE SIZE IS THE SAME QUESTION AT A DIFFERENT GRAIN, so nothing the reader chose may go
+ * with it: not the sort, not the search, not a stats-strip filter, and not their place in the
+ * list. The page comes from the pager (DataTablePagination's own tests pin the arithmetic); what
+ * this asserts is that the table sends it on, together with everything already in the URL.
+ */
+describe("DataTable page-size change", () => {
+    beforeEach(() => {
+        resetInertia();
+    });
+
+    /**
+     * The URL is set for real, as in the narrowed-search test below: `buildUrl` reads the state it
+     * preserves from the location, so against a bare one every parameter would trivially be absent.
+     */
+    it("keeps the sort, the search and the filter, and stays on the rows on screen", async () => {
+        const original = window.location.href;
+        window.history.replaceState(
+            {},
+            "",
+            "/music/songs?sort=duration&dir=desc&search=black&filter=low-bitrate&page=3#top"
+        );
+
+        try {
+            const wrapper = table({ page: 3, pageSize: 50, total: 1255, totalUnfiltered: 9949 });
+
+            wrapper.findComponent({ name: "Select" }).vm.$emit("change", "25");
+            await nextTick();
+
+            const visits = routerCalls.filter(call => call.method === "get");
+            expect(visits).toHaveLength(1);
+            const url = new URL(String(visits[0].url), window.location.origin);
+            // Rows 101–150 at 50 are where the reader was; at 25, row 101 opens page 5.
+            expect(Object.fromEntries(url.searchParams)).toStrictEqual({
+                sort: "duration",
+                dir: "desc",
+                search: "black",
+                filter: "low-bitrate",
+                page: "5",
+                pageSize: "25"
+            });
+            expect(url.pathname).toBe("/music/songs");
+            expect(url.hash).toBe("#top");
+        } finally {
+            window.history.replaceState({}, "", original);
+        }
+    });
+});
+
+/*
  * THE NARROWING CHIP. A listing reached from the cross-kind search dropdown matches titles only
  * (`?searchIn=name`), because that is what the dropdown counted — and a table quietly showing fewer
  * rows than its own search would find is the same confusion the mode exists to fix, pointing the

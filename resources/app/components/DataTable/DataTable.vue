@@ -338,9 +338,16 @@ function onSearch(query: string) {
 function onNavigate(page: number) {
     visit({ page });
 }
-/** Change page size and reset to page 1. */
-function onPageSizeChange(size: number) {
-    visit({ pageSize: size, page: 1 });
+/**
+ * Change the page size, staying on the rows the reader was looking at.
+ *
+ * Unlike a sort or a search, a new page size asks the same question at a different grain, so
+ * nothing about the reader's place is stale: the pager hands over the page that keeps the
+ * first visible row on screen, and `buildUrl` carries the sort, search and filter over as they
+ * are. Resetting to page 1 here would throw away the one thing the reader did not ask to change.
+ */
+function onPageSizeChange(size: number, page: number) {
+    visit({ pageSize: size, page });
 }
 /** Sentinel at the top of the wrapper; its intersection tells us when the head is stuck. */
 const stickysentinel = ref<HTMLElement | null>(null);

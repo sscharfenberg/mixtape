@@ -41,16 +41,12 @@ const pageSize = defineModel<number>("pageSize", { required: true });
 const isPaged = computed(() => props.total > pageSize.value);
 
 /**
- * Re-slice for a new page size, keeping the reader near where they were rather than
- * dumping them back on page 1: whichever album was first on screen stays on screen.
- *
- * Worth the arithmetic because the sizes on offer are far apart (25 → 100): someone deep
- * in a long genre who widens the page would otherwise lose their place entirely.
+ * Re-slice for a new page size on the page the pager chose, which keeps whichever album was
+ * first on screen still on screen — the same rule, from the same place, as every DataTable.
  */
-const onPageSizeChange = (size: number): void => {
-    const firstVisible = (page.value - 1) * pageSize.value;
+const onPageSizeChange = (size: number, nextPage: number): void => {
     pageSize.value = size;
-    page.value = Math.floor(firstVisible / size) + 1;
+    page.value = nextPage;
 };
 </script>
 

@@ -215,6 +215,39 @@ describe("DataTablePagination", () => {
         });
     });
 
+    describe("a new page size", () => {
+        /*
+         * The reader's place survives a size change: the emitted page is the one holding the
+         * first row that was on screen. Driven through the Select's own `change`, since that is
+         * the only way a size reaches this component.
+         */
+
+        /** Pick a size in the bar's Select and return what the bar emitted for it. */
+        const pickSize = (wrapper: ReturnType<typeof paginate>, size: number) => {
+            wrapper.findComponent({ name: "Select" }).vm.$emit("change", String(size));
+            return wrapper.emitted("pageSizeChange");
+        };
+
+        it("narrows onto the page that starts with the same row", () => {
+            // Rows 101–150 at 50; at 25, row 101 opens page 5.
+            expect(pickSize(paginate(3, 50, 1255), 25)).toStrictEqual([[25, 5]]);
+        });
+
+        it("widens onto the page that still contains that row", () => {
+            // Rows 101–150 at 50; at 100, row 101 is on page 2 (101–200).
+            expect(pickSize(paginate(3, 50, 1255), 100)).toStrictEqual([[100, 2]]);
+        });
+
+        it("keeps the row on screen when it falls mid-page at the wider size", () => {
+            // Rows 76–100 at 25; at 50, row 76 sits on page 2 (51–100), not page 1.
+            expect(pickSize(paginate(4, 25, 1255), 50)).toStrictEqual([[50, 2]]);
+        });
+
+        it("stays on page 1 from page 1, whatever the size", () => {
+            expect(pickSize(paginate(1, 25, 1255), 100)).toStrictEqual([[100, 1]]);
+        });
+    });
+
     it("keeps the readout and page-size control even on a single page", () => {
         // Only the navigation halves collapse — the reader still needs to see the count
         // and to be able to widen the page.

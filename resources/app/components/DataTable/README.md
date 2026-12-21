@@ -307,6 +307,14 @@ source of truth) and emits changes via `router.get()` with `preserveState` and
 `preserveScroll`. Existing query params are preserved across navigations (changing
 page keeps the current sort and pageSize).
 
+**A new page size keeps the reader's place as well as the rest of the URL.** Sort, search,
+filter and the fragment are carried over like on any other visit, and the page is the one
+holding the first row that was on screen — rows 101–150 at 50 become page 5 at 25, or page 2
+at 100 — rather than page 1. The pager works that page out and emits it with the size
+(`pageSizeChange: [size, page]`), so the DataTable and `DiscographyPagination` share one
+definition. A sort, a search, a filter or widening the narrowed search still go back to page 1,
+because each of those changes which rows exist, so the old position no longer means anything.
+
 **The search field does not take the server's echo of its own query.** Every search comes
 back as a new `response.search`, and writing that into the input would replace letters typed
 while the request was in flight — and, because Laravel's TrimStrings returns `black ` as
